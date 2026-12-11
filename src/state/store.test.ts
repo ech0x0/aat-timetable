@@ -1,9 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { generate } from '../engine'
 import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm } from '../model'
 import type { PlannerData, Session } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
-import { applyImport, approve, initialState, isAbsent, resetDemo, toggleAbsent, toggleSlot } from './store'
+import { CORRUPT_WARNING, applyImport, approve, initialState, isAbsent, loadState, resetDemo, saveState, toggleAbsent, toggleSlot } from './store'
 
 describe('store actions', () => {
   it('toggles a whole-day absence on and off', () => {
@@ -80,5 +80,40 @@ describe('store actions', () => {
     expect(big.data).toBe(demoLargeData)
     expect(big.week).toBe(demoLargeWeek)
     expect(big.proposal).toBeNull()
+  })
+})
+
+describe('loadState', () => {
+  const stub = (value: string | null) => {
+    const store = new Map(value === null ? [] : [['aat-orar-v1', value]])
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    })
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('loads the demo quietly when nothing is stored, and a saved state as it was', () => {
+    stub(null)
+    expect(loadState()).toEqual(initialState())
+    const state = { ...resetDemo('mare'), unplacedReasons: { constructor: ['blocked' as const] } }
+    saveState(state)
+    expect(loadState()).toEqual(state)
+  })
+
+  it('falls back to the demo with a warning when the stored state is corrupt', () => {
+    const good = JSON.parse(JSON.stringify(initialState()))
+    for (const bad of [
+      '{not json',
+      'null',
+      JSON.stringify({ ...good, week: { sessions: [{ ...demoWeek.sessions[0], day: 9 }] } }),
+      JSON.stringify({ ...good, data: { ...good.data, therapists: [{ ...demoData.therapists[0], contractHours: 7 }] } }),
+      JSON.stringify({ ...good, unplacedReasons: { s1: ['toString'] } }),
+      JSON.stringify({ ...good, proposal: [{ session: 'x', status: 'kept', reasons: [] }] }),
+    ]) {
+      stub(bad)
+      expect(loadState()).toEqual({ ...initialState(), importWarnings: [CORRUPT_WARNING] })
+    }
   })
 })

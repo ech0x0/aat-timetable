@@ -49,12 +49,12 @@ export function Planner() {
   )
 }
 
-/** Messages from the last Excel import, until dismissed. */
+/** Messages from the last Excel import (or about unreadable stored data), until dismissed. */
 function ImportWarnings({ warnings, onDismiss }: { warnings: string[]; onDismiss: () => void }) {
   if (!warnings.length) return null
   return (
     <aside className="uncovered uncovered--empty import-warnings" aria-labelledby="import-warnings">
-      <h2 className="uncovered__title" id="import-warnings">Avertismente la import ({warnings.length})</h2>
+      <h2 className="uncovered__title" id="import-warnings">Avertismente ({warnings.length})</h2>
       <ul className="uncovered__warnings">
         {warnings.map((w, i) => (
           <li key={i} className="uncovered__warning">{w}</li>
@@ -77,11 +77,15 @@ interface PanelProps {
  * proposal, the base week's unplaced sessions with their last reasons. Child gaps are soft, so
  * they are listed apart as warnings.
  */
-function ProposalPanel({ data, week, proposal, unplacedReasons }: PanelProps) {
+export function ProposalPanel({ data, week, proposal, unplacedReasons }: PanelProps) {
   const count = (status: ProposalStatus) => proposal?.filter((i) => i.status === status).length ?? 0
   const missing = proposal
     ? proposal.filter((i) => i.status === 'uncovered').map(({ session, reasons }) => ({ session, reasons }))
-    : (week.unplaced ?? []).map((session) => ({ session, reasons: unplacedReasons[session.id] ?? [] }))
+    : (week.unplaced ?? []).map((session) => ({
+        session,
+        // Ids come from imported files: an id like "constructor" must not reach Object.prototype.
+        reasons: Object.hasOwn(unplacedReasons, session.id) ? unplacedReasons[session.id] : [],
+      }))
   const shown: Week = proposal ? { sessions: proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session) } : week
   const warnings = validate(shown, data).filter((v) => !isHard(v.code))
   if (!proposal && !missing.length && !warnings.length) return null
