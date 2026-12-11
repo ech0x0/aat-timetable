@@ -3,7 +3,8 @@ import { generate } from '../engine'
 import type { Day, Minutes, PlannerData } from '../model/types'
 import { pruneWeek } from '../ui/editors/edits'
 import type { ImportResult } from '../excel'
-import { applyImport, approve, initialState, loadState, saveState, toggleAbsent, toggleSlot } from './store'
+import { applyImport, approve, loadState, resetDemo, saveState, toggleAbsent, toggleSlot } from './store'
+import type { DemoName } from './store'
 
 /** App state plus its actions, persisted to localStorage on every change. */
 export function useAppState() {
@@ -23,7 +24,7 @@ export function useAppState() {
     approve: () => setState(approve),
     discard: () => setState((s) => ({ ...s, proposal: null })),
     importResult: (result: ImportResult) => setState(applyImport(result)),
-    resetDemo: () => setState(initialState()),
+    resetDemo: (which: DemoName) => setState(resetDemo(which)),
     dismissImportWarnings: () => setState((s) => ({ ...s, importWarnings: [] })),
   }
 }
