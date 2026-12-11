@@ -63,7 +63,7 @@ export function ImportDialog({ plan, onImport, onClose }: Props) {
       {error && <p role="alert">{error}</p>}
       <div className="import-dialog__actions">
         <button className="btn" onClick={() => ref.current?.close()}>Anulează</button>
-        <button className="btn" aria-busy={busy} disabled={busy} onClick={confirm}>
+        <button className="btn btn--primary" aria-busy={busy} disabled={busy} onClick={confirm}>
           {busy ? 'Se importă…' : 'Importă'}
         </button>
       </div>

@@ -74,6 +74,8 @@ spacing:
   col-hours: "2.75rem"
   col-session: "11rem"
   toolbar-h: "3rem"
+  tabs-h: "2.5rem"
+  gutter: "1.5rem"
 components:
   button:
     backgroundColor: "{colors.sheet-bg}"
@@ -131,7 +133,7 @@ Restrained, with the sheet's fills as the only colour. New colours come from the
 - **Warning text**: `--warn-ink` dark amber, for headings of soft warnings. The lighter `--moved-line` is a line colour only; as text it fails AA on the pale fills (3.1:1 on `--uncovered`).
 - **Over the cap**: `--over-cap-ink` dark red. The sheet writes red text on the green totals row, but pure red there fails contrast (2.7:1), so this darker red (6:1) replaces it.
 - **Chrome**: `--chrome` light gray for the toolbar and time gutter, `--chrome-line` for its dividers, `--control-line` for input and button borders (3.4:1 against white).
-- **Accent**: `--accent` dark green, only for the primary actions (Generează, Aprobă) and checkboxes.
+- **Accent**: `--accent` dark green, only for the primary actions (Generează, Aprobă, and Importă in the import dialog) and checkboxes.
 
 Every text pair passes WCAG AA; the totals row reaches 14:1 and red cells 5.3:1 with black text. Disabled buttons use `--ink-muted` on `--chrome` (6.3:1): they look quieter through the flat gray fill and thin border, never through faded text.
 
@@ -144,9 +146,16 @@ Every text pair passes WCAG AA; the totals row reaches 14:1 and red cells 5.3:1 
 
 ## Layout
 
+The page is one column exactly as wide as the timetable, set in from the window's left edge, the way a sheet sits in a workbook. Everything lines up on that column: the toolbar's content, the tabs, the panels, the child filter, the grid and the editors.
+
+- `--sheet-w` is the timetable's width: `--col-name` + `--col-time` + five pairs of `--col-hours` + `--col-session`, plus the 1px frame (1289px at the default sizes). `.tt` takes exactly this width.
+- `--gutter` (1.5rem) is the margin on the left of the page column. The column is left-aligned; on wide screens the free space stays on the right, like Excel's empty columns.
+- From top to bottom: the gray toolbar (`--toolbar-h`), the white tab strip (`--tabs-h`), then `main.page`: `--space-4` above, `--space-4` between blocks, `--space-6` below.
+- The toolbar and tab strip run the full window width, but their content starts at the gutter; the toolbar's right-hand actions (Generează, or Renunță and Aprobă) end at the sheet's right edge, not the window's.
+- Below 86rem (about 1376px, where the full sheet plus scrollbars stops fitting) the page tightens: `--gutter` 1rem, `--col-hours` 2.5rem, `--col-session` 10.25rem. The sheet is then 1209px, which fits a 1280px window with classic scrollbars and keeps a two-child cell such as `9.00-10.00 A.B. + A.D.` on one line, framed or not.
+- `.tt-wrap` is as wide as the table plus its own scrollbar and never wider than the page; on a narrower window it scrolls sideways inside the page (the page itself never does) while the name and time columns stay pinned left and the header row stays pinned on top. Its height is capped at `100dvh` minus the toolbar, the tab strip and the page's top and bottom padding, so with no panel above it the grid fills the window.
+- Panels (uncovered sessions, import warnings) and the child filter sit above the grid in the same column. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
 - One grid row is 30 minutes, `--row-h` (22px), from 08:00 to 18:00 starts: 21 rows per therapist.
-- Column widths are fixed: `--col-name`, `--col-time`, then five pairs of `--col-hours` + `--col-session`. The table is 80.5rem wide; under that the wrapper scrolls horizontally while the name and time columns stay pinned left, and the header row stays pinned on top.
-- `.tt-wrap` is sized `100dvh - --toolbar-h`, so the toolbar plus grid fill the viewport. If the uncovered panel sits beside the grid, it needs about 20rem; below 1600px wide put it above the grid instead.
 - Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6` (0.25, 0.5, 0.75, 1, 1.5rem).
 - Editor sheets use taller rows, `--ed-row` (2rem), so every cell is a comfortable input.
 
@@ -168,17 +177,36 @@ Square, like cells. `--radius` (2px) on buttons, inputs and the uncovered panel,
 
 Hides text visually but keeps it for screen readers. Use it to give colour-only states a name, for example `<span class="sr-only">mutată</span>` inside a moved cell, or the label of the empty hours header.
 
+### Page
+
+```html
+<header class="toolbar">…</header>
+<nav class="tabs" aria-label="Secțiuni">…</nav>
+<main class="page">
+  <!-- panels, empty state, child filter, grid; or the editors -->
+</main>
+```
+
+- `.page`: the page column (see Layout). A flex column with `--space-4` between its children; each child is at most `--sheet-w` wide. Children need no margins of their own.
+
 ### Toolbar
 
 ```html
 <header class="toolbar">
   <h1>Orar AAT</h1>
   <div class="toolbar__group">
-    <button class="btn">Încarcă Excel</button>
-    <button class="btn">Exportă Excel</button>
+    <button class="btn">Importă Excel</button>
+    <button class="btn">Exportă Excel (săptămâna de bază)</button>
   </div>
   <div class="toolbar__group">
-    <button class="btn" aria-pressed="true">Blocaje</button>
+    <button class="btn" title="Demo mic (3 terapeuți, 10 copii)">Demo mic</button>
+    <button class="btn" title="Demo mare (6 terapeuți, 20 copii)">Demo mare</button>
+  </div>
+  <div class="toolbar__group" role="group" aria-labelledby="absence-label">
+    <span class="toolbar__label" id="absence-label">Absență</span>
+    <label><span class="sr-only">Terapeut</span><select>…</select></label>
+    <label><span class="sr-only">Zi</span><select>…</select></label>
+    <button class="btn">Marchează absent</button>
   </div>
   <div class="toolbar__group toolbar__group--end">
     <button class="btn btn--primary">Generează</button>
@@ -186,12 +214,26 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 </header>
 ```
 
-- `.toolbar`: gray bar, at least `--toolbar-h` tall, wraps on narrow screens. An `h1` inside it is the app title.
-- `.toolbar__group`: a cluster of related buttons; consecutive groups are separated by a thin divider.
-- `.toolbar__group--end`: pushed to the right edge, no divider. Put the primary actions here.
+- `.toolbar`: gray bar across the window, at least `--toolbar-h` tall, wraps on narrow screens. Its content spans the page column: the `h1` (the app title) starts at the gutter and the end group stops at the sheet's right edge.
+- `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with equal space on both sides. Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.
+- `.toolbar__label`: a short visible name for a group of controls ("Absență"), in `--ink-muted`. Name the group with it (`role="group"` + `aria-labelledby`); the controls keep their own `.sr-only` labels.
+- `.toolbar__group--end`: pushed to the right end, no divider. Put the primary actions here.
+- Button labels stay short ("Demo mic"); put the full name in `title` and in any confirmation.
 - `.btn`: white, gray border, hover and active tints, at least 32px tall. Toggles use `aria-pressed="true"` (pressed look). Use `disabled` or `aria-disabled="true"` for unavailable actions (flat gray, `--ink-muted` label), and `aria-busy="true"` while a long action runs (progress cursor; also change the label, for example "Se generează…").
-- `.btn--primary`: dark green, white bold label. Only for Generează and Aprobă.
+- `.btn--primary`: dark green, white bold label. Only for Generează, Aprobă and the import dialog's Importă.
 - `.btn--danger`: dark red, white bold label. Only for the confirm button of a removal ("Șterge terapeutul").
+
+### Section tabs
+
+```html
+<nav class="tabs" aria-label="Secțiuni">
+  <button class="btn" aria-pressed="true">Orar</button>
+  <button class="btn" aria-pressed="false">Date: terapeuți, copii, compatibilități, grupuri</button>
+</nav>
+```
+
+- `.tabs`: a white strip `--tabs-h` tall under the toolbar, with a `--control-line` rule along its bottom; the tabs start at the gutter and sit on that rule, like a workbook's sheet tabs.
+- `.tabs .btn`: a tab, square at the bottom, gray. The open tab (`aria-pressed="true"`) is white with a bold label and no bottom line, so it runs into the page below.
 
 ### Timetable grid
 
@@ -283,12 +325,12 @@ Session modifiers (one per cell):
 ```
 
 - `.uncovered`: the red panel of uncovered sessions. Scrolls if long; set its height where you place it.
-- `.uncovered__title`: dark red heading with the count.
+- `.uncovered__title`: dark red heading with the count. A plain `p` right under it (the proposal's counts, "Păstrate: 40 · Mutate: 1 · Neacoperite: 0") sits `--space-1` below the title.
 - `.uncovered__list`, `.uncovered__item`: the list; items are separated by a thin red rule.
 - `.uncovered__session`: the session as written in the grid (sheet font, bold), with its day.
 - `.uncovered__reasons`: bulleted reasons, one per reason code, in Romanian.
 - `.uncovered--empty`: add when nothing is uncovered. The panel turns neutral gray and shows only the title, for example "Toate ședințele au fost plasate."
-- `.uncovered__subtitle`, `.uncovered__warnings`, `.uncovered__warning`: soft warnings (child gaps) under the list: a dark amber (`--warn-ink`) subtitle, then an amber-tinted box with a full amber frame, one warning per item.
+- `.uncovered__subtitle`, `.uncovered__warnings`, `.uncovered__warning`: soft warnings (child gaps) under the list: a dark amber (`--warn-ink`) subtitle, then an amber-tinted box with a full amber frame, one warning per item. The box caps at 7.5rem (about four lines; the cut-off line shows there is more) and scrolls.
 
 ### Excel import
 
@@ -305,7 +347,7 @@ Session modifiers (one per cell):
   <p role="alert">…</p>
   <div class="import-dialog__actions">
     <button class="btn">Anulează</button>
-    <button class="btn">Importă</button>
+    <button class="btn btn--primary">Importă</button>
   </div>
 </dialog>
 
@@ -318,12 +360,12 @@ Session modifiers (one per cell):
 
 - `.import-dialog`: a native modal `<dialog>` opened with `showModal()`, drawn like a spreadsheet dialog: square frame in `--grid-line-strong`, the first `h2` as a gray title bar, white body, the page dimmed behind it with `--backdrop`. Its only modal, because the import replaces all data and must not be half-done.
 - Inside it: a `fieldset` (thin gray frame, bold legend) of radio `label`s with the radio aligned to the first line of long text; or a direct child `label` with its `select` on one line. Plain `p` for the consequence. `p[role="alert"]` shows a failed read in pale red with a red frame.
-- `.import-dialog__actions`: the buttons, right-aligned at the bottom, Anulează first.
-- `.import-warnings`: the messages of the last import, on the neutral `.uncovered--empty` panel with the amber `.uncovered__warnings` list. The list caps at 12rem and scrolls, so the grid stays in view; the Închide button sits under it.
+- `.import-dialog__actions`: the buttons, right-aligned at the bottom: Anulează (plain) first, then Importă (`.btn--primary`).
+- `.import-warnings`: the messages of the last import, on the neutral `.uncovered--empty` panel with the amber `.uncovered__warnings` list, which caps at 7.5rem and scrolls like every warning list; the Închide button sits under it.
 
 ### Child filter
 
-Sits between the panels and the grid. With no child picked it is one gray strip, like the toolbar rows. With a child picked it becomes a small sheet: a gray lead column exactly as wide as the grid's name and time columns, then the child's five days in columns as wide as a day pair, so each day stands over the same day of the timetable below (when the window is at least as wide as the grid).
+Sits between the panels and the grid, in the page column. With no child picked it is a plain row of controls on the page: heading, label, select. With a child picked it becomes a small framed sheet, `--space-4` above the grid: a gray lead column as wide as the grid's name and time columns, then the child's five days in columns as wide as a day pair, so each day stands over the same day of the timetable below (when the window is at least as wide as the grid). The sheet has the table's strong frame on the top, left and bottom; the last day's line closes the right.
 
 ```html
 <section class="child-filter" aria-labelledby="child-filter-title">
@@ -348,7 +390,7 @@ Sits between the panels and the grid. With no child picked it is one gray strip,
 </section>
 ```
 
-- `.child-filter`: the section. The layout switches on whether `.child-filter__days` is present; nothing else to add.
+- `.child-filter`: the section. The layout switches on whether `.child-filter__days` is present; nothing else to add. The lead column is 1px narrower than name plus time, because the section's own left line stands where the table's does.
 - `.child-filter__pick`: the label and its select. With a child picked, the select fills the lead column and takes the `--highlight` blue border, tying it to the framed cells in the grid.
 - `.child-filter__total`: the child's weekly hours on the totals-row green, bold, in the lead column.
 - `.child-filter__days`: the five day columns, white, with the grid's strong line after each day. They narrow to 8rem each before scrolling sideways.
@@ -367,7 +409,7 @@ Sits between the panels and the grid. With no child picked it is one gray strip,
 </section>
 ```
 
-- `.empty`: shown above the grid when there are no therapists or no sessions. Plain white band with generous padding and a thin chrome rule under it; the heading at title size, the text at 1rem and at most 65 characters wide. Control names are bold, not drawn as buttons, so nothing looks clickable that is not.
+- `.empty`: shown above the grid when there are no therapists or no sessions. Plain white block in the page column, `--space-6` of room under the text and a thin chrome rule; the heading at title size, the text at 1rem and at most 65 characters wide. Control names are bold, not drawn as buttons, so nothing looks clickable that is not.
 
 ### Constraint editors
 
@@ -414,8 +456,8 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 </div>
 ```
 
-- `.ed`: the editors' root, sections stacked with `--space-6` between them. `.ed-section`: one editor; consecutive sections are divided by a thin chrome rule.
-- `.ed-hint`: muted one- or two-line instructions under a heading (the input format, what an empty cell means). Inputs that follow the format point at it with `aria-describedby`.
+- `.ed`: the editors' root, sections stacked with `--space-6` between them. It has no padding of its own: it sits in `.page`, so its left edge and the rules between sections line up with the timetable's. `.ed-section`: one editor; consecutive sections are divided by a thin chrome rule.
+- `.ed-hint`: muted one- or two-line instructions under a heading (the input format, what an empty cell means), at most 90 characters wide and wrapped without a lone last word. Inputs that follow the format point at it with `aria-describedby`.
 - `.ed-scroll`: horizontal scroll container around a wide table. `.ed-table` keeps its column widths (`max-content`) and never squeezes cells.
 - `.ed-table`: the sheet. Header cells are bold sheet text over a strong rule. Column widths come from classes on the header cells: `.ed-col-name`, `.ed-col-contract`, `.ed-col-caps`, `.ed-col-text`, `.ed-col-room`, `.ed-col-initials`, `.ed-col-group`, `.ed-col-action`, and `.ed-day` (olive, uppercase, like the timetable's day headers).
 - `.ed-therapist`: a therapist as a column header (the compatibility matrix), in the name-column pink.

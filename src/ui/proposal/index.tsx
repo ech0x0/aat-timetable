@@ -32,19 +32,21 @@ export function Planner() {
         onApprove={app.approve}
         onDiscard={app.discard}
       />
-      <nav className="toolbar" aria-label="Secțiuni">
+      <nav className="tabs" aria-label="Secțiuni">
         <button className="btn" aria-pressed={tab === 'orar'} onClick={() => setTab('orar')}>Orar</button>
         <button className="btn" aria-pressed={tab === 'date'} onClick={() => setTab('date')}>
           Date: terapeuți, copii, compatibilități, grupuri
         </button>
       </nav>
-      {tab === 'date' ? <Editors data={data} week={week} onChange={app.editData} /> : <>
-      <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
-      <ProposalPanel data={data} week={week} proposal={proposal} unplacedReasons={app.state.unplacedReasons} />
-      <EmptyState data={data} week={week} />
-      <ChildFilter data={data} week={week} proposal={proposal} childId={childId} onSelect={setChildId} />
-      <Grid data={data} week={week} proposal={proposal} onSlotClick={app.toggleSlot} highlightChildId={childId || undefined} />
-      </>}
+      <main className="page">
+        {tab === 'date' ? <Editors data={data} week={week} onChange={app.editData} /> : <>
+        <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
+        <ProposalPanel data={data} week={week} proposal={proposal} unplacedReasons={app.state.unplacedReasons} />
+        <EmptyState data={data} week={week} />
+        <ChildFilter data={data} week={week} proposal={proposal} childId={childId} onSelect={setChildId} />
+        <Grid data={data} week={week} proposal={proposal} onSlotClick={app.toggleSlot} highlightChildId={childId || undefined} />
+        </>}
+      </main>
     </>
   )
 }

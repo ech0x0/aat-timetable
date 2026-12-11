@@ -71,6 +71,10 @@
   --col-session: 11rem;
   --ed-row: 2rem;
   --toolbar-h: 3rem;
+  --tabs-h: 2.5rem;
+  /* the timetable's width: name, time, then five day pairs; the whole page lines up on it */
+  --sheet-w: calc(var(--col-name) + var(--col-time) + 5 * (var(--col-hours) + var(--col-session)) + 1px);
+  --gutter: 1.5rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -80,6 +84,18 @@
   --dur: 120ms;
 
   scrollbar-color: #b7b7b7 transparent;
+}
+
+/*
+ * Under ~1370px the full sheet plus its scrollbar no longer fits: narrower margins, hours and session
+ * columns. At 1280px the sheet (1209px) still fits beside two classic scrollbars.
+ */
+@media (max-width: 86rem) {
+  :root {
+    --gutter: 1rem;
+    --col-hours: 2.5rem;
+    --col-session: 10.25rem;
+  }
 }
 
 /* ---------- Base ---------- */
@@ -176,42 +192,74 @@ textarea {
   border: 0;
 }
 
+/* ---------- Page frame ---------- */
+
+/* One column as wide as the timetable, a gutter in from the window's left edge */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--gutter) var(--space-6);
+}
+
+.page > * {
+  max-inline-size: var(--sheet-w);
+}
+
 /* ---------- Toolbar ---------- */
 
+/* Full-width gray bar; its content spans the same columns as the page below */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-block-size: var(--toolbar-h);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) max(var(--gutter), calc(100% - var(--sheet-w) - var(--gutter))) var(--space-1) var(--gutter);
   background: var(--chrome);
   border-block-end: 1px solid var(--chrome-line);
 }
 
 .toolbar h1 {
-  margin-inline-end: var(--space-2);
+  margin-inline-end: var(--space-4);
 }
 
 .toolbar__group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
 }
 
 .toolbar__group + .toolbar__group {
-  padding-inline-start: var(--space-2);
+  margin-inline-start: var(--space-1);
+  padding-inline-start: var(--space-3);
   border-inline-start: 1px solid var(--chrome-line);
-}
-
-.toolbar__group--end {
-  margin-inline-start: auto;
 }
 
 .toolbar__group--end,
 .toolbar__group + .toolbar__group--end {
+  margin-inline-start: auto;
   padding-inline-start: 0;
   border-inline-start: 0;
+}
+
+.toolbar__label {
+  margin-inline-end: var(--space-1);
+  color: var(--ink-muted);
+}
+
+/* Once the bar wraps, a divider would start a line: groups are told apart by a wider gap instead */
+@media (max-width: 72rem) {
+  .toolbar {
+    column-gap: var(--space-4);
+  }
+
+  .toolbar__group + .toolbar__group:not(.toolbar__group--end) {
+    margin-inline-start: 0;
+    padding-inline-start: 0;
+    border-inline-start: 0;
+  }
 }
 
 .btn {
@@ -277,17 +325,54 @@ textarea {
   cursor: not-allowed;
 }
 
+/* ---------- Section tabs ---------- */
+
+/* Drawn like a workbook's sheet tabs: the open tab is white and runs into the page */
+.tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  min-block-size: var(--tabs-h);
+  padding-inline: var(--gutter);
+  border-block-end: 1px solid var(--control-line);
+  background: var(--sheet-bg);
+}
+
+.tabs .btn {
+  margin-block-end: -1px;
+  border-color: var(--chrome-line);
+  border-block-end-color: var(--control-line);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--chrome);
+}
+
+.tabs .btn:hover {
+  background: var(--hover);
+}
+
+.tabs .btn[aria-pressed="true"] {
+  border-color: var(--control-line);
+  border-block-end-color: var(--sheet-bg);
+  background: var(--sheet-bg);
+  box-shadow: none;
+  font-weight: 700;
+}
+
 /* ---------- Timetable grid ---------- */
 
 .tt-wrap {
+  /* as wide as the table plus its own scrollbar, never wider than the page */
+  align-self: flex-start;
+  max-inline-size: 100%;
   overflow: auto;
-  max-block-size: calc(100dvh - var(--toolbar-h));
+  /* with no panels above it, toolbar, tabs and grid fill the window */
+  max-block-size: calc(100dvh - var(--toolbar-h) - var(--tabs-h) - var(--space-4) - var(--space-6));
   background: var(--sheet-bg);
 }
 
 .tt {
   /* five day pairs, Luni to Vineri */
-  inline-size: calc(var(--col-name) + var(--col-time) + 5 * (var(--col-hours) + var(--col-session)) + 1px);
+  inline-size: var(--sheet-w);
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -500,7 +585,8 @@ textarea {
 
 /* Filter by child: the picked child's cells, framed like a selected range; the status fill stays */
 .tt-session--highlight {
-  padding-inline: var(--space-2);
+  /* the usual cell padding, measured from inside the 2px frame */
+  padding-inline: calc(var(--space-1) + 2px);
   box-shadow: inset 0 0 0 2px var(--highlight);
 }
 
@@ -542,6 +628,10 @@ textarea {
   font-variant-numeric: tabular-nums;
 }
 
+.uncovered > p {
+  margin: var(--space-1) 0 0;
+}
+
 .uncovered__title {
   margin-block-end: var(--space-2);
   color: var(--uncovered-ink);
@@ -580,9 +670,13 @@ textarea {
   font-size: 0.9rem;
 }
 
+/* about four lines, then it scrolls, so the grid stays in view */
 .uncovered__warnings {
+  max-block-size: 7.5rem;
   margin: 0;
   padding: var(--space-2) var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   list-style: none;
   border: 1px solid var(--moved-line);
   border-radius: var(--radius);
@@ -688,28 +782,18 @@ textarea {
 }
 
 /* Warnings from the last import: the neutral panel with the amber warning list */
-.import-warnings .uncovered__warnings {
-  max-block-size: 12rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
 .import-warnings > .btn {
   margin-block-start: var(--space-2);
 }
 
 /* ---------- Child filter ---------- */
 
-/* Nothing picked: one gray strip, like the toolbar rows above it */
+/* Nothing picked: a plain row of controls in the page */
 .child-filter {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-4);
-  min-block-size: var(--toolbar-h);
-  padding: var(--space-1) var(--space-3);
-  border-block-end: 1px solid var(--chrome-line);
-  background: var(--chrome);
 }
 
 .child-filter__pick {
@@ -725,11 +809,14 @@ textarea {
  */
 .child-filter:has(.child-filter__days) {
   display: grid;
-  grid-template-columns: calc(var(--col-name) + var(--col-time)) minmax(0, 1fr);
+  /* the section's left line stands where the table's own left line does, so the lead column is 1px narrower */
+  grid-template-columns: calc(var(--col-name) + var(--col-time) - 1px) minmax(0, 1fr);
   grid-template-rows: auto auto 1fr;
   align-items: start;
   gap: 0;
-  padding: 0;
+  border-block: 1px solid var(--grid-line-strong);
+  border-inline-start: 1px solid var(--grid-line-strong);
+  background: var(--chrome);
 }
 
 .child-filter > :not(.child-filter__days) {
@@ -838,7 +925,7 @@ textarea {
 /* ---------- Empty state ---------- */
 
 .empty {
-  padding: var(--space-6) var(--space-3);
+  padding-block: var(--space-2) var(--space-6);
   border-block-end: 1px solid var(--chrome-line);
 }
 
@@ -858,7 +945,6 @@ textarea {
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
-  padding: var(--space-4);
   background: var(--sheet-bg);
 }
 
@@ -868,7 +954,8 @@ textarea {
 }
 
 .ed-hint {
-  max-inline-size: 70ch;
+  max-inline-size: 90ch;
+  text-wrap: pretty;
   margin: var(--space-1) 0 var(--space-3);
   color: var(--ink-muted);
 }
