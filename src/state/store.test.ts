@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { demoData, demoWeek, hm } from '../model'
+import { generate } from '../engine'
+import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm } from '../model'
+import type { PlannerData, Session } from '../model'
 import { approve, initialState, isAbsent, toggleAbsent, toggleSlot } from './store'
 
 describe('store actions', () => {
@@ -22,10 +24,40 @@ describe('store actions', () => {
     expect(toggleSlot(base, 'aa', 0, hm(12)).blocks).toHaveLength(2)
   })
 
-  it('approving makes the proposal the base week, without uncovered sessions', () => {
+  it('approving makes the proposal the base week and keeps uncovered sessions as unplaced', () => {
     const [first, ...rest] = demoWeek.sessions.map((session) => ({ session, status: 'kept' as const, reasons: [] }))
-    const next = approve({ ...initialState(), proposal: [{ ...first, status: 'uncovered' }, ...rest] })
+    const next = approve({
+      ...initialState(),
+      proposal: [{ ...first, status: 'uncovered', reasons: ['blocked'] }, ...rest],
+    })
     expect(next.proposal).toBeNull()
     expect(next.week.sessions).toHaveLength(demoWeek.sessions.length - 1)
+    expect(next.week.unplaced).toEqual([first.session])
+    expect(next.unplacedReasons).toEqual({ [first.session.id]: ['blocked'] })
+  })
+
+  it('retries unplaced sessions on regenerate and places them once the block is gone', () => {
+    const s: Session = { id: 'x', day: 0, start: hm(9), end: hm(10), therapistId: 't', childIds: ['a'] }
+    const free: PlannerData = {
+      therapists: [{ id: 't', name: 'T', contractHours: 6, specialty: '', room: '' }],
+      children: [{ id: 'a', initials: 'A', availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) }],
+      compat: [{ childId: 'a', therapistId: 't' }],
+      groups: { allowed: [], forbidden: [] },
+      blocks: [],
+    }
+    const blocked: PlannerData = { ...free, blocks: DAYS.map((day) => ({ therapistId: 't', day, start: DAY_START, end: DAY_END, kind: 'absent' as const })) }
+    const run = (state: ReturnType<typeof initialState>, data: PlannerData) =>
+      approve({ ...state, data, proposal: generate(state.week, data) })
+
+    let state = run({ ...initialState(), week: { sessions: [s] } }, blocked)
+    expect(state.week).toEqual({ sessions: [], unplaced: [s] })
+    expect(state.unplacedReasons.x).toContain('blocked')
+
+    state = run(state, blocked)
+    expect(state.week).toEqual({ sessions: [], unplaced: [s] })
+
+    state = run(state, free)
+    expect(state.week).toEqual({ sessions: [s], unplaced: [] })
+    expect(state.unplacedReasons).toEqual({})
   })
 })
