@@ -1,6 +1,7 @@
 import { DAY_END, DAY_START, STEP } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Week } from '../model/types'
+import type { ImportResult } from '../excel'
 
 export interface AppState {
   data: PlannerData
@@ -8,11 +9,13 @@ export interface AppState {
   proposal: Proposal | null
   /** Last reasons for each session in `week.unplaced`, by session id. */
   unplacedReasons: Record<string, ReasonCode[]>
+  /** Messages from the last Excel import, shown until the user dismisses them. */
+  importWarnings: string[]
 }
 
 const KEY = 'aat-orar-v1'
 
-export const initialState = (): AppState => ({ data: demoData, week: demoWeek, proposal: null, unplacedReasons: {} })
+export const initialState = (): AppState => ({ data: demoData, week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [] })
 
 export function loadState(): AppState {
   try {
@@ -25,6 +28,7 @@ export function loadState(): AppState {
       week: s.week,
       proposal: Array.isArray(s.proposal) ? s.proposal : null,
       unplacedReasons: s.unplacedReasons ?? {},
+      importWarnings: Array.isArray(s.importWarnings) ? s.importWarnings : [],
     }
   } catch {
     return initialState()
@@ -80,3 +84,12 @@ export function approve(state: AppState): AppState {
     unplacedReasons: Object.fromEntries(uncovered.map((i) => [i.session.id, i.reasons])),
   }
 }
+
+/** An imported workbook replaces the data and the base week; the open proposal is dropped. */
+export const applyImport = ({ data, week, warnings }: ImportResult): AppState => ({
+  data,
+  week,
+  proposal: null,
+  unplacedReasons: {},
+  importWarnings: warnings,
+})

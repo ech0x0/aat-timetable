@@ -2,7 +2,7 @@ import { DAY_NAMES } from '../../model'
 import type { PlannerData, Proposal, ProposalStatus, ReasonCode, Week } from '../../model'
 import { validate } from '../../engine'
 import { isHard } from '../../engine/validate'
-import { useAppState } from '../../state'
+import { approve, useAppState } from '../../state'
 import { Grid } from '../grid'
 import { sheetTime } from '../grid/layout'
 import { REASONS } from '../reasons'
@@ -18,14 +18,34 @@ export function Planner() {
       <Toolbar
         data={data}
         hasProposal={!!proposal}
+        exportWeek={approve(app.state).week}
+        onImport={app.importResult}
+        onResetDemo={app.resetDemo}
         onToggleAbsent={app.toggleAbsent}
         onGenerate={app.generate}
         onApprove={app.approve}
         onDiscard={app.discard}
       />
+      <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
       <ProposalPanel data={data} week={week} proposal={proposal} unplacedReasons={app.state.unplacedReasons} />
       <Grid data={data} week={week} proposal={proposal} onSlotClick={app.toggleSlot} />
     </>
+  )
+}
+
+/** Messages from the last Excel import, until dismissed. */
+function ImportWarnings({ warnings, onDismiss }: { warnings: string[]; onDismiss: () => void }) {
+  if (!warnings.length) return null
+  return (
+    <aside className="uncovered uncovered--empty import-warnings" aria-labelledby="import-warnings">
+      <h2 className="uncovered__title" id="import-warnings">Avertismente la import ({warnings.length})</h2>
+      <ul className="uncovered__warnings">
+        {warnings.map((w, i) => (
+          <li key={i} className="uncovered__warning">{w}</li>
+        ))}
+      </ul>
+      <button className="btn" onClick={onDismiss}>Închide</button>
+    </aside>
   )
 }
 
