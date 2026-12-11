@@ -7,11 +7,14 @@ import { Grid } from '../grid'
 import { sheetTime } from '../grid/layout'
 import { REASONS } from '../reasons'
 import { Toolbar } from '../toolbar'
+import { Editors } from '../editors'
+import { useState } from 'react'
 
 /** App root: toolbar, the panel of unplaced sessions and warnings, and the grid (base week or proposal). */
 export function Planner() {
   const app = useAppState()
   const { data, week, proposal } = app.state
+  const [tab, setTab] = useState<'orar' | 'date'>('orar')
 
   return (
     <>
@@ -26,9 +29,17 @@ export function Planner() {
         onApprove={app.approve}
         onDiscard={app.discard}
       />
+      <nav className="toolbar" aria-label="Secțiuni">
+        <button className="btn" aria-pressed={tab === 'orar'} onClick={() => setTab('orar')}>Orar</button>
+        <button className="btn" aria-pressed={tab === 'date'} onClick={() => setTab('date')}>
+          Date: terapeuți, copii, compatibilități, grupuri
+        </button>
+      </nav>
+      {tab === 'date' ? <Editors data={data} week={week} onChange={app.editData} /> : <>
       <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
       <ProposalPanel data={data} week={week} proposal={proposal} unplacedReasons={app.state.unplacedReasons} />
       <Grid data={data} week={week} proposal={proposal} onSlotClick={app.toggleSlot} />
+      </>}
     </>
   )
 }
