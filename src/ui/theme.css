@@ -1,0 +1,590 @@
+/*
+ * Orar AAT: visual foundation.
+ * Mirrors the coordinator's own timetable sheet ("Demo 10 copii"): olive day
+ * headers, yellow hours columns, green totals row, red blocks, pink name
+ * column, Times New Roman cells. Every class is documented in DESIGN.md.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Sheet palette, lifted from the original workbook's fills */
+  --sheet-bg: #ffffff;
+  --sheet-ink: #000000;
+  --day-head: #9bbb59;
+  --hours-col: #fff2cc;
+  --totals: #13f192;
+  --name-col: #e06666;
+  --name-col-alt: #ea9999;
+  --block: #ff0000;
+  --block-ink: #000000;
+  --pause-ink: #404040;
+
+  /* Proposal status */
+  --kept: #ffffff;
+  --moved: #f6b26b;
+  --moved-line: #b45f06;
+  --moved-ghost: #fce5cd;
+  --uncovered: #f4cccc;
+  --uncovered-line: #cc0000;
+  --uncovered-ink: #660000;
+  --over-cap-ink: #990000;
+
+  /* Neutrals and chrome */
+  --ink: #000000;
+  --ink-soft: #3b3b3b;
+  --ink-muted: #595959;
+  --chrome: #f3f3f3;
+  --chrome-line: #d9d9d9;
+  --control-line: #8c8c8c;
+  --hover: #e8e8e8;
+  --pressed: #d9d9d9;
+  --accent: #38761d;
+  --accent-hover: #274e13;
+  --accent-pressed: #1c3a0e;
+  --accent-ink: #ffffff;
+  --link: #1155cc;
+  --selection: #d9ead3;
+  --focus-ring: #000000;
+  --focus-halo: #ffffff;
+
+  /* Grid lines */
+  --grid-line: #c8c8c8;
+  --grid-line-strong: #262626;
+
+  /* Type: the sheet face for cells, a spreadsheet-chrome sans for controls */
+  --font-sheet: "Times New Roman", Tinos, "Liberation Serif", Times, serif;
+  --font-ui: Calibri, Carlito, "Segoe UI", Arial, sans-serif;
+  --text-cell: 1rem;
+  --text-ui: 0.875rem;
+  --text-small: 0.8125rem;
+  --text-title: 1.125rem;
+
+  /* Geometry: one row is 30 minutes */
+  --row-h: 1.375rem;
+  --col-name: 8.5rem;
+  --col-time: 3.25rem;
+  --col-hours: 2.75rem;
+  --col-session: 11rem;
+  --toolbar-h: 3rem;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --radius: 2px;
+  --dur: 120ms;
+
+  scrollbar-color: #b7b7b7 transparent;
+}
+
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: var(--text-ui) / 1.4 var(--font-ui);
+  color: var(--ink);
+  background: var(--sheet-bg);
+  caret-color: var(--accent);
+  -webkit-text-size-adjust: 100%;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+h1 {
+  font-size: var(--text-title);
+}
+
+h2 {
+  font-size: 1rem;
+}
+
+h3 {
+  font-size: var(--text-ui);
+}
+
+::selection {
+  background: var(--selection);
+  color: var(--ink);
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  min-block-size: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--sheet-bg);
+}
+
+:where(textarea) {
+  padding-block: var(--space-1);
+}
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--accent);
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+:disabled {
+  cursor: not-allowed;
+}
+
+.sr-only {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--toolbar-h);
+  padding: var(--space-1) var(--space-3);
+  background: var(--chrome);
+  border-block-end: 1px solid var(--chrome-line);
+}
+
+.toolbar h1 {
+  margin-inline-end: var(--space-2);
+}
+
+.toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.toolbar__group + .toolbar__group {
+  padding-inline-start: var(--space-2);
+  border-inline-start: 1px solid var(--chrome-line);
+}
+
+.toolbar__group--end {
+  margin-inline-start: auto;
+}
+
+.toolbar__group--end,
+.toolbar__group + .toolbar__group--end {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: 2rem;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--sheet-bg);
+  color: var(--ink);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur) ease-out,
+    border-color var(--dur) ease-out;
+}
+
+.btn:hover {
+  background: var(--hover);
+}
+
+.btn:active,
+.btn[aria-pressed="true"] {
+  background: var(--pressed);
+}
+
+.btn[aria-pressed="true"] {
+  border-color: var(--ink);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.2);
+}
+
+.btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+.btn--primary:hover {
+  border-color: var(--accent-hover);
+  background: var(--accent-hover);
+}
+
+.btn--primary:active {
+  border-color: var(--accent-pressed);
+  background: var(--accent-pressed);
+}
+
+.btn[aria-busy="true"] {
+  cursor: progress;
+}
+
+.btn:disabled,
+.btn[aria-disabled="true"] {
+  border-color: var(--chrome-line);
+  background: var(--chrome);
+  color: #767676;
+  font-weight: 400;
+  cursor: not-allowed;
+}
+
+/* ---------- Timetable grid ---------- */
+
+.tt-wrap {
+  overflow: auto;
+  max-block-size: calc(100dvh - var(--toolbar-h));
+  background: var(--sheet-bg);
+}
+
+.tt {
+  /* five day pairs, Luni to Vineri */
+  inline-size: calc(var(--col-name) + var(--col-time) + 5 * (var(--col-hours) + var(--col-session)) + 1px);
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-block-start: 1px solid var(--grid-line-strong);
+  border-inline-start: 1px solid var(--grid-line-strong);
+  font: var(--text-cell) / calc(var(--row-h) - 1px) var(--font-sheet);
+  font-variant-numeric: tabular-nums;
+  color: var(--sheet-ink);
+}
+
+:where(.tt th, .tt td) {
+  block-size: var(--row-h);
+  padding: 0 var(--space-1);
+  border-inline-end: 1px solid var(--grid-line);
+  border-block-end: 1px solid var(--grid-line);
+  overflow: hidden;
+  font-weight: 400;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+}
+
+.tt :is(th, td):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px var(--focus-halo);
+}
+
+/* Header row */
+.tt thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  border-block-end-color: var(--grid-line-strong);
+  font-weight: 700;
+}
+
+.tt-corner {
+  inline-size: var(--col-name);
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--sheet-bg);
+}
+
+.tt-day {
+  inline-size: var(--col-session);
+  background: var(--day-head);
+  text-align: center;
+  text-transform: uppercase;
+  border-inline-end-color: var(--grid-line-strong);
+}
+
+.tt-hours-head {
+  inline-size: var(--col-hours);
+  background: var(--hours-col);
+}
+
+/* Time gutter: the sheet's row headers */
+.tt-time {
+  inline-size: var(--col-time);
+  position: sticky;
+  inset-inline-start: var(--col-name);
+  z-index: 1;
+  border-inline-end-color: var(--grid-line-strong);
+  background: var(--chrome);
+  color: var(--ink-muted);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  text-align: end;
+}
+
+.tt thead .tt-corner,
+.tt thead .tt-time {
+  z-index: 3;
+}
+
+/* Therapist block */
+.tt-name {
+  inline-size: var(--col-name);
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  padding: var(--space-1) var(--space-2);
+  overflow: visible;
+  border-block-end-color: var(--grid-line-strong);
+  background: var(--name-col);
+  font-weight: 700;
+  white-space: normal;
+}
+
+.tt-block:nth-of-type(even) .tt-name {
+  background: var(--name-col-alt);
+}
+
+.tt-name__inner {
+  position: sticky;
+  inset-block-start: calc(var(--row-h) + var(--space-2));
+  display: flex;
+  flex-direction: column;
+}
+
+.tt-name__inner > :not(:first-child) {
+  font-weight: 400;
+}
+
+/* Day column pair */
+.tt-hours {
+  background: var(--hours-col);
+  text-align: center;
+}
+
+.tt-session {
+  background: var(--sheet-bg);
+  border-inline-end-color: var(--grid-line-strong);
+  transition: background-color var(--dur) ease-out;
+}
+
+.tt-session__from {
+  display: block;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  font-style: italic;
+  text-overflow: ellipsis;
+}
+
+/* Totals row */
+.tt-totals > * {
+  border-block-start: 1px solid var(--grid-line-strong);
+  border-block-end-color: var(--grid-line-strong);
+  background: var(--totals);
+  font-weight: 700;
+}
+
+.tt-block:first-of-type .tt-totals > * {
+  border-block-start: 0;
+}
+
+.tt-week,
+.tt-total {
+  text-align: center;
+}
+
+.tt-week {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+
+.tt-total-note {
+  border-inline-end-color: var(--grid-line-strong);
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.tt-total--over {
+  color: var(--over-cap-ink);
+  font-weight: 700;
+  text-decoration: underline wavy;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Session cell states */
+.tt-session--blocked,
+.tt-session--absent {
+  background: var(--block);
+  color: var(--block-ink);
+}
+
+.tt-session--absent {
+  font-weight: 700;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.tt-session--pause {
+  color: var(--pause-ink);
+  font-style: italic;
+}
+
+.tt-session--moved {
+  background: var(--moved);
+  box-shadow: inset 0 0 0 1px var(--moved-line);
+}
+
+.tt-session--ghost {
+  outline: 1px dashed var(--moved-line);
+  outline-offset: -1px;
+  background: var(--moved-ghost);
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.tt-session--uncovered {
+  outline: 1px dashed var(--uncovered-line);
+  outline-offset: -1px;
+  background: var(--uncovered);
+  color: var(--uncovered-ink);
+}
+
+.tt-session--conflict {
+  background: var(--uncovered);
+  color: var(--uncovered-ink);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px var(--uncovered-line);
+}
+
+/* Paint mode: click or drag to toggle red cells */
+.tt--paint .tt-session {
+  cursor: cell;
+  user-select: none;
+}
+
+.tt--paint .tt-session:hover {
+  box-shadow: inset 0 0 0 2px var(--block);
+}
+
+.tt--paint .tt-session--blocked:hover {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* ---------- Uncovered panel ---------- */
+
+.uncovered {
+  padding: var(--space-3) var(--space-4);
+  overflow: auto;
+  border: 1px solid var(--uncovered-line);
+  border-radius: var(--radius);
+  background: var(--uncovered);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.uncovered__title {
+  margin-block-end: var(--space-2);
+  color: var(--uncovered-ink);
+  font-size: 1rem;
+}
+
+.uncovered__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.uncovered__item {
+  padding-block: var(--space-2);
+}
+
+.uncovered__item + .uncovered__item {
+  border-block-start: 1px solid color-mix(in srgb, var(--uncovered-line) 35%, transparent);
+}
+
+.uncovered__session {
+  font-family: var(--font-sheet);
+  font-size: var(--text-cell);
+  font-weight: 700;
+}
+
+.uncovered__reasons {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: 1.1rem;
+  color: var(--ink-soft);
+}
+
+.uncovered--empty {
+  border-color: var(--chrome-line);
+  background: var(--chrome);
+}
+
+.uncovered--empty .uncovered__title {
+  margin-block-end: 0;
+  color: var(--ink);
+}
+
+/* ---------- Preferences ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .tt-session--blocked,
+  .tt-session--absent {
+    forced-color-adjust: none;
+    background: CanvasText;
+    color: Canvas;
+  }
+
+  .tt-session--moved,
+  .tt-session--conflict {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
