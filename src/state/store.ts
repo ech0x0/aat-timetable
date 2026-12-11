@@ -1,5 +1,6 @@
+import { DAY_END, DAY_START, STEP } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
-import type { PlannerData, Proposal, Week } from '../model/types'
+import type { Day, Minutes, PlannerData, Proposal, Week } from '../model/types'
 
 export interface AppState {
   data: PlannerData
@@ -14,7 +15,10 @@ export const initialState = (): AppState => ({ data: demoData, week: demoWeek, p
 export function loadState(): AppState {
   try {
     const raw = localStorage.getItem(KEY)
-    return raw ? (JSON.parse(raw) as AppState) : initialState()
+    const s = raw ? (JSON.parse(raw) as Partial<AppState>) : null
+    // Stored state comes from an older build or a manual edit: fall back to the demo if the shape is off.
+    if (!s || !Array.isArray(s.data?.therapists) || !Array.isArray(s.week?.sessions)) return initialState()
+    return { data: s.data, week: s.week, proposal: Array.isArray(s.proposal) ? s.proposal : null }
   } catch {
     return initialState()
   }
@@ -22,4 +26,39 @@ export function loadState(): AppState {
 
 export function saveState(state: AppState): void {
   localStorage.setItem(KEY, JSON.stringify(state))
+}
+
+export const isAbsent = (data: PlannerData, therapistId: string, day: Day) =>
+  data.blocks.some((b) => b.therapistId === therapistId && b.day === day && b.kind === 'absent')
+
+/** Marks a therapist absent for the whole day, or removes the absence if already set. */
+export function toggleAbsent(data: PlannerData, therapistId: string, day: Day): PlannerData {
+  const blocks = isAbsent(data, therapistId, day)
+    ? data.blocks.filter((b) => !(b.therapistId === therapistId && b.day === day && b.kind === 'absent'))
+    : [...data.blocks, { therapistId, day, start: DAY_START, end: DAY_END, kind: 'absent' as const }]
+  return { ...data, blocks }
+}
+
+/**
+ * Toggles the red block on one 30-minute slot. Removing a slot from a longer red block
+ * splits it, so the rest of the block stays red.
+ */
+export function toggleSlot(data: PlannerData, therapistId: string, day: Day, start: Minutes): PlannerData {
+  const end = start + STEP
+  const hit = data.blocks.find(
+    (b) => b.therapistId === therapistId && b.day === day && b.kind === 'roșu' && b.start < end && start < b.end,
+  )
+  if (!hit) return { ...data, blocks: [...data.blocks, { therapistId, day, start, end, kind: 'roșu' }] }
+  const rest = [
+    { ...hit, end: start },
+    { ...hit, start: end },
+  ].filter((b) => b.end > b.start)
+  return { ...data, blocks: data.blocks.flatMap((b) => (b === hit ? rest : [b])) }
+}
+
+/** The proposal becomes the base week. Uncovered sessions could not be placed, so they are dropped. */
+export function approve(state: AppState): AppState {
+  if (!state.proposal) return state
+  const sessions = state.proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session)
+  return { ...state, week: { sessions }, proposal: null }
 }
