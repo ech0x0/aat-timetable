@@ -22,9 +22,10 @@ interface Props {
   onDiscard: () => void
 }
 
-const DEMOS: [DemoName, string][] = [
-  ['mic', 'Demo mic (3 terapeuți, 10 copii)'],
-  ['mare', 'Demo mare (6 terapeuți, 20 copii)'],
+// [which, button label, full name for the tooltip and the confirmation]
+const DEMOS: [DemoName, string, string][] = [
+  ['mic', 'Demo mic', 'Demo mic (3 terapeuți, 10 copii)'],
+  ['mare', 'Demo mare', 'Demo mare (6 terapeuți, 20 copii)'],
 ]
 
 const today = () => {
@@ -95,18 +96,22 @@ export function Toolbar(props: Props) {
         <button className="btn" aria-busy={busy === 'export'} disabled={!!busy} onClick={exportFile}>
           {busy === 'export' ? 'Se exportă…' : hasProposal ? 'Exportă Excel (propunerea)' : 'Exportă Excel (săptămâna de bază)'}
         </button>
-        {DEMOS.map(([which, label]) => (
+      </div>
+      <div className="toolbar__group">
+        {DEMOS.map(([which, label, full]) => (
           <button
             key={which}
             className="btn"
+            title={full}
             disabled={!!busy}
-            onClick={() => confirm(`Încărcați „${label}”? Datele și săptămâna curente se pierd.`) && onResetDemo(which)}
+            onClick={() => confirm(`Încărcați „${full}”? Datele și săptămâna curente se pierd.`) && onResetDemo(which)}
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="toolbar__group">
+      <div className="toolbar__group" role="group" aria-labelledby="absence-label">
+        <span className="toolbar__label" id="absence-label">Absență</span>
         <label>
           <span className="sr-only">Terapeut</span>
           <select value={therapistId} onChange={(e) => setTherapistId(e.target.value)}>
