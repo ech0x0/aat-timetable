@@ -66,11 +66,13 @@
   --col-time: 3.25rem;
   --col-hours: 2.75rem;
   --col-session: 11rem;
+  --ed-row: 2rem;
   --toolbar-h: 3rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
+  --space-6: 1.5rem;
   --radius: 2px;
   --dur: 120ms;
 
@@ -579,6 +581,295 @@ textarea {
   color: var(--ink);
 }
 
+/* ---------- Constraint editors ---------- */
+
+.ed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-4);
+  background: var(--sheet-bg);
+}
+
+.ed-section + .ed-section {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--chrome-line);
+}
+
+.ed-hint {
+  max-inline-size: 70ch;
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--ink-muted);
+}
+
+.ed-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.ed-add {
+  margin-block-start: var(--space-2);
+}
+
+/* Side by side when there is room; subgrid keeps both tables on one line under hints of any length */
+.ed-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, min(100%, 26rem));
+  gap: var(--space-6);
+}
+
+.ed-sub {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: var(--space-1);
+}
+
+.ed-sub .ed-hint {
+  margin: 0 0 var(--space-1);
+}
+
+.ed-sub > .ed-table {
+  align-self: start;
+}
+
+/* A sheet of editable cells, drawn like the timetable */
+.ed-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border-block-start: 1px solid var(--grid-line-strong);
+  border-inline-start: 1px solid var(--grid-line-strong);
+  /* columns keep their widths; a narrow container scrolls (.ed-scroll) instead of clipping cells */
+  inline-size: max-content;
+  font: var(--text-cell) / 1.25 var(--font-sheet);
+  font-variant-numeric: tabular-nums;
+  color: var(--sheet-ink);
+}
+
+.ed-table :where(th, td) {
+  padding: 0;
+  border-inline-end: 1px solid var(--grid-line);
+  border-block-end: 1px solid var(--grid-line);
+  font-weight: 400;
+  text-align: start;
+  vertical-align: top;
+}
+
+.ed-table tr > :last-child {
+  border-inline-end-color: var(--grid-line-strong);
+}
+
+.ed-table tbody > tr:last-child > * {
+  border-block-end-color: var(--grid-line-strong);
+}
+
+.ed-table thead th {
+  padding: var(--space-1) var(--space-2);
+  border-block-end-color: var(--grid-line-strong);
+  background: var(--sheet-bg);
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+.ed-table thead .ed-day {
+  background: var(--day-head);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.ed-table thead .ed-therapist {
+  min-inline-size: 5rem;
+  background: var(--name-col);
+  text-align: center;
+}
+
+.ed-col-name { inline-size: var(--col-name); }
+.ed-col-contract { inline-size: 5rem; }
+.ed-col-caps { inline-size: 11rem; }
+.ed-col-text { inline-size: 12rem; }
+.ed-col-room { inline-size: 8rem; }
+.ed-col-initials { inline-size: 6.5rem; }
+.ed-col-group { inline-size: 17rem; }
+.ed-col-action { inline-size: 5.5rem; }
+.ed-day { inline-size: var(--col-session); }
+
+/* Row headers: therapist names keep the sheet's pink, children the gray of row numbers */
+.ed-table thead th:first-child,
+.ed-name,
+.ed-table .ed-rowhead {
+  /* pinned while a wide sheet scrolls sideways, like the timetable's name column */
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+
+.ed-name {
+  background: var(--name-col);
+  font-weight: 700;
+}
+
+.ed-table .ed-rowhead {
+  padding: 0 var(--space-2);
+  background: var(--chrome);
+  font-weight: 700;
+  line-height: var(--ed-row);
+  white-space: nowrap;
+}
+
+.ed-table .ed-rowhead:has(> .ed-cell) {
+  padding: 0;
+}
+
+.ed-note {
+  padding: 0 var(--space-2);
+  color: var(--ink-soft);
+  font: var(--text-small) / var(--ed-row) var(--font-ui);
+  white-space: nowrap;
+}
+
+/* The cell you type into */
+.ed-cell {
+  display: block;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: var(--ed-row);
+  min-block-size: var(--ed-row);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  transition: box-shadow var(--dur) ease-out;
+}
+
+select.ed-cell {
+  cursor: pointer;
+}
+
+.ed-cell::placeholder {
+  color: var(--ink-muted);
+  font-style: italic;
+  font-weight: 400;
+  opacity: 1;
+}
+
+.ed-cell:hover {
+  box-shadow: inset 0 0 0 1px var(--control-line);
+}
+
+.ed-cell:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px var(--focus-halo);
+}
+
+.ed-cell[aria-invalid="true"] {
+  background: var(--uncovered);
+  color: var(--uncovered-ink);
+  box-shadow: inset 0 0 0 2px var(--uncovered-line);
+}
+
+.ed-error {
+  display: block;
+  /* never widens its column: the message wraps to the cell */
+  inline-size: 0;
+  min-inline-size: 100%;
+  padding: var(--space-1) var(--space-2);
+  background: var(--uncovered);
+  color: var(--uncovered-ink);
+  font: var(--text-small) / 1.3 var(--font-ui);
+  font-weight: 400;
+  text-align: start;
+  white-space: normal;
+}
+
+/* Compatibility matrix: the whole cell is the checkbox's hit area */
+.ed-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: var(--ed-row);
+  cursor: pointer;
+  transition: background-color var(--dur) ease-out;
+}
+
+.ed-check:hover {
+  background: var(--hover);
+}
+
+.ed-check:has(:checked) {
+  background: var(--selection);
+}
+
+/* Row action ("Șterge", "Adaugă"): a quiet text button filling its cell */
+.ed-del {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--ed-row);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--ink-soft);
+  font: var(--text-small) / 1 var(--font-ui);
+  cursor: pointer;
+  transition:
+    background-color var(--dur) ease-out,
+    color var(--dur) ease-out;
+}
+
+.ed-del:hover {
+  background: var(--uncovered);
+  color: var(--uncovered-ink);
+}
+
+.ed-new .ed-del:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.ed-del:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Inline confirmation under the row being removed */
+.ed-table .ed-confirm > td {
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-block-end-color: var(--uncovered-line);
+  background: var(--uncovered);
+  font: var(--text-ui) / 1.4 var(--font-ui);
+}
+
+.ed-confirm td > div {
+  inline-size: 0;
+  min-inline-size: 100%;
+}
+
+.ed-confirm p {
+  max-inline-size: 70ch;
+  margin: 0 0 var(--space-2);
+}
+
+.ed-confirm__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.btn--danger {
+  border-color: var(--uncovered-line);
+  background: var(--uncovered-line);
+  color: var(--sheet-bg);
+  font-weight: 700;
+}
+
+.btn--danger:hover,
+.btn--danger:active {
+  border-color: var(--uncovered-ink);
+  background: var(--uncovered-ink);
+}
+
 /* ---------- Preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -603,6 +894,11 @@ textarea {
   .tt-session--moved,
   .tt-session--conflict {
     outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .ed-cell[aria-invalid="true"] {
+    outline: 2px dashed CanvasText;
     outline-offset: -2px;
   }
 }

@@ -63,7 +63,9 @@ spacing:
   "2": "0.5rem"
   "3": "0.75rem"
   "4": "1rem"
+  "6": "1.5rem"
   row-h: "1.375rem"
+  ed-row: "2rem"
   col-name: "8.5rem"
   col-time: "3.25rem"
   col-hours: "2.75rem"
@@ -84,6 +86,12 @@ components:
     rounded: "{rounded.sm}"
   button-primary-hover:
     backgroundColor: "{colors.accent-hover}"
+  button-danger:
+    backgroundColor: "{colors.uncovered-line}"
+    textColor: "{colors.sheet-bg}"
+    rounded: "{rounded.sm}"
+  button-danger-hover:
+    backgroundColor: "{colors.uncovered-ink}"
   day-header:
     backgroundColor: "{colors.day-head}"
     textColor: "{colors.sheet-ink}"
@@ -134,7 +142,8 @@ Every text pair passes WCAG AA; the totals row reaches 14:1 and red cells 5.3:1 
 - One grid row is 30 minutes, `--row-h` (22px), from 08:00 to 18:00 starts: 21 rows per therapist.
 - Column widths are fixed: `--col-name`, `--col-time`, then five pairs of `--col-hours` + `--col-session`. The table is 80.5rem wide; under that the wrapper scrolls horizontally while the name and time columns stay pinned left, and the header row stays pinned on top.
 - `.tt-wrap` is sized `100dvh - --toolbar-h`, so the toolbar plus grid fill the viewport. If the uncovered panel sits beside the grid, it needs about 20rem; below 1600px wide put it above the grid instead.
-- Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4` (0.25, 0.5, 0.75, 1rem).
+- Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6` (0.25, 0.5, 0.75, 1, 1.5rem).
+- Editor sheets use taller rows, `--ed-row` (2rem), so every cell is a comfortable input.
 
 ## Elevation & Depth
 
@@ -177,6 +186,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 - `.toolbar__group--end`: pushed to the right edge, no divider. Put the primary actions here.
 - `.btn`: white, gray border, hover and active tints, at least 32px tall. Toggles use `aria-pressed="true"` (pressed look). Use `disabled` or `aria-disabled="true"` for unavailable actions, and `aria-busy="true"` while a long action runs (progress cursor; also change the label, for example "Se generează…").
 - `.btn--primary`: dark green, white bold label. Only for Generează and Aprobă.
+- `.btn--danger`: dark red, white bold label. Only for the confirm button of a removal ("Șterge terapeutul").
 
 ### Timetable grid
 
@@ -272,10 +282,70 @@ Session modifiers (one per cell):
 - `.uncovered__reasons`: bulleted reasons, one per reason code, in Romanian.
 - `.uncovered--empty`: add when nothing is uncovered. The panel turns neutral gray and shows only the title, for example "Toate ședințele au fost plasate."
 
+### Constraint editors
+
+The editors are more sheets: the same thin grid lines, strong frame, Times New Roman cells and sheet fills as the timetable, with every cell an input. They live in `src/ui/editors/` and fit both a full-width tab and a narrow side drawer: each wide table scrolls sideways inside `.ed-scroll` with its first column pinned.
+
+```html
+<div class="ed">
+  <section class="ed-section" aria-labelledby="t">
+    <h2 id="t">Terapeuți (3)</h2>
+    <div class="ed-scroll">
+      <table class="ed-table">
+        <thead>
+          <tr>
+            <th scope="col" class="ed-col-name">Nume</th>
+            <th scope="col" class="ed-col-contract">Contract</th>
+            <th scope="col" class="ed-col-caps">Limite</th>
+            <!-- … -->
+            <th scope="col" class="ed-col-action"><span class="sr-only">Acțiuni</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="ed-name"><input class="ed-cell" aria-label="Nume, A.A." value="A.A."></td>
+            <td><select class="ed-cell" aria-label="Contract, A.A.">…</select></td>
+            <td class="ed-note">max 6,5 h/zi, 32,5 h/săpt.</td>
+            <td><button class="ed-del" aria-label="Șterge terapeutul A.A.">Șterge</button></td>
+          </tr>
+          <tr class="ed-confirm">
+            <td colspan="6">
+              <div role="group" aria-labelledby="m">
+                <p id="m">Ștergi terapeutul A.A.? Are 12 ședințe în orar, …</p>
+                <div class="ed-confirm__actions">
+                  <button class="btn btn--danger">Șterge terapeutul</button>
+                  <button class="btn">Anulează</button>
+                </div>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <button class="btn ed-add">Adaugă terapeut</button>
+  </section>
+</div>
+```
+
+- `.ed`: the editors' root, sections stacked with `--space-6` between them. `.ed-section`: one editor; consecutive sections are divided by a thin chrome rule.
+- `.ed-hint`: muted one- or two-line instructions under a heading (the input format, what an empty cell means). Inputs that follow the format point at it with `aria-describedby`.
+- `.ed-scroll`: horizontal scroll container around a wide table. `.ed-table` keeps its column widths (`max-content`) and never squeezes cells.
+- `.ed-table`: the sheet. Header cells are bold sheet text over a strong rule. Column widths come from classes on the header cells: `.ed-col-name`, `.ed-col-contract`, `.ed-col-caps`, `.ed-col-text`, `.ed-col-room`, `.ed-col-initials`, `.ed-col-group`, `.ed-col-action`, and `.ed-day` (olive, uppercase, like the timetable's day headers).
+- `.ed-therapist`: a therapist as a column header (the compatibility matrix), in the name-column pink.
+- `.ed-name`: a therapist name cell, pink and bold, as in the timetable. `.ed-rowhead`: a child's row header (`th scope="row"`), gray like a spreadsheet's row numbers. Both stay pinned left while the table scrolls.
+- `.ed-note`: read-only derived text in a cell (the caps a contract gives), small UI font.
+- `.ed-cell`: an `input` or `select` that fills its cell, borderless. Hover draws a thin frame, focus the inset black outline with a white halo. Placeholders are italic and muted ("nu vine", "necompletat").
+- `.ed-cell[aria-invalid="true"]` + `.ed-error`: a rejected entry. The cell turns pale red with a red frame and keeps the typed text; the message sits under it in the same cell (`role="alert"`, linked with `aria-describedby`) and wraps to the cell's width. Escape restores the saved value.
+- `.ed-check`: a `label` wrapping a checkbox (with an `.sr-only` sentence such as "A.S. poate lucra cu A.A."); the whole cell is the hit area. Checked cells take the pale `--selection` green so the matrix reads at a glance.
+- `.ed-del`: a quiet text button that fills the action cell ("Șterge", or "Adaugă" on the blank last row `.ed-new`). Hover tints it pale red (gray on `.ed-new`).
+- `.ed-confirm`: a full-width row under the row being removed, pale red like the uncovered panel. It states how many sessions the removal affects and what happens to them, then `.btn--danger` and Anulează. Focus starts on Anulează; Escape cancels.
+- `.ed-add`: the "Adaugă …" button under a table; the new row's first cell takes focus with its text selected.
+- `.ed-pair` / `.ed-sub`: two small sheets side by side (allowed and forbidden groups) that stack when narrow; a subgrid keeps both tables starting on the same line.
+
 ### Preferences
 
 - `prefers-reduced-motion`: all transitions (only `--dur` 120ms colour fades exist) are switched off.
-- `forced-colors`: red blocks keep a solid fill in system colours; moved and conflict cells get a visible outline, since high-contrast mode drops backgrounds and shadows.
+- `forced-colors`: red blocks keep a solid fill in system colours; moved and conflict cells, and rejected editor cells, get a visible outline, since high-contrast mode drops backgrounds and shadows.
 
 ## Do's and Don'ts
 
