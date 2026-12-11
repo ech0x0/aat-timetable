@@ -310,7 +310,7 @@ Session modifiers (one per cell):
 </dialog>
 
 <aside class="uncovered uncovered--empty import-warnings" aria-labelledby="import-warnings">
-  <h2 class="uncovered__title" id="import-warnings">Avertismente la import (3)</h2>
+  <h2 class="uncovered__title" id="import-warnings">Avertismente (3)</h2>
   <ul class="uncovered__warnings"><li class="uncovered__warning">…</li></ul>
   <button class="btn">Închide</button>
 </aside>
