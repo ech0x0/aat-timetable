@@ -36,6 +36,7 @@ colors:
   selection: "#d9ead3"
   focus-ring: "#000000"
   focus-halo: "#ffffff"
+  backdrop: "#0000004d"
   grid-line: "#c8c8c8"
   grid-line-strong: "#262626"
 typography:
@@ -281,6 +282,38 @@ Session modifiers (one per cell):
 - `.uncovered__session`: the session as written in the grid (sheet font, bold), with its day.
 - `.uncovered__reasons`: bulleted reasons, one per reason code, in Romanian.
 - `.uncovered--empty`: add when nothing is uncovered. The panel turns neutral gray and shows only the title, for example "Toate ședințele au fost plasate."
+- `.uncovered__subtitle`, `.uncovered__warnings`, `.uncovered__warning`: soft warnings (child gaps) under the list: a dark amber subtitle, then an amber-tinted box with a full amber frame, one warning per item.
+
+### Excel import
+
+```html
+<dialog class="import-dialog" aria-labelledby="import-title">
+  <h2 id="import-title">Importă Excel</h2>
+  <fieldset>
+    <legend>Foaia „Orar” a fost modificată față de datele salvate în fișier.</legend>
+    <label><input type="radio" name="source"> Folosește datele complete (…)</label>
+    <label><input type="radio" name="source"> Folosește foaia Orar (…)</label>
+  </fieldset>
+  <!-- or: <label>Foaia cu orarul <select>…</select></label> -->
+  <p>Importul înlocuiește datele și săptămâna de bază curente.</p>
+  <p role="alert">…</p>
+  <div class="import-dialog__actions">
+    <button class="btn">Anulează</button>
+    <button class="btn">Importă</button>
+  </div>
+</dialog>
+
+<aside class="uncovered uncovered--empty import-warnings" aria-labelledby="import-warnings">
+  <h2 class="uncovered__title" id="import-warnings">Avertismente la import (3)</h2>
+  <ul class="uncovered__warnings"><li class="uncovered__warning">…</li></ul>
+  <button class="btn">Închide</button>
+</aside>
+```
+
+- `.import-dialog`: a native modal `<dialog>` opened with `showModal()`, drawn like a spreadsheet dialog: square frame in `--grid-line-strong`, the first `h2` as a gray title bar, white body, the page dimmed behind it with `--backdrop`. Its only modal, because the import replaces all data and must not be half-done.
+- Inside it: a `fieldset` (thin gray frame, bold legend) of radio `label`s with the radio aligned to the first line of long text; or a direct child `label` with its `select` on one line. Plain `p` for the consequence. `p[role="alert"]` shows a failed read in pale red with a red frame.
+- `.import-dialog__actions`: the buttons, right-aligned at the bottom, Anulează first.
+- `.import-warnings`: the messages of the last import, on the neutral `.uncovered--empty` panel with the amber `.uncovered__warnings` list. The list caps at 12rem and scrolls, so the grid stays in view; the Închide button sits under it.
 
 ### Constraint editors
 
