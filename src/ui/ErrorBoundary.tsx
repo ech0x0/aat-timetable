@@ -21,6 +21,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
   render() {
     if (!this.state.failed) return this.props.children
     return (
+      <main className="page">
       <aside className="uncovered" role="alert">
         <h2 className="uncovered__title">A apărut o eroare și orarul nu poate fi afișat.</h2>
         <p>
@@ -29,6 +30,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
         </p>
         <button className="btn" onClick={this.reset}>Resetează datele</button>
       </aside>
+      </main>
     )
   }
 }

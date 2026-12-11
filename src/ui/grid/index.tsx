@@ -96,7 +96,7 @@ function TherapistBlock({ therapist: t, data, week, proposal, onSlotClick, highl
             key={key('s')}
             className={(from ? 'tt-session tt-session--moved' : 'tt-session') + lit(s)}
             rowSpan={span}
-            title={[from, s.note].filter(Boolean).join(' · ') || undefined}
+            title={[text(s), from, s.note].filter(Boolean).join(' · ')}
           >
             {text(s)}
             {from && (
