@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { generate } from '../engine'
 import type { Day, Minutes } from '../model/types'
-import { approve, loadState, saveState, toggleAbsent, toggleSlot } from './store'
+import type { ImportResult } from '../excel'
+import { applyImport, approve, initialState, loadState, saveState, toggleAbsent, toggleSlot } from './store'
 
 /** App state plus its actions, persisted to localStorage on every change. */
 export function useAppState() {
@@ -18,5 +19,8 @@ export function useAppState() {
     generate: () => setState((s) => ({ ...s, proposal: generate(s.week, s.data) })),
     approve: () => setState(approve),
     discard: () => setState((s) => ({ ...s, proposal: null })),
+    importResult: (result: ImportResult) => setState(applyImport(result)),
+    resetDemo: () => setState(initialState()),
+    dismissImportWarnings: () => setState((s) => ({ ...s, importWarnings: [] })),
   }
 }

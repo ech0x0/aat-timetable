@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../engine'
 import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm } from '../model'
 import type { PlannerData, Session } from '../model'
-import { approve, initialState, isAbsent, toggleAbsent, toggleSlot } from './store'
+import { applyImport, approve, initialState, isAbsent, toggleAbsent, toggleSlot } from './store'
 
 describe('store actions', () => {
   it('toggles a whole-day absence on and off', () => {
@@ -59,5 +59,17 @@ describe('store actions', () => {
     state = run(state, free)
     expect(state.week).toEqual({ sessions: [s], unplaced: [] })
     expect(state.unplacedReasons).toEqual({})
+  })
+
+  it('import replaces data and base week, drops the proposal and keeps the warnings', () => {
+    const imported: PlannerData = { ...demoData, therapists: demoData.therapists.slice(0, 1), blocks: [] }
+    const week = { sessions: demoWeek.sessions.slice(0, 2) }
+    expect(applyImport({ data: imported, week, warnings: ['w'] })).toEqual({
+      data: imported,
+      week,
+      proposal: null,
+      unplacedReasons: {},
+      importWarnings: ['w'],
+    })
   })
 })

@@ -1,26 +1,102 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { exportXlsx } from '../../excel'
+import type { ImportResult } from '../../excel'
 import { DAY_NAMES, DAYS } from '../../model'
-import type { Day, PlannerData } from '../../model'
+import type { Day, PlannerData, Week } from '../../model'
 import { isAbsent } from '../../state'
+import { ImportDialog } from './ImportDialog'
+import { planImport } from './importPlan'
+import type { ImportPlan } from './importPlan'
 
 interface Props {
   data: PlannerData
   hasProposal: boolean
+  /** The week the export writes: the open proposal if there is one, else the base week. */
+  exportWeek: Week
+  onImport: (result: ImportResult) => void
+  onResetDemo: () => void
   onToggleAbsent: (therapistId: string, day: Day) => void
   onGenerate: () => void
   onApprove: () => void
   onDiscard: () => void
 }
 
-/** Top bar: mark a therapist absent on a day, then generate, approve or discard the proposal. */
-export function Toolbar({ data, hasProposal, onToggleAbsent, onGenerate, onApprove, onDiscard }: Props) {
-  const [therapistId, setTherapistId] = useState(data.therapists[0]?.id ?? '')
+const today = () => {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Top bar: Excel import/export and demo reset; mark a therapist absent on a day, then generate,
+ * approve or discard the proposal.
+ */
+export function Toolbar(props: Props) {
+  const { data, hasProposal, exportWeek, onImport, onResetDemo, onToggleAbsent, onGenerate, onApprove, onDiscard } = props
+  const [picked, setTherapistId] = useState(data.therapists[0]?.id ?? '')
+  // After an import or reset the picked therapist may be gone.
+  const therapistId = data.therapists.some((t) => t.id === picked) ? picked : (data.therapists[0]?.id ?? '')
   const [day, setDay] = useState<Day>(0)
   const absent = isAbsent(data, therapistId, day)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [plan, setPlan] = useState<ImportPlan | null>(null)
+  const [busy, setBusy] = useState<'import' | 'export' | null>(null)
+
+  async function readFile(file: File | undefined) {
+    if (!file) return
+    setBusy('import')
+    try {
+      setPlan(await planImport(await file.arrayBuffer()))
+    } catch (e) {
+      alert(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function exportFile() {
+    setBusy('export')
+    try {
+      const url = URL.createObjectURL(await exportXlsx(data, exportWeek))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `orar-AAT-${today()}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      alert(`Exportul nu a reușit: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   return (
     <header className="toolbar">
       <h1>Orar AAT</h1>
+      <div className="toolbar__group">
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          hidden
+          onChange={(e) => {
+            void readFile(e.target.files?.[0])
+            e.target.value = '' // so picking the same file again still fires
+          }}
+        />
+        <button className="btn" aria-busy={busy === 'import'} disabled={!!busy} onClick={() => fileRef.current?.click()}>
+          {busy === 'import' ? 'Se citește…' : 'Importă Excel'}
+        </button>
+        <button className="btn" aria-busy={busy === 'export'} disabled={!!busy} onClick={exportFile}>
+          {busy === 'export' ? 'Se exportă…' : hasProposal ? 'Exportă Excel (propunerea)' : 'Exportă Excel (săptămâna de bază)'}
+        </button>
+        <button
+          className="btn"
+          disabled={!!busy}
+          onClick={() => confirm('Resetați la datele demo? Datele și săptămâna curente se pierd.') && onResetDemo()}
+        >
+          Resetează demo
+        </button>
+      </div>
       <div className="toolbar__group">
         <label>
           <span className="sr-only">Terapeut</span>
@@ -52,6 +128,7 @@ export function Toolbar({ data, hasProposal, onToggleAbsent, onGenerate, onAppro
           <button className="btn btn--primary" onClick={onGenerate}>Generează</button>
         )}
       </div>
+      {plan && <ImportDialog plan={plan} onImport={onImport} onClose={() => setPlan(null)} />}
     </header>
   )
 }
