@@ -1,16 +1,18 @@
 import { DAY_END, DAY_START, STEP } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
-import type { Day, Minutes, PlannerData, Proposal, Week } from '../model/types'
+import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Week } from '../model/types'
 
 export interface AppState {
   data: PlannerData
   week: Week
   proposal: Proposal | null
+  /** Last reasons for each session in `week.unplaced`, by session id. */
+  unplacedReasons: Record<string, ReasonCode[]>
 }
 
 const KEY = 'aat-orar-v1'
 
-export const initialState = (): AppState => ({ data: demoData, week: demoWeek, proposal: null })
+export const initialState = (): AppState => ({ data: demoData, week: demoWeek, proposal: null, unplacedReasons: {} })
 
 export function loadState(): AppState {
   try {
@@ -18,7 +20,12 @@ export function loadState(): AppState {
     const s = raw ? (JSON.parse(raw) as Partial<AppState>) : null
     // Stored state comes from an older build or a manual edit: fall back to the demo if the shape is off.
     if (!s || !Array.isArray(s.data?.therapists) || !Array.isArray(s.week?.sessions)) return initialState()
-    return { data: s.data, week: s.week, proposal: Array.isArray(s.proposal) ? s.proposal : null }
+    return {
+      data: s.data,
+      week: s.week,
+      proposal: Array.isArray(s.proposal) ? s.proposal : null,
+      unplacedReasons: s.unplacedReasons ?? {},
+    }
   } catch {
     return initialState()
   }
@@ -56,9 +63,20 @@ export function toggleSlot(data: PlannerData, therapistId: string, day: Day, sta
   return { ...data, blocks: data.blocks.flatMap((b) => (b === hit ? rest : [b])) }
 }
 
-/** The proposal becomes the base week. Uncovered sessions could not be placed, so they are dropped. */
+/**
+ * The proposal becomes the base week. Uncovered sessions are kept in `week.unplaced` at their
+ * original slot, with their reasons, so the next generate() retries them.
+ */
 export function approve(state: AppState): AppState {
   if (!state.proposal) return state
-  const sessions = state.proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session)
-  return { ...state, week: { sessions }, proposal: null }
+  const uncovered = state.proposal.filter((i) => i.status === 'uncovered')
+  return {
+    ...state,
+    week: {
+      sessions: state.proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session),
+      unplaced: uncovered.map((i) => i.session),
+    },
+    proposal: null,
+    unplacedReasons: Object.fromEntries(uncovered.map((i) => [i.session.id, i.reasons])),
+  }
 }

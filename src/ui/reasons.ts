@@ -1,6 +1,6 @@
 import type { ReasonCode } from '../model/types'
 
-/** Romanian explanation for each reason code, shown in the uncovered panel. */
+/** Romanian explanation for each reason code, shown in the uncovered panel (childGap only as a warning). */
 export const REASONS: Record<ReasonCode, string> = {
   blocked: 'Terapeutul are timp blocat în acest interval (roșu, pauză sau absență).',
   therapistOverlap: 'Terapeutul are deja o altă ședință în acest interval.',
@@ -10,6 +10,6 @@ export const REASONS: Record<ReasonCode, string> = {
   dailyCap: 'S-ar depăși limita zilnică de ore a terapeutului.',
   weeklyCap: 'S-ar depăși limita săptămânală de ore a terapeutului.',
   forbiddenGroup: 'Copiii din grup nu au voie să lucreze împreună.',
-  childGap: 'Pauza dintre ședințele copilului ar depăși 30 de minute.',
+  childGap: 'Copilul are o pauză de peste 30 de minute între ședințe (avertisment, nu blochează).',
   noFreeSlot: 'Nu există niciun interval liber potrivit în săptămână.',
 }

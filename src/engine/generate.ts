@@ -44,7 +44,8 @@ function candidates(orig: Session, placed: Session[], ctx: Ctx) {
 /**
  * Keeps every base session that is still valid and re-places the invalid ones (same day first,
  * then other days, groups only as a last resort). Whatever cannot be placed is returned as
- * 'uncovered' with the reasons that blocked it. Deterministic.
+ * 'uncovered' with the reasons that blocked it. `base.unplaced` is retried too and its items follow
+ * the base sessions' items, so nothing is dropped. Deterministic.
  */
 export function generate(base: Week, data: PlannerData): Proposal {
   const ctx = context(data)
@@ -61,6 +62,9 @@ export function generate(base: Week, data: PlannerData): Proposal {
       items.set(s, { session: s, status: 'kept', reasons: [] })
     }
   }
+  // Sessions approved earlier as uncovered are retried after the base week, so they never displace it.
+  const unplaced = base.unplaced ?? []
+  for (const s of unplaced) toMove.push({ s, reasons: hardCodes(s, placed, ctx) })
 
   for (const { s, reasons } of toMove) {
     const counts = new Map<ReasonCode, number>()
@@ -87,5 +91,5 @@ export function generate(base: Week, data: PlannerData): Proposal {
     items.set(s, { session: s, status: 'uncovered', reasons: all.length ? all : ['noFreeSlot'] })
   }
 
-  return base.sessions.map((s) => items.get(s)!)
+  return [...base.sessions, ...unplaced].map((s) => items.get(s)!)
 }
