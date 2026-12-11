@@ -1,0 +1,68 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
+import ExcelJS from 'exceljs'
+import { describe, expect, it } from 'vitest'
+import { hm } from '../model/constants'
+import { demoData, demoWeek } from '../model/demo'
+import type { Block, Compat, PlannerData, Week } from '../model/types'
+import { exportXlsx, importXlsx } from './index'
+
+const docs = () => {
+  const buf = readFileSync(new URL('../../docs/Date Demo Hackaton AAT.xlsx', import.meta.url))
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
+}
+const sortBlocks = (b: Block[]) => [...b].sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y)))
+const sortCompat = (c: Compat[]) => [...c].sort((x, y) => `${x.therapistId}|${x.childId}`.localeCompare(`${y.therapistId}|${y.childId}`))
+const roundTrip = async (data: PlannerData, week: Week) => importXlsx(await (await exportXlsx(data, week)).arrayBuffer())
+
+describe('importXlsx: original AAT layout', () => {
+  it('reads "Demo 10 copii" as the demo seed', async () => {
+    const { data, week, warnings } = await importXlsx(docs())
+    // The sheet writes "14.00-15.30 A.M. (psped)"; the seed drops the note.
+    const psped = week.sessions.find((s) => s.note)
+    expect(psped).toMatchObject({ id: 's-1-840', note: 'psped' })
+    expect(week.sessions.map(({ note: _, ...s }) => s)).toEqual(demoWeek.sessions)
+    expect(sortBlocks(data.blocks)).toEqual(sortBlocks(demoData.blocks))
+    expect(sortCompat(data.compat)).toEqual(sortCompat(demoData.compat))
+    expect(data.therapists).toEqual(demoData.therapists)
+    expect(data.children).toEqual(demoData.children)
+    // Pauses with no inferable time (A.A. Joi, L. Marți, Ș. Luni/Marți/Vineri) are reported, not guessed.
+    expect(warnings.filter((w) => w.includes('„pauză”'))).toHaveLength(5)
+    expect(warnings.some((w) => w.startsWith('A.A. – Joi: celule roșii fără oră'))).toBe(true)
+  })
+
+  it('rejects a sheet that is not a timetable', async () => {
+    await expect(importXlsx(docs(), 'Reguli demo')).rejects.toThrow(/nu are formatul de orar AAT/)
+  })
+})
+
+describe('exportXlsx', () => {
+  it('round-trips the demo state', async () => {
+    const back = await roundTrip(demoData, demoWeek)
+    expect(back).toEqual({ data: demoData, week: demoWeek, warnings: [] })
+  })
+
+  it('round-trips groups, notes, absences, availability and unplaced sessions', async () => {
+    const data: PlannerData = {
+      ...demoData,
+      children: demoData.children.map((c) => (c.id === 'as' ? { ...c, availability: [{ day: 0, start: hm(14), end: hm(18, 30) }] } : c)),
+      blocks: [...demoData.blocks, { therapistId: 'l', day: 1, start: hm(8), end: hm(18, 30), kind: 'absent' }],
+    }
+    const week: Week = {
+      sessions: [...demoWeek.sessions, { id: 'g1', day: 2, start: hm(16), end: hm(17), therapistId: 'aa', childIds: ['ac', 'as'], note: 'grup' }],
+      unplaced: [demoWeek.sessions[3]],
+    }
+    expect(await roundTrip(data, week)).toEqual({ data, week, warnings: [] })
+    expect(await roundTrip(data, { ...week, unplaced: [] })).toMatchObject({ week: { unplaced: [] } })
+  })
+
+  it('writes an Orar sheet that re-imports on its own as the AAT layout', async () => {
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(demoData, demoWeek)).arrayBuffer())
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Orar', 'Terapeuți', 'Copii', 'Compatibilități', 'Grupuri', 'Blocaje', 'Ședințe'])
+    const { data, week } = await importXlsx(await (await exportXlsx(demoData, demoWeek)).arrayBuffer(), 'Orar')
+    expect(week.sessions).toEqual(demoWeek.sessions)
+    expect(sortBlocks(data.blocks)).toEqual(sortBlocks(demoData.blocks))
+    expect(data.therapists).toEqual(demoData.therapists)
+  })
+})
