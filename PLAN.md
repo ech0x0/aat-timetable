@@ -43,10 +43,32 @@ Simple and clean, mimicking the original Excel. Therapist blocks are stacked ver
 5. **Larger data and polish**: a bigger invented dataset (e.g. 6 therapists, 20 children) selectable in the app, plus a child filter, an empty state and the demo flow. *Done when:* the full demo script runs on both datasets.
 
 ## File ownership
-_(crew-architect)_
+Each path is owned by exactly one task. Only the owner edits it; anything needed from a file you don't own goes to the owner (or crew-lead for shared files). Task tests live next to the code they test.
+
+| Task | Owns |
+|---|---|
+| **M1 Base week view** (builder) | `src/ui/grid/**`, `src/engine/totals.ts`, `src/engine/totals.test.ts` |
+| **M2 Generator** (builder) | `src/engine/validate.ts`, `src/engine/generate.ts`, `src/engine/validate.test.ts`, `src/engine/generate.test.ts`, `src/ui/proposal/**`, `src/ui/toolbar/**`, `src/ui/reasons.ts`, `src/state/**` |
+| **M3 Constraint editors** (builder) | `src/ui/editors/**` |
+| **M4 Excel import/export** (builder) | `src/excel/**` |
+| **M5 Larger data and polish** (builder) | `src/model/demoLarge.ts`, `src/ui/filter/**`, `src/ui/empty/**` |
+| **Styling, all milestones** (crew-designer) | `src/ui/theme.css`, `DESIGN.md` |
+| **Shared** (crew-lead) | `src/model/types.ts`, `src/model/constants.ts`, `src/model/demo.ts`, `src/model/index.ts`, `src/ui/App.tsx`, `src/main.tsx`, `index.html`, `public/**`, `package.json`, `package-lock.json`, `tsconfig*.json`, `vite.config.ts`, `PLAN.md`, `CLAUDE.md`, `.gitignore`, `README.md` |
+
+Notes:
+- Builders write markup only (class names, no inline styling beyond what a grid needs, such as a row position); all CSS goes in `theme.css`. Designer and builder agree on class names through `DESIGN.md`.
+- `src/ui/App.tsx` is the one place that mounts each task's root component; crew-lead wires it when a task lands (each task exports a single root component from its folder `index.tsx`).
+- `src/engine/totals.ts` (per-day and per-week minutes against the caps) is a pure helper that M2's `validate` may import.
 
 ## Commands
-_(crew-architect)_
+- Install: `npm install`
+- Run (dev server): `npm run dev`; open http://localhost:5173
+- Typecheck: `npm run typecheck`
+- Test: `npm test` (Vitest, single run)
+- Build: `npm run build` (typecheck + production bundle in `dist/`)
+- Preview the build: `npm run preview`
+
+Note: the async `importXlsx`/`exportXlsx` signatures return Promises (exceljs is async).
 
 ## Deploy target
 Local first (`npm run dev`, then `npm run build && npm run preview`). Later, the static build served from the user's Raspberry Pi behind their domain (nginx or Caddy); details at ship time.

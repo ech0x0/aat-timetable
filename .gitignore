@@ -1,2 +1,6 @@
 .crew/
 .claude/worktrees/
+node_modules
+dist
+*.local
+*.tsbuildinfo
