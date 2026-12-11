@@ -68,6 +68,8 @@ export interface Session {
 /** The base week. */
 export interface Week {
   sessions: Session[]
+  /** Sessions the coordinator approved as uncovered, at their original slot; generate() retries them. */
+  unplaced?: Session[]
 }
 
 export type ReasonCode =
