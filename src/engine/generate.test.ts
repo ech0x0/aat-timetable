@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest'
+import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm } from '../model'
+import type { Day, PlannerData, Proposal, Session, Therapist, Week } from '../model'
+import { generate } from './generate'
+import { isHard, validate } from './validate'
+
+const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData => ({
+  ...data,
+  blocks: [...data.blocks, { therapistId, day, start: DAY_START, end: DAY_END, kind: 'absent' }],
+})
+
+const weekOf = (p: Proposal): Week => ({ sessions: p.filter((i) => i.status !== 'uncovered').map((i) => i.session) })
+const hardViolations = (p: Proposal, data: PlannerData) => validate(weekOf(p), data).filter((v) => isHard(v.code))
+
+/** Shape checks that hold for any proposal. */
+function checkProposal(base: Week, p: Proposal, data: PlannerData) {
+  expect(p).toHaveLength(base.sessions.length)
+  expect(hardViolations(p, data)).toEqual([])
+  p.forEach((item, i) => {
+    if (item.status === 'kept') expect(item.session).toBe(base.sessions[i])
+    if (item.status === 'moved') {
+      expect(item.from).toBe(base.sessions[i])
+      expect(item.reasons.length).toBeGreaterThan(0)
+    }
+    if (item.status === 'uncovered') {
+      expect(item.session).toBe(base.sessions[i])
+      expect(item.reasons.length).toBeGreaterThan(0)
+    }
+  })
+  expect(generate(base, data)).toEqual(p)
+}
+
+describe('generate on the demo week', () => {
+  for (const day of DAYS) {
+    it(`re-places L.'s sessions when L. is absent on day ${day}`, () => {
+      const data = absent(demoData, 'l', day)
+      const p = generate(demoWeek, data)
+      checkProposal(demoWeek, p, data)
+      p.forEach((item, i) => {
+        const s = demoWeek.sessions[i]
+        expect(item.status === 'kept').toBe(!(s.therapistId === 'l' && s.day === day))
+        if (item.status === 'moved') expect(item.reasons).toContain('blocked')
+      })
+    })
+  }
+
+  it('moves A.S. sessions before 14:00 or leaves them uncovered with childUnavailable', () => {
+    const data: PlannerData = {
+      ...demoData,
+      children: demoData.children.map((c) =>
+        c.id === 'as' ? { ...c, availability: DAYS.map((day) => ({ day, start: hm(14), end: DAY_END })) } : c,
+      ),
+    }
+    const p = generate(demoWeek, data)
+    checkProposal(demoWeek, p, data)
+    const affected = p.filter((_, i) => demoWeek.sessions[i].childIds.includes('as') && demoWeek.sessions[i].start < hm(14))
+    expect(affected.length).toBeGreaterThan(0)
+    for (const item of affected) {
+      if (item.status === 'moved') expect(item.session.start).toBeGreaterThanOrEqual(hm(14))
+      else expect(item.reasons).toContain('childUnavailable')
+    }
+  })
+})
+
+describe('generate edge cases', () => {
+  const t = (id: string): Therapist => ({ id, name: id, contractHours: 6, specialty: '', room: '' })
+  const s = (id: string, therapistId: string, childIds: string[]): Session => ({
+    id,
+    therapistId,
+    childIds,
+    day: 0,
+    start: hm(9),
+    end: hm(10),
+  })
+  const base: Week = { sessions: [s('x', 't', ['a']), s('y', 'u', ['b'])] }
+  // t is free only Monday 09:00-10:00, u is absent all week.
+  const data: PlannerData = {
+    therapists: [t('t'), t('u')],
+    children: ['a', 'b'].map((id) => ({ id, initials: id, availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) })),
+    compat: ['t', 'u'].flatMap((therapistId) => ['a', 'b'].map((childId) => ({ childId, therapistId }))),
+    groups: { allowed: [['a', 'b']], forbidden: [] },
+    blocks: DAYS.flatMap((day) => [
+      { therapistId: 'u', day, start: DAY_START, end: DAY_END, kind: 'absent' as const },
+      ...(day === 0
+        ? [
+            { therapistId: 't', day, start: DAY_START, end: hm(9), kind: 'roșu' as const },
+            { therapistId: 't', day, start: hm(10), end: DAY_END, kind: 'roșu' as const },
+          ]
+        : [{ therapistId: 't', day, start: DAY_START, end: DAY_END, kind: 'roșu' as const }]),
+    ]),
+  }
+
+  it('uses an approved group as a last resort', () => {
+    const p = generate(base, data)
+    checkProposal(base, p, data)
+    expect(p[1]).toMatchObject({ status: 'moved', session: { therapistId: 't', day: 0, start: hm(9) } })
+  })
+
+  it('leaves the session uncovered, with reasons, when no group is approved', () => {
+    const noGroup = { ...data, groups: { allowed: [], forbidden: [] } }
+    const p = generate(base, noGroup)
+    checkProposal(base, p, noGroup)
+    expect(p[1].status).toBe('uncovered')
+    expect(p[1].reasons[0]).toBe('blocked')
+    expect(p[1].reasons).toContain('therapistOverlap')
+  })
+
+  it('never pairs a child with an incompatible therapist', () => {
+    const noCompat = { ...data, compat: data.compat.filter((c) => !(c.childId === 'b' && c.therapistId === 't')) }
+    const p = generate(base, noCompat)
+    expect(p[1]).toMatchObject({ status: 'uncovered', reasons: ['blocked'] })
+  })
+})
+
+describe('generate on a larger synthetic week', () => {
+  // 6 therapists, 20 children; each hour slot gives every therapist a distinct child.
+  const therapists: Therapist[] = Array.from({ length: 6 }, (_, i) => ({
+    id: `t${i}`,
+    name: `T${i}`,
+    contractHours: i < 3 ? 8 : 6,
+    specialty: '',
+    room: '',
+  }))
+  const children = Array.from({ length: 20 }, (_, i) => ({
+    id: `c${i}`,
+    initials: `C${i}`,
+    availability: DAYS.map((day) => ({ day, start: i === 5 ? hm(13) : DAY_START, end: DAY_END })),
+  }))
+  const starts = [hm(9), hm(10), hm(11), hm(14)]
+  const sessions: Session[] = DAYS.flatMap((day) =>
+    starts.flatMap((start, k) =>
+      therapists.map((t, i) => ({
+        id: `${t.id}-${day}-${start}`,
+        day,
+        start,
+        end: start + 60,
+        therapistId: t.id,
+        childIds: [`c${(i + 6 * k + 3 * day) % 20}`],
+      })),
+    ),
+  )
+  const pairs = new Set(sessions.map((s) => `${s.childIds[0]}|${s.therapistId}`))
+  children.forEach((c, i) => pairs.add(`${c.id}|t${(i + 2) % 6}`))
+  const base: Week = { sessions }
+  const data: PlannerData = {
+    therapists,
+    children,
+    compat: [...pairs].map((p) => {
+      const [childId, therapistId] = p.split('|')
+      return { childId, therapistId }
+    }),
+    groups: { allowed: [['c0', 'c1'], ['c2', 'c3', 'c4']], forbidden: [['c6', 'c7']] },
+    blocks: [{ therapistId: 't1', day: 4, start: hm(13), end: DAY_END, kind: 'roșu' }],
+  }
+
+  it('keeps a valid week as is', () => {
+    const p = generate(base, { ...data, blocks: [], children: children.map((c) => ({ ...c, availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) })) })
+    expect(p.every((i) => i.status === 'kept')).toBe(true)
+  })
+
+  it('handles two absences and a restricted child', () => {
+    const changed = absent(absent(data, 't0', 2), 't3', 3)
+    const p = generate(base, changed)
+    checkProposal(base, p, changed)
+    expect(p.filter((i) => i.status === 'moved').length).toBeGreaterThan(0)
+    expect(p.filter((i) => i.status === 'kept').length).toBeGreaterThan(sessions.length - 20)
+  })
+})
