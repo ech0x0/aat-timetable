@@ -1,19 +1,34 @@
+import ExcelJS from 'exceljs'
 import type { PlannerData, Week } from '../model/types'
+import { importAat } from './aat'
+import { writeWorkbook } from './export'
+import { importOwn, isOwnExport } from './own'
 
 export interface ImportResult {
   data: PlannerData
   week: Week
+  /** Romanian messages about anything ambiguous or skipped. */
   warnings: string[]
 }
 
-/** Reads the original AAT layout ("Demo 10 copii" style) or our own export. */
-export async function importXlsx(_file: File | ArrayBuffer): Promise<ImportResult> {
-  // TODO(milestone 4): implement
-  throw new Error('importXlsx: not implemented')
+/**
+ * Reads our own export (data sheets, lossless) or the original AAT layout ("Demo 10 copii" style).
+ * `sheetName` picks the AAT sheet to read; by default "Demo 10 copii", else the first sheet that looks like one.
+ */
+export async function importXlsx(file: Blob | ArrayBuffer, sheetName?: string): Promise<ImportResult> {
+  const wb = new ExcelJS.Workbook()
+  try {
+    await wb.xlsx.load(file instanceof ArrayBuffer ? file : await file.arrayBuffer())
+  } catch {
+    throw new Error('Fișierul nu a putut fi citit. Alegeți un fișier Excel (.xlsx).')
+  }
+  return !sheetName && isOwnExport(wb) ? importOwn(wb) : importAat(wb, sheetName)
 }
 
 /** Writes an "Orar" sheet in the AAT layout plus data sheets for a lossless round trip. */
-export async function exportXlsx(_data: PlannerData, _week: Week): Promise<Blob> {
-  // TODO(milestone 4): implement
-  throw new Error('exportXlsx: not implemented')
+export async function exportXlsx(data: PlannerData, week: Week): Promise<Blob> {
+  const wb = new ExcelJS.Workbook()
+  writeWorkbook(wb, data, week)
+  const buf = await wb.xlsx.writeBuffer()
+  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
