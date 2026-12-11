@@ -551,6 +551,24 @@ textarea {
   color: var(--ink-soft);
 }
 
+.uncovered__subtitle {
+  margin-block: var(--space-3) var(--space-1);
+  color: var(--moved-line);
+  font-size: 0.9rem;
+}
+
+.uncovered__warnings {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  border-inline-start: 3px solid var(--moved-line);
+  background: var(--moved-ghost);
+}
+
+.uncovered__warning + .uncovered__warning {
+  margin-block-start: var(--space-1);
+}
+
 .uncovered--empty {
   border-color: var(--chrome-line);
   background: var(--chrome);
