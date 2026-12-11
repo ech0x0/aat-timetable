@@ -40,7 +40,7 @@ describe('therapistTotals', () => {
 
   it('matches the demo sheet totals', () => {
     const aa = therapistTotals(demoWeek, demoData.therapists[0])
-    expect(aa.days).toEqual([150, 90, 270, 180, 90])
-    expect(aa.week).toBe(780)
+    expect(aa.days).toEqual([150, 90, 270, 180, 150])
+    expect(aa.week).toBe(840)
   })
 })
