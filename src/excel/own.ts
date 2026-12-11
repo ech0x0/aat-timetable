@@ -3,7 +3,8 @@ import type ExcelJS from 'exceljs'
 import type { Block, BlockKind, ContractHours, Day, Session, TimeWindow } from '../model/types'
 import type { ImportResult } from './index'
 import { SHEETS } from './export'
-import { DAY_KEYS, norm, parseTime, text } from './util'
+import { AAT_NOTES } from './aat'
+import { DAY_KEYS, norm, parseTime, text, uniqueId } from './util'
 
 export const isOwnExport = (wb: ExcelJS.Workbook) => !!(wb.getWorksheet(SHEETS.therapists) && wb.getWorksheet(SHEETS.sessions))
 
@@ -85,4 +86,76 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
 
   const week = { sessions: sessions(SHEETS.sessions), ...(wb.getWorksheet(SHEETS.unplaced) ? { unplaced: sessions(SHEETS.unplaced) } : {}) }
   return { data: { therapists, children, compat, groups, blocks }, week, warnings }
+}
+
+/**
+ * Our own export whose "Orar" sheet was edited: sessions and blocks come from `orar` (the AAT read of
+ * that sheet), everything else from the data sheets in `full`. Therapists are matched by name and
+ * children by initials; unknown ones are added with the Orar defaults, and pairs seen only in the
+ * Orar sheet become compatibilities, each with a warning. Session ids are reused where they still match.
+ */
+export function mergeOrar(full: ImportResult, orar: ImportResult): ImportResult {
+  const warnings = orar.warnings.filter((w) => !AAT_NOTES.includes(w))
+  const { therapists, children, compat } = structuredClone(full.data)
+
+  /** Maps each Orar item to an unused data item with the same key, adding unknown ones under a fresh id. */
+  const link = <T extends { id: string }>(items: T[], seen: T[], key: (x: T) => string, warn: (x: T) => string) => {
+    const ids = new Map<string, string>()
+    const taken = new Set(items.map((x) => x.id))
+    const used = new Set<string>()
+    for (const x of seen) {
+      let id = items.find((y) => !used.has(y.id) && key(y) === key(x))?.id
+      if (!id) {
+        id = uniqueId(x.id, taken, 'x')
+        items.push({ ...x, id })
+        warnings.push(warn(x))
+      }
+      used.add(id)
+      ids.set(x.id, id)
+    }
+    return ids
+  }
+  const tIds = link(therapists, orar.data.therapists, (t) => t.name, (t) =>
+    `Terapeutul „${t.name}” din foaia Orar nu apare în foaia Terapeuți; a fost adăugat cu norma de ${t.contractHours} ore.`)
+  const cIds = link(children, orar.data.children, (c) => c.initials, (c) =>
+    `Copilul „${c.initials}” din foaia Orar nu apare în foaia Copii; a fost adăugat cu disponibilitate luni–vineri, 08:00–18:30.`)
+
+  const tName = new Map(therapists.map((t) => [t.id, t.name]))
+  const cName = new Map(children.map((c) => [c.id, c.initials]))
+  const sessions: Session[] = orar.week.sessions.map((s) => ({
+    ...s,
+    therapistId: tIds.get(s.therapistId)!,
+    childIds: s.childIds.map((c) => cIds.get(c)!),
+  }))
+  for (const s of sessions) {
+    for (const childId of s.childIds) {
+      if (compat.some((p) => p.childId === childId && p.therapistId === s.therapistId)) continue
+      compat.push({ childId, therapistId: s.therapistId })
+      warnings.push(`Compatibilitatea ${cName.get(childId)} – ${tName.get(s.therapistId)} a fost adăugată din ședințele din foaia Orar; verificați-o.`)
+    }
+  }
+
+  // Keep the data-sheet id of an unchanged session, else of one with the same therapist and children (a moved one).
+  const pool = [...full.week.sessions]
+  const reused: (string | undefined)[] = []
+  for (const key of [
+    (s: Session) => JSON.stringify([s.therapistId, s.childIds, s.day, s.start, s.end]),
+    (s: Session) => JSON.stringify([s.therapistId, s.childIds]),
+  ]) {
+    sessions.forEach((s, i) => {
+      const j = reused[i] ? -1 : pool.findIndex((p) => key(p) === key(s))
+      if (j >= 0) reused[i] = pool.splice(j, 1)[0].id
+    })
+  }
+  const taken = new Set([...reused, ...(full.week.unplaced ?? []).map((s) => s.id)].filter((id): id is string => !!id))
+  sessions.forEach((s, i) => (s.id = reused[i] ?? uniqueId(s.id, taken, 's')))
+
+  // A therapist missing from the Orar sheet keeps the blocks of the data sheet.
+  const shown = new Set(tIds.values())
+  const blocks = [
+    ...full.data.blocks.filter((b) => !shown.has(b.therapistId)),
+    ...orar.data.blocks.map((b) => ({ ...b, therapistId: tIds.get(b.therapistId)! })),
+  ]
+
+  return { data: { ...full.data, therapists, children, compat, blocks }, week: { ...full.week, sessions }, warnings }
 }

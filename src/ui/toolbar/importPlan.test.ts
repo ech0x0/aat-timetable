@@ -36,4 +36,42 @@ describe('planImport', () => {
     const plan = await planImport(toBuf(new Uint8Array(await wb.xlsx.writeBuffer())))
     expect(plan.kind).toBe('ownEdited')
   })
+
+  it('takes sessions and blocks from an edited Orar sheet and everything else from the data sheets', async () => {
+    const data = {
+      ...toggleSlot(demoData, 'aa', 0, hm(9)),
+      children: demoData.children.map((c) => (c.id === 'as' ? { ...c, availability: [{ day: 0 as const, start: hm(14), end: hm(18, 30) }] } : c)),
+    }
+    const week = { sessions: demoWeek.sessions, unplaced: [demoWeek.sessions[3]] }
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(data, week)).arrayBuffer())
+    // Move A.A.'s Luni D.B. session (under the red 9.00 slot) to 10-11 and add a child the data sheets do not know.
+    let edited = 0
+    wb.getWorksheet('Orar')!.eachRow((row) =>
+      row.eachCell((cell) => {
+        if (typeof cell.value !== 'string' || !cell.value.split('\n').includes('9.00-10.00 D.B.')) return
+        cell.value = cell.value.replace('9.00-10.00 D.B.', '10.00-11.00 D.B.\n11.00-12.00 X.Y.')
+        edited++
+      }),
+    )
+    expect(edited).toBe(1)
+
+    const plan = await planImport(toBuf(new Uint8Array(await wb.xlsx.writeBuffer())))
+    if (plan.kind !== 'ownEdited') throw new Error(plan.kind)
+    const { data: got, week: gotWeek, warnings } = plan.orar
+    const byId = <T extends { id: string }>(s: T[]) => [...s].sort((a, b) => a.id.localeCompare(b.id))
+    expect(byId(gotWeek.sessions)).toEqual(
+      byId([
+        ...demoWeek.sessions.map((s) => (s.id === 'aa-0-540' ? { ...s, start: hm(10), end: hm(11) } : s)),
+        { id: 'aa-0-660', day: 0 as const, start: hm(11), end: hm(12), therapistId: 'aa', childIds: ['xy'] },
+      ]),
+    )
+    expect(gotWeek.unplaced).toEqual(week.unplaced)
+    expect(got.therapists).toEqual(data.therapists)
+    expect(got.children).toEqual([...data.children, { id: 'xy', initials: 'X.Y.', availability: [0, 1, 2, 3, 4].map((day) => ({ day, start: hm(8), end: hm(18, 30) })) }])
+    expect(got.compat).toEqual([...data.compat, { childId: 'xy', therapistId: 'aa' }])
+    expect(got.groups).toEqual(data.groups)
+    expect(new Set(got.blocks.map((b) => JSON.stringify(b)))).toEqual(new Set(data.blocks.map((b) => JSON.stringify(b))))
+    expect(warnings).toHaveLength(2)
+  })
 })
