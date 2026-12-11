@@ -4,6 +4,7 @@ import type { ImportResult } from '../../excel'
 import { DAY_NAMES, DAYS } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
 import { isAbsent } from '../../state'
+import type { DemoName } from '../../state'
 import { ImportDialog } from './ImportDialog'
 import { planImport } from './importPlan'
 import type { ImportPlan } from './importPlan'
@@ -14,12 +15,17 @@ interface Props {
   /** The week the export writes: the open proposal if there is one, else the base week. */
   exportWeek: Week
   onImport: (result: ImportResult) => void
-  onResetDemo: () => void
+  onResetDemo: (which: DemoName) => void
   onToggleAbsent: (therapistId: string, day: Day) => void
   onGenerate: () => void
   onApprove: () => void
   onDiscard: () => void
 }
+
+const DEMOS: [DemoName, string][] = [
+  ['mic', 'Demo mic (3 terapeuți, 10 copii)'],
+  ['mare', 'Demo mare (6 terapeuți, 20 copii)'],
+]
 
 const today = () => {
   const d = new Date()
@@ -27,7 +33,7 @@ const today = () => {
 }
 
 /**
- * Top bar: Excel import/export and demo reset; mark a therapist absent on a day, then generate,
+ * Top bar: Excel import/export and loading one of the two demos; mark a therapist absent on a day, then generate,
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
@@ -89,13 +95,16 @@ export function Toolbar(props: Props) {
         <button className="btn" aria-busy={busy === 'export'} disabled={!!busy} onClick={exportFile}>
           {busy === 'export' ? 'Se exportă…' : hasProposal ? 'Exportă Excel (propunerea)' : 'Exportă Excel (săptămâna de bază)'}
         </button>
-        <button
-          className="btn"
-          disabled={!!busy}
-          onClick={() => confirm('Resetați la datele demo? Datele și săptămâna curente se pierd.') && onResetDemo()}
-        >
-          Resetează demo
-        </button>
+        {DEMOS.map(([which, label]) => (
+          <button
+            key={which}
+            className="btn"
+            disabled={!!busy}
+            onClick={() => confirm(`Încărcați „${label}”? Datele și săptămâna curente se pierd.`) && onResetDemo(which)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <div className="toolbar__group">
         <label>
