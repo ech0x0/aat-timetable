@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CAPS, demoData, demoWeek, STEP } from '../model'
+import { CAPS, DAYS, demoData, demoWeek, hm, STEP } from '../model'
+import type { PlannerData, Session } from '../model'
 import { generate } from './generate'
 import { validate } from './validate'
 
@@ -34,9 +35,57 @@ describe('demo seed', () => {
   })
 })
 
-describe('engine stubs', () => {
-  it('validate and generate accept the demo week', () => {
-    expect(validate(demoWeek, demoData)).toEqual([])
-    expect(generate(demoWeek, demoData)).toHaveLength(demoWeek.sessions.length)
+describe('validate', () => {
+  it('reports only child gaps on the demo week (the sheet omits sessions with other therapists)', () => {
+    const codes = new Set(validate(demoWeek, demoData).map((v) => v.code))
+    expect([...codes]).toEqual(['childGap'])
+    expect(generate(demoWeek, demoData).every((i) => i.status === 'kept')).toBe(true)
+  })
+
+  const data: PlannerData = {
+    therapists: [
+      { id: 't1', name: 'T1', contractHours: 6, specialty: '', room: '' },
+      { id: 't2', name: 'T2', contractHours: 8, specialty: '', room: '' },
+    ],
+    children: ['a', 'b', 'c', 'd'].map((id) => ({
+      id,
+      initials: id,
+      availability: DAYS.map((day) => ({ day, start: id === 'd' ? hm(14) : hm(8), end: hm(18, 30) })),
+    })),
+    compat: ['a', 'b', 'c', 'd'].flatMap((c) => ['t1', 't2'].filter((t) => c !== 'c' || t === 't1').map((t) => ({ childId: c, therapistId: t }))),
+    groups: { allowed: [['a', 'b']], forbidden: [['a', 'c']] },
+    blocks: [{ therapistId: 't1', day: 0, start: hm(12), end: hm(13), kind: 'roșu' }],
+  }
+  let n = 0
+  const s = (therapistId: string, day: 0 | 1 | 2 | 3 | 4, start: number, end: number, ...childIds: string[]): Session => ({
+    id: `s${n++}`,
+    therapistId,
+    day,
+    start,
+    end,
+    childIds,
+  })
+  const codes = (...sessions: Session[]) => validate({ sessions }, data).map((v) => v.code).sort()
+
+  it('flags blocks, incompatibility and child availability', () => {
+    expect(codes(s('t1', 0, hm(12), hm(12, 30), 'a'))).toEqual(['blocked'])
+    expect(codes(s('t2', 1, hm(9), hm(10), 'c'))).toEqual(['incompatible'])
+    expect(codes(s('t2', 1, hm(13, 30), hm(14, 30), 'd'))).toEqual(['childUnavailable'])
+    expect(codes(s('t2', 1, hm(14), hm(15), 'd'))).toEqual([])
+  })
+
+  it('flags overlaps, except approved groups', () => {
+    expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t1', 1, hm(9), hm(10), 'b'))).toEqual([])
+    expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t1', 1, hm(9, 30), hm(10), 'c'))).toEqual(['forbiddenGroup', 'forbiddenGroup'])
+    expect(codes(s('t1', 1, hm(9), hm(10), 'b'), s('t1', 1, hm(9), hm(10), 'c'))).toEqual(['therapistOverlap', 'therapistOverlap'])
+    expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t2', 1, hm(9, 30), hm(11), 'a'))).toEqual(['childOverlap', 'childOverlap'])
+    expect(codes(s('t1', 1, hm(9), hm(10), 'b', 'c'))).toEqual(['forbiddenGroup'])
+  })
+
+  it('flags caps and child gaps over 30 minutes', () => {
+    expect(codes(s('t1', 1, hm(8), hm(13, 30), 'a'))).toEqual(['dailyCap'])
+    expect(codes(...DAYS.map((d) => s('t2', d, hm(8), hm(15), 'b')))).toEqual([...DAYS.map(() => 'dailyCap'), 'weeklyCap'])
+    expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(9, 30), hm(10), 'a'))).toEqual([])
+    expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(10), hm(11), 'a'))).toEqual(['childGap'])
   })
 })
