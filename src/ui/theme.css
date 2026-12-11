@@ -29,6 +29,8 @@
   --uncovered-line: #cc0000;
   --uncovered-ink: #660000;
   --over-cap-ink: #990000;
+  --warn-ink: #783f04;
+  --highlight: #1155cc;
 
   /* Neutrals and chrome */
   --ink: #000000;
@@ -270,7 +272,7 @@ textarea {
 .btn[aria-disabled="true"] {
   border-color: var(--chrome-line);
   background: var(--chrome);
-  color: #767676;
+  color: var(--ink-muted);
   font-weight: 400;
   cursor: not-allowed;
 }
@@ -496,6 +498,24 @@ textarea {
   box-shadow: inset 0 0 0 2px var(--uncovered-line);
 }
 
+/* Filter by child: the picked child's cells, framed like a selected range; the status fill stays */
+.tt-session--highlight {
+  padding-inline: var(--space-2);
+  box-shadow: inset 0 0 0 2px var(--highlight);
+}
+
+.tt-session--moved.tt-session--highlight {
+  box-shadow:
+    inset 0 0 0 2px var(--highlight),
+    inset 0 0 0 3px var(--moved-line);
+}
+
+/* the dashed status line moves just inside the frame */
+.tt-session--ghost.tt-session--highlight,
+.tt-session--uncovered.tt-session--highlight {
+  outline-offset: -3px;
+}
+
 /* Paint mode: click or drag to toggle red cells */
 .tt--paint .tt-session {
   cursor: cell;
@@ -556,7 +576,7 @@ textarea {
 
 .uncovered__subtitle {
   margin-block: var(--space-3) var(--space-1);
-  color: var(--moved-line);
+  color: var(--warn-ink);
   font-size: 0.9rem;
 }
 
@@ -676,6 +696,160 @@ textarea {
 
 .import-warnings > .btn {
   margin-block-start: var(--space-2);
+}
+
+/* ---------- Child filter ---------- */
+
+/* Nothing picked: one gray strip, like the toolbar rows above it */
+.child-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-block-size: var(--toolbar-h);
+  padding: var(--space-1) var(--space-3);
+  border-block-end: 1px solid var(--chrome-line);
+  background: var(--chrome);
+}
+
+.child-filter__pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+/*
+ * A child picked: a small sheet on top of the timetable. The gray lead column is as wide as the
+ * grid's name and time columns, so the five day columns stand over the grid's own days.
+ */
+.child-filter:has(.child-filter__days) {
+  display: grid;
+  grid-template-columns: calc(var(--col-name) + var(--col-time)) minmax(0, 1fr);
+  grid-template-rows: auto auto 1fr;
+  align-items: start;
+  gap: 0;
+  padding: 0;
+}
+
+.child-filter > :not(.child-filter__days) {
+  grid-column: 1;
+}
+
+.child-filter:has(.child-filter__days) > h2 {
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.child-filter:has(.child-filter__days) .child-filter__pick {
+  padding: var(--space-2) var(--space-3);
+}
+
+.child-filter:has(.child-filter__days) select {
+  inline-size: 100%;
+  /* the same blue as the frame the grid draws around this child's cells */
+  border-color: var(--highlight);
+  box-shadow: inset 0 0 0 1px var(--highlight);
+}
+
+/* The child's weekly hours, on the green of the timetable's totals row */
+.child-filter__total {
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border-block: 1px solid var(--grid-line-strong);
+  background: var(--totals);
+  /* the lead column is chrome, so its type is too; the sheet face wraps to three lines here */
+  font: 700 var(--text-ui) / 1.3 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.child-filter__days {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(8rem, calc(var(--col-hours) + var(--col-session))));
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  border-inline-start: 1px solid var(--grid-line-strong);
+  background: var(--sheet-bg);
+  font: var(--text-cell) / calc(var(--row-h) - 1px) var(--font-sheet);
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.child-filter__day {
+  min-inline-size: 0;
+  border-inline-end: 1px solid var(--grid-line-strong);
+}
+
+.child-filter__day > h3 {
+  border-block-end: 1px solid var(--grid-line-strong);
+  background: var(--day-head);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.child-filter__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Each entry is one cell, a grid row tall; longer text wraps inside its day */
+.child-filter__session,
+.child-filter__gap,
+.child-filter__none {
+  min-block-size: var(--row-h);
+  margin: 0;
+  padding: 0 var(--space-1);
+  border-block-end: 1px solid var(--grid-line);
+  overflow-wrap: anywhere;
+}
+
+.child-filter__session--moved {
+  background: var(--moved);
+  box-shadow: inset 0 0 0 1px var(--moved-line);
+}
+
+.child-filter__session--uncovered {
+  outline: 1px dashed var(--uncovered-line);
+  outline-offset: -1px;
+  background: var(--uncovered);
+  color: var(--uncovered-ink);
+}
+
+/* A wait between two sessions reads like the sheet's pauză cell */
+.child-filter__gap,
+.child-filter__none {
+  color: var(--pause-ink);
+  font-style: italic;
+}
+
+/* Over 30 minutes: the amber of the warnings list */
+.child-filter__gap--long {
+  background: var(--moved-ghost);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--moved-line);
+}
+
+/* ---------- Empty state ---------- */
+
+.empty {
+  padding: var(--space-6) var(--space-3);
+  border-block-end: 1px solid var(--chrome-line);
+}
+
+.empty h2 {
+  font-size: var(--text-title);
+}
+
+.empty p {
+  max-inline-size: 65ch;
+  margin: var(--space-2) 0 0;
+  font-size: 1rem;
 }
 
 /* ---------- Constraint editors ---------- */
@@ -989,9 +1163,16 @@ select.ed-cell {
   }
 
   .tt-session--moved,
-  .tt-session--conflict {
+  .tt-session--conflict,
+  .child-filter__session--moved,
+  .child-filter__gap--long {
     outline: 2px solid Highlight;
     outline-offset: -2px;
+  }
+
+  .tt-session--highlight {
+    outline: 3px double CanvasText;
+    outline-offset: -3px;
   }
 
   .ed-cell[aria-invalid="true"] {

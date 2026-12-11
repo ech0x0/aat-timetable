@@ -20,6 +20,8 @@ colors:
   uncovered-line: "#cc0000"
   uncovered-ink: "#660000"
   over-cap-ink: "#990000"
+  warn-ink: "#783f04"
+  highlight: "#1155cc"
   ink: "#000000"
   ink-soft: "#3b3b3b"
   ink-muted: "#595959"
@@ -125,17 +127,19 @@ Restrained, with the sheet's fills as the only colour. New colours come from the
 
 - **Sheet fills** (from the workbook): `--day-head` olive for day headers, `--hours-col` light yellow for hours columns, `--totals` green for the totals row, `--name-col` / `--name-col-alt` pinks for the name column (alternating per therapist block), `--block` pure red for blocked time.
 - **Proposal status**: kept is `--kept` (plain white, nothing to look at). Moved is `--moved` amber with a `--moved-line` border; its original slot is `--moved-ghost`, dashed and faint. Uncovered is `--uncovered` pale red with `--uncovered-line` and `--uncovered-ink` text.
+- **Child highlight**: `--highlight` blue, the selected-range frame of Google Sheets. Only for the cells of the child picked in the filter, and the picker that drives them. It keeps 3.6:1 against the amber moved fill, so the frame shows on every status.
+- **Warning text**: `--warn-ink` dark amber, for headings of soft warnings. The lighter `--moved-line` is a line colour only; as text it fails AA on the pale fills (3.1:1 on `--uncovered`).
 - **Over the cap**: `--over-cap-ink` dark red. The sheet writes red text on the green totals row, but pure red there fails contrast (2.7:1), so this darker red (6:1) replaces it.
 - **Chrome**: `--chrome` light gray for the toolbar and time gutter, `--chrome-line` for its dividers, `--control-line` for input and button borders (3.4:1 against white).
 - **Accent**: `--accent` dark green, only for the primary actions (Generează, Aprobă) and checkboxes.
 
-Every text pair passes WCAG AA; the totals row reaches 14:1 and red cells 5.3:1 with black text.
+Every text pair passes WCAG AA; the totals row reaches 14:1 and red cells 5.3:1 with black text. Disabled buttons use `--ink-muted` on `--chrome` (6.3:1): they look quieter through the flat gray fill and thin border, never through faded text.
 
 ## Typography
 
 - `--font-sheet` (Times New Roman, with metric-compatible Tinos and Liberation Serif on Linux) at `--text-cell` 1rem, the sheet's own 12pt. Used for everything inside the grid and for session text in the uncovered panel.
 - `--font-ui` (Calibri, with Carlito as its metric-compatible fallback) for toolbar, buttons, panels and the time gutter, the way a spreadsheet's chrome differs from its cells.
-- Sizes: `--text-title` 1.125rem (h1 only), 1rem (h2), `--text-ui` 0.875rem, `--text-small` 0.8125rem. Bold is the only emphasis; italic means pauză, a moved session's origin, or a ghost.
+- Sizes: `--text-title` 1.125rem (h1 only), 1rem (h2), `--text-ui` 0.875rem, `--text-small` 0.8125rem. Bold is the only emphasis; italic means pauză, a moved session's origin, a ghost, or a child's wait between sessions.
 - Cell text mirrors the sheet's notation: `9.00-10.00 D.B.`, hours as `1,5`.
 
 ## Layout
@@ -185,7 +189,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 - `.toolbar`: gray bar, at least `--toolbar-h` tall, wraps on narrow screens. An `h1` inside it is the app title.
 - `.toolbar__group`: a cluster of related buttons; consecutive groups are separated by a thin divider.
 - `.toolbar__group--end`: pushed to the right edge, no divider. Put the primary actions here.
-- `.btn`: white, gray border, hover and active tints, at least 32px tall. Toggles use `aria-pressed="true"` (pressed look). Use `disabled` or `aria-disabled="true"` for unavailable actions, and `aria-busy="true"` while a long action runs (progress cursor; also change the label, for example "Se generează…").
+- `.btn`: white, gray border, hover and active tints, at least 32px tall. Toggles use `aria-pressed="true"` (pressed look). Use `disabled` or `aria-disabled="true"` for unavailable actions (flat gray, `--ink-muted` label), and `aria-busy="true"` while a long action runs (progress cursor; also change the label, for example "Se generează…").
 - `.btn--primary`: dark green, white bold label. Only for Generează and Aprobă.
 - `.btn--danger`: dark red, white bold label. Only for the confirm button of a removal ("Șterge terapeutul").
 
@@ -260,6 +264,8 @@ Session modifiers (one per cell):
 | `.tt-session--uncovered` | proposal: the old slot of a session that could not be placed | pale red, dashed red outline; its reasons go in the `.uncovered` panel |
 | `.tt-session--conflict` | base week: a session that breaks a rule (`validate`) | pale red, solid 2px red border, bold |
 
+`.tt-session--highlight` is the one class that combines with the others: add it to every cell of the child picked in the filter (kept, moved, ghost or uncovered). It draws a 2px `--highlight` frame inside the cell, like a selected range, and leaves the status fill alone. On a moved cell the amber line moves just inside the blue frame; on a ghost or uncovered cell the dashed line does. Kept cells stay white: the frame is the only mark.
+
 ### Uncovered panel
 
 ```html
@@ -282,7 +288,7 @@ Session modifiers (one per cell):
 - `.uncovered__session`: the session as written in the grid (sheet font, bold), with its day.
 - `.uncovered__reasons`: bulleted reasons, one per reason code, in Romanian.
 - `.uncovered--empty`: add when nothing is uncovered. The panel turns neutral gray and shows only the title, for example "Toate ședințele au fost plasate."
-- `.uncovered__subtitle`, `.uncovered__warnings`, `.uncovered__warning`: soft warnings (child gaps) under the list: a dark amber subtitle, then an amber-tinted box with a full amber frame, one warning per item.
+- `.uncovered__subtitle`, `.uncovered__warnings`, `.uncovered__warning`: soft warnings (child gaps) under the list: a dark amber (`--warn-ink`) subtitle, then an amber-tinted box with a full amber frame, one warning per item.
 
 ### Excel import
 
@@ -314,6 +320,54 @@ Session modifiers (one per cell):
 - Inside it: a `fieldset` (thin gray frame, bold legend) of radio `label`s with the radio aligned to the first line of long text; or a direct child `label` with its `select` on one line. Plain `p` for the consequence. `p[role="alert"]` shows a failed read in pale red with a red frame.
 - `.import-dialog__actions`: the buttons, right-aligned at the bottom, Anulează first.
 - `.import-warnings`: the messages of the last import, on the neutral `.uncovered--empty` panel with the amber `.uncovered__warnings` list. The list caps at 12rem and scrolls, so the grid stays in view; the Închide button sits under it.
+
+### Child filter
+
+Sits between the panels and the grid. With no child picked it is one gray strip, like the toolbar rows. With a child picked it becomes a small sheet: a gray lead column exactly as wide as the grid's name and time columns, then the child's five days in columns as wide as a day pair, so each day stands over the same day of the timetable below (when the window is at least as wide as the grid).
+
+```html
+<section class="child-filter" aria-labelledby="child-filter-title">
+  <h2 id="child-filter-title">Programul unui copil</h2>
+  <label class="child-filter__pick">Copil <select>…</select></label>
+  <p class="child-filter__total">A.S.: 4 h pe săptămână (în propunere)</p>
+  <ol class="child-filter__days">
+    <li class="child-filter__day">
+      <h3>Marți</h3>
+      <ul class="child-filter__list">
+        <li class="child-filter__session">9.00-10.00 A.A. (sala 206)</li>
+        <li class="child-filter__gap">Așteaptă 30 min (10.00-10.30)</li>
+        <li class="child-filter__session child-filter__session--moved">10.30-11.30 L. (sala 108), mutată</li>
+      </ul>
+    </li>
+    <li class="child-filter__day">
+      <h3>Miercuri</h3>
+      <p class="child-filter__none">Nicio ședință.</p>
+    </li>
+    <!-- … one per day -->
+  </ol>
+</section>
+```
+
+- `.child-filter`: the section. The layout switches on whether `.child-filter__days` is present; nothing else to add.
+- `.child-filter__pick`: the label and its select. With a child picked, the select fills the lead column and takes the `--highlight` blue border, tying it to the framed cells in the grid.
+- `.child-filter__total`: the child's weekly hours on the totals-row green, bold, in the lead column.
+- `.child-filter__days`: the five day columns, white, with the grid's strong line after each day. They narrow to 8rem each before scrolling sideways.
+- `.child-filter__day`: one day; its `h3` is the olive uppercase day header of the timetable.
+- `.child-filter__list`: the day's entries, each one a sheet cell at least a grid row tall, in the sheet face; long text wraps inside the column.
+- `.child-filter__session`: a session, kept look (white). `--moved`: amber fill and line, as in the grid. `--uncovered`: pale red with a dashed red line and dark red text. The entry text also says "mutată" or "neacoperită".
+- `.child-filter__gap`: a wait between two sessions, italic gray like a pauză cell. `--long` (over 30 minutes): the amber warning fill and frame of `.uncovered__warnings`, with black text; the entry also says "peste 30 min".
+- `.child-filter__none`: "Nicio ședință.", italic gray.
+
+### Empty state
+
+```html
+<section class="empty" aria-labelledby="empty-title">
+  <h2 id="empty-title">Săptămâna nu are nicio ședință.</h2>
+  <p>Încărcați un orar cu <strong>Importă Excel</strong> din bara de sus, …</p>
+</section>
+```
+
+- `.empty`: shown above the grid when there are no therapists or no sessions. Plain white band with generous padding and a thin chrome rule under it; the heading at title size, the text at 1rem and at most 65 characters wide. Control names are bold, not drawn as buttons, so nothing looks clickable that is not.
 
 ### Constraint editors
 
@@ -378,7 +432,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 ### Preferences
 
 - `prefers-reduced-motion`: all transitions (only `--dur` 120ms colour fades exist) are switched off.
-- `forced-colors`: red blocks keep a solid fill in system colours; moved and conflict cells, and rejected editor cells, get a visible outline, since high-contrast mode drops backgrounds and shadows.
+- `forced-colors`: red blocks keep a solid fill in system colours; moved and conflict cells, moved entries and long waits in the child filter, and rejected editor cells get a visible outline, since high-contrast mode drops backgrounds and shadows. Highlighted cells get a 3px double outline in place of the blue frame.
 
 ## Do's and Don'ts
 
@@ -394,3 +448,4 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 - Don't use pure red (`--block`) for text, only for blocked cells.
 - Don't add cards, rounded panels, shadows, icons or gradients to the grid.
 - Don't use the accent green for anything but primary actions and checkboxes.
+- Don't use `--highlight` blue for anything but the picked child's cells and the picker.
