@@ -1,5 +1,10 @@
+import { ErrorBoundary } from './ErrorBoundary'
 import { Planner } from './proposal'
 
 export default function App() {
-  return <Planner />
+  return (
+    <ErrorBoundary>
+      <Planner />
+    </ErrorBoundary>
+  )
 }

@@ -7,6 +7,7 @@ import { demoData, demoWeek } from '../model/demo'
 import type { Block, Compat, PlannerData, Week } from '../model/types'
 import { AAT_NOTES } from './aat'
 import { exportXlsx, importXlsx } from './index'
+import { shapeError } from './shape'
 
 const docs = () => {
   const buf = readFileSync(new URL('../../docs/Date Demo Hackaton AAT.xlsx', import.meta.url))
@@ -81,5 +82,29 @@ describe('exportXlsx', () => {
     expect(week.sessions).toEqual(demoWeek.sessions)
     expect(sortBlocks(back.blocks)).toEqual(sortBlocks(data.blocks))
     expect(warnings.filter((w) => !AAT_NOTES.includes(w))).toEqual([])
+  })
+})
+
+describe('import hardening', () => {
+  it('cuts a very long cell before parsing it, with a warning', async () => {
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(demoData, demoWeek)).arrayBuffer())
+    let cell: ExcelJS.Cell | undefined
+    wb.getWorksheet('Orar')!.eachRow((row) => row.eachCell((c) => {
+      if (!cell && /^\d{1,2}\.\d{2}-\d{1,2}\.\d{2} \p{Lu}\./u.test(String(c.value))) cell = c
+    }))
+    // Unclosed parentheses made the note regex quadratic on the full text.
+    cell!.value = `${cell!.value} ${'x('.repeat(100_000)}`
+    const { warnings } = await importXlsx(new Blob([await wb.xlsx.writeBuffer()]), 'Orar')
+    expect(warnings.some((w) => w.includes('peste 500 de caractere'))).toBe(true)
+  })
+
+  it('reports the first shape problem in Romanian', () => {
+    expect(shapeError(demoData, demoWeek)).toBeNull()
+    expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], day: 7 }] })).toBe('Lista de ședințe nu este validă.')
+    expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], start: '9' }] })).toBe('Lista de ședințe nu este validă.')
+    expect(shapeError({ ...demoData, therapists: {} }, demoWeek)).toBe('Lista de terapeuți nu este validă.')
+    expect(shapeError({ ...demoData, groups: { allowed: [[1]], forbidden: [] } }, demoWeek)).toBe('Grupurile nu sunt valide.')
+    expect(shapeError(null, demoWeek)).toBe('Datele lipsesc sau nu au forma așteptată.')
   })
 })

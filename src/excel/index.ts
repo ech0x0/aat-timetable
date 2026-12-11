@@ -3,6 +3,7 @@ import type { PlannerData, Week } from '../model/types'
 import { importAat } from './aat'
 import { writeWorkbook } from './export'
 import { importOwn, isOwnExport } from './own'
+import { shapeError } from './shape'
 
 export { mergeOrar } from './own'
 
@@ -24,7 +25,11 @@ export async function importXlsx(file: Blob | ArrayBuffer, sheetName?: string): 
   } catch {
     throw new Error('Fișierul nu a putut fi citit. Alegeți un fișier Excel (.xlsx).')
   }
-  return !sheetName && isOwnExport(wb) ? importOwn(wb) : importAat(wb, sheetName)
+  const result = !sheetName && isOwnExport(wb) ? importOwn(wb) : importAat(wb, sheetName)
+  // The readers build typed values, but a crafted file must never reach the app state half-formed.
+  const err = shapeError(result.data, result.week)
+  if (err) throw new Error(`Fișierul nu a putut fi importat: ${err}`)
+  return result
 }
 
 /** Writes an "Orar" sheet in the AAT layout plus data sheets for a lossless round trip. */

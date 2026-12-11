@@ -20,6 +20,8 @@ const BLOCK_LABEL = /^\d{1,2}[.:]\d{2}\s*-\s*\d{1,2}[.:]\d{2}\s*(blocaj|absent)$
 const RANGE =/(\d{1,2})[.:](\d{2})\s*-\s*(\d{1,2})[.:](\d{2})/
 // One or more children: "A.C.", "D.P.V.", "A.C. + A.S.".
 const INITIALS = /^((?:\p{Lu}\.)+(?:\s*[+,/&]\s*(?:\p{Lu}\.)+)*)(.*)$/u
+// Longer cell text is cut before parsing, so a crafted cell cannot make the regexes slow.
+const MAX_CELL = 500
 // A pause only counts when the sessions around it leave a gap that looks like one break.
 const MAX_PAUSE = 60
 
@@ -100,7 +102,7 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
       const here: { row: number; s: Session }[] = []
       const pauses: number[] = []
       const red: { row: number; explicit: boolean }[] = []
-      const linesOf = (r: number) => text(ws.getCell(r, col)).split('\n').map((l) => l.trim()).filter(Boolean)
+      const linesOf = (r: number) => text(ws.getCell(r, col)).slice(0, MAX_CELL).split('\n').map((l) => l.trim()).filter(Boolean)
       // Our export labels each block ("9.00-10.00 Blocaj", "8.00-18.30 Absent"), so sessions written in
       // red cells of such a day are real sessions under a block. In an original sheet without labels, a
       // session written in red was cancelled and only blocks its interval.
@@ -110,6 +112,9 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
         const isRedCell = isRed(fillOf(ws.getCell(r, col)))
         let explicit = false
         const lines = linesOf(r)
+        if (text(ws.getCell(r, col)).length > MAX_CELL) {
+          warnings.push(`${where(day)}: celula are peste ${MAX_CELL} de caractere; s-a citit doar începutul.`)
+        }
         for (const line of lines) {
           const m = line.match(SESSION_LINE)
           const start = m && parseTime(m[1], m[2])
@@ -231,8 +236,10 @@ function readTherapist(ws: ExcelJS.Worksheet, rows: number[], i: number, warning
   const t: Therapist = { id: '', name: '', contractHours: 8, specialty: '', room: '' }
   let contract = false
   for (const r of rows) {
-    const v = text(ws.getCell(r, 1))
-    if (!v) continue
+    const full = text(ws.getCell(r, 1))
+    if (!full) continue
+    if (full.length > MAX_CELL) warnings.push(`Rândul ${r}, coloana cu numele: celula are peste ${MAX_CELL} de caractere; s-a citit doar începutul.`)
+    const v = full.slice(0, MAX_CELL)
     if (/^sala\b/i.test(v)) {
       t.room = v.replace(/[()]/g, '').replace(/\s+/g, ' ').trim().replace(/^sala$/i, '')
       continue
