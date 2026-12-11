@@ -12,6 +12,8 @@ interface Props {
   proposal?: Proposal | null
   /** When set, free and red cells are clickable (paint mode) to toggle a 30-minute red block. */
   onSlotClick?: (therapistId: string, day: Day, start: Minutes) => void
+  /** When set, this child's sessions (and their ghost or uncovered slots) get `.tt-session--highlight`. */
+  highlightChildId?: string
 }
 
 /** The week as the coordinator's Excel sheet: one block of rows per therapist. */
@@ -40,7 +42,7 @@ export function Grid(props: Props) {
   )
 }
 
-function TherapistBlock({ therapist: t, data, week, proposal, onSlotClick }: { therapist: Therapist } & Props) {
+function TherapistBlock({ therapist: t, data, week, proposal, onSlotClick, highlightChildId }: { therapist: Therapist } & Props) {
   const tot = therapistTotals(shownWeek(week, proposal), t)
   const over = ', peste limită'
   // For each day, the cell that starts at each row (rows under a rowspan have none).
@@ -59,6 +61,7 @@ function TherapistBlock({ therapist: t, data, week, proposal, onSlotClick }: { t
   )
   const initials = (ids: string[]) =>
     ids.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
+  const lit = (s: Session) => (highlightChildId && s.childIds.includes(highlightChildId) ? ' tt-session--highlight' : '')
   const text = (s: Session) => `${sheetTime(s.start)}-${sheetTime(s.end)} ${initials(s.childIds)}`
   // "din Ma 13.30", naming the therapist only when the slot is in another therapist's block.
   const slotText = (word: string, slot: Session, here: Session) =>
@@ -91,7 +94,7 @@ function TherapistBlock({ therapist: t, data, week, proposal, onSlotClick }: { t
         session = (
           <td
             key={key('s')}
-            className={from ? 'tt-session tt-session--moved' : 'tt-session'}
+            className={(from ? 'tt-session tt-session--moved' : 'tt-session') + lit(s)}
             rowSpan={span}
             title={[from, s.note].filter(Boolean).join(' · ') || undefined}
           >
@@ -109,7 +112,7 @@ function TherapistBlock({ therapist: t, data, week, proposal, onSlotClick }: { t
       case 'ghost': {
         const to = slotText('mutată în', cell.to, cell.session)
         session = (
-          <td key={key('s')} className="tt-session tt-session--ghost" rowSpan={span} title={to}>
+          <td key={key('s')} className={`tt-session tt-session--ghost${lit(cell.session)}`} rowSpan={span} title={to}>
             {text(cell.session)}
             <span className="tt-session__from">{to}</span>
           </td>
@@ -118,7 +121,7 @@ function TherapistBlock({ therapist: t, data, week, proposal, onSlotClick }: { t
       }
       case 'uncovered':
         session = (
-          <td key={key('s')} className="tt-session tt-session--uncovered" rowSpan={span} title="neacoperită">
+          <td key={key('s')} className={`tt-session tt-session--uncovered${lit(cell.session)}`} rowSpan={span} title="neacoperită">
             {text(cell.session)}
             <span className="sr-only">, neacoperită</span>
           </td>

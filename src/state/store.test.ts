@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../engine'
 import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm } from '../model'
 import type { PlannerData, Session } from '../model'
-import { applyImport, approve, initialState, isAbsent, toggleAbsent, toggleSlot } from './store'
+import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
+import { applyImport, approve, initialState, isAbsent, resetDemo, toggleAbsent, toggleSlot } from './store'
 
 describe('store actions', () => {
   it('toggles a whole-day absence on and off', () => {
@@ -71,5 +72,13 @@ describe('store actions', () => {
       unplacedReasons: {},
       importWarnings: ['w'],
     })
+  })
+
+  it('resets to the small or the large demo, with no proposal', () => {
+    expect(resetDemo('mic')).toEqual(initialState())
+    const big = resetDemo('mare')
+    expect(big.data).toBe(demoLargeData)
+    expect(big.week).toBe(demoLargeWeek)
+    expect(big.proposal).toBeNull()
   })
 })

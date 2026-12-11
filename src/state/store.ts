@@ -1,5 +1,6 @@
 import { DAY_END, DAY_START, STEP } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
+import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Week } from '../model/types'
 import type { ImportResult } from '../excel'
 
@@ -16,6 +17,12 @@ export interface AppState {
 const KEY = 'aat-orar-v1'
 
 export const initialState = (): AppState => ({ data: demoData, week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [] })
+
+/** Which built-in dataset to load: the AAT demo sheet (3 therapists, 10 children) or the larger invented one. */
+export type DemoName = 'mic' | 'mare'
+
+export const resetDemo = (which: DemoName): AppState =>
+  which === 'mare' ? { ...initialState(), data: demoLargeData, week: demoLargeWeek } : initialState()
 
 export function loadState(): AppState {
   try {
