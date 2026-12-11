@@ -1,39 +1,84 @@
-import { DAY_END, DAY_START, STEP } from '../../model'
-import type { Block, Day, PlannerData, Session, Week } from '../../model'
+import { DAY_END, DAY_NAMES, DAY_START, STEP } from '../../model'
+import type { Block, Day, PlannerData, Proposal, ProposalItem, Session, Week } from '../../model'
 
 export const ROWS = (DAY_END - DAY_START) / STEP // 21 rows: 08:00 to 18:00 starts
 
 export type Cell =
   | { row: number; span: number; kind: 'empty' }
-  | { row: number; span: number; kind: 'session'; session: Session }
+  | { row: number; span: number; kind: 'session'; session: Session; from?: Session }
+  /** Proposal: the old slot of a moved session (`to` is where it went) or of an uncovered one. */
+  | { row: number; span: number; kind: 'ghost'; session: Session; to: Session }
+  | { row: number; span: number; kind: 'uncovered'; session: Session }
   | { row: number; span: number; kind: Block['kind'] }
+
+/** The week the grid shows: the proposal's placed sessions when there is one, else the base week. */
+export const shownWeek = (week: Week, proposal?: Proposal | null): Week =>
+  proposal ? { sessions: proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session) } : week
+
+type Marker = { kind: 'ghost' | 'uncovered'; at: Session; item: ProposalItem }
 
 /**
  * Cells of one therapist's day column, top to bottom. Each cell starts at a row and spans
  * whole 30-minute rows; covered rows get no cell (they sit under a rowspan).
- * shortcut: an item that overlaps one above it only shows its remainder; conflicts are M2's to mark.
+ * With a proposal, kept and moved sessions sit at their slots, and the old slot of a moved or
+ * uncovered session gets a marker cell. Absence is one whole-day cell unless markers sit on it.
+ * shortcut: overlapping sessions only show the remainder of the later one; conflicts are M2's to mark.
  */
-export function dayColumn(therapistId: string, day: Day, week: Week, data: PlannerData): Cell[] {
-  const blocks = data.blocks.filter((b) => b.therapistId === therapistId && b.day === day)
-  if (blocks.some((b) => b.kind === 'absent')) return [{ row: 0, span: ROWS, kind: 'absent' }]
+export function dayColumn(
+  therapistId: string,
+  day: Day,
+  week: Week,
+  data: PlannerData,
+  proposal?: Proposal | null,
+): Cell[] {
+  const here = (s: { therapistId: string; day: Day }) => s.therapistId === therapistId && s.day === day
+  const blocks = data.blocks.filter(here)
+  const items = proposal?.filter((i) => here(i.session)) ?? []
+  const sessions = proposal ? items.filter((i) => i.status !== 'uncovered').map((i) => i.session) : week.sessions.filter(here)
+  const markers: Marker[] = (proposal ?? []).flatMap((item): Marker[] => {
+    if (item.status === 'moved' && item.from && here(item.from)) return [{ kind: 'ghost', at: item.from, item }]
+    if (item.status === 'uncovered' && here(item.session)) return [{ kind: 'uncovered', at: item.session, item }]
+    return []
+  })
+  if (!markers.length && blocks.some((b) => b.kind === 'absent')) return [{ row: 0, span: ROWS, kind: 'absent' }]
 
-  const sessions = week.sessions.filter((s) => s.therapistId === therapistId && s.day === day)
+  const fromOf = new Map(items.map((i) => [i.session, i.status === 'moved' ? i.from : undefined]))
+  // An item stops where a higher-priority one starts, so nothing above it is hidden.
+  const cut = (end: number, t: number, over: { start: number }[]) =>
+    Math.min(end, DAY_END, ...over.map((o) => o.start).filter((s) => s > t))
   const cells: Cell[] = []
   let t = DAY_START
   while (t < DAY_END) {
     const row = (t - DAY_START) / STEP
-    // Sessions win over blocks so a misplaced session is never hidden.
-    const session = sessions.find((s) => s.start <= t && t < s.end)
-    const block = session ? undefined : blocks.find((b) => b.start <= t && t < b.end)
-    const end = Math.min(session?.end ?? block?.end ?? t + STEP, DAY_END)
-    const span = (end - t) / STEP
-    if (session) cells.push({ row, span, kind: 'session', session })
-    else if (block) cells.push({ row, span, kind: block.kind })
-    else cells.push({ row, span: 1, kind: 'empty' })
+    // Priority: sessions, then proposal markers (old slots), then blocks, so nothing placed is hidden.
+    const covers = (x: { start: number; end: number }) => x.start <= t && t < x.end
+    const session = sessions.find(covers)
+    const marker = session ? undefined : markers.find((m) => covers(m.at))
+    const block = session || marker ? undefined : blocks.find(covers)
+    let end = t + STEP
+    if (session) {
+      end = cut(session.end, t, [])
+      const from = fromOf.get(session)
+      cells.push({ row, span: (end - t) / STEP, kind: 'session', session, ...(from && { from }) })
+    } else if (marker) {
+      end = cut(marker.at.end, t, sessions)
+      const span = (end - t) / STEP
+      cells.push(
+        marker.kind === 'ghost'
+          ? { row, span, kind: 'ghost', session: marker.at, to: marker.item.session }
+          : { row, span, kind: 'uncovered', session: marker.at },
+      )
+    } else if (block) {
+      end = cut(block.end, t, [...sessions, ...markers.map((m) => m.at)])
+      cells.push({ row, span: (end - t) / STEP, kind: block.kind })
+    } else cells.push({ row, span: 1, kind: 'empty' })
     t = end
   }
   return cells
 }
+
+/** "Ma 13.30": short day name and sheet time, for a moved session's origin or destination. */
+export const slotLabel = (s: Session) => `${DAY_NAMES[s.day].slice(0, 2)} ${sheetTime(s.start)}`
 
 /** "9.00" style, as written in the sheet. */
 export const sheetTime = (m: number) => `${Math.floor(m / 60)}.${String(m % 60).padStart(2, '0')}`

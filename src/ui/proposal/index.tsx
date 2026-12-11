@@ -10,8 +10,6 @@ import { Toolbar } from '../toolbar'
 export function Planner() {
   const app = useAppState()
   const { data, week, proposal } = app.state
-  // shortcut: the grid shows the proposed sessions without kept/moved status until it takes a `proposal` prop.
-  const shown = proposal ? { sessions: proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session) } : week
 
   return (
     <>
@@ -24,7 +22,7 @@ export function Planner() {
         onDiscard={app.discard}
       />
       {proposal && <ProposalPanel data={data} proposal={proposal} />}
-      <Grid data={data} week={shown} />
+      <Grid data={data} week={week} proposal={proposal} onSlotClick={app.toggleSlot} />
     </>
   )
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoData, demoWeek, hm } from '../../model'
-import { dayColumn, hours, ROWS, sheetTime } from './layout'
+import type { Block, Proposal, Session } from '../../model'
+import { dayColumn, hours, ROWS, sheetTime, slotLabel } from './layout'
 
 const rowsCovered = (cells: { span: number }[]) => cells.reduce((n, c) => n + c.span, 0)
 
@@ -23,6 +24,34 @@ describe('dayColumn', () => {
   it('renders an absence as one cell over the whole day', () => {
     const data = { ...demoData, blocks: [{ therapistId: 'l', day: 1 as const, start: hm(8), end: hm(18, 30), kind: 'absent' as const }] }
     expect(dayColumn('l', 1, demoWeek, data)).toEqual([{ row: 0, span: ROWS, kind: 'absent' }])
+  })
+
+  it('places a moved session at its new slot and a ghost and uncovered marker at old slots', () => {
+    const absent: Block = { therapistId: 'l', day: 1, start: hm(8), end: hm(18, 30), kind: 'absent' }
+    const data = { ...demoData, blocks: [absent] }
+    const s = (id: string, day: 0 | 1, h: number, therapistId = 'l'): Session =>
+      ({ id, day, start: hm(h), end: hm(h + 1), therapistId, childIds: ['x'] })
+    const from = s('a', 1, 9)
+    const moved = s('a', 0, 14, 'aa')
+    const lost = s('b', 1, 11)
+    const proposal: Proposal = [
+      { session: moved, status: 'moved', from, reasons: ['blocked'] },
+      { session: lost, status: 'uncovered', reasons: ['noFreeSlot'] },
+    ]
+    // L.'s absent Tuesday keeps both markers, the absence split around them.
+    expect(dayColumn('l', 1, demoWeek, data, proposal).map((c) => [c.kind, c.row, c.span])).toEqual([
+      ['absent', 0, 2],
+      ['ghost', 2, 2],
+      ['absent', 4, 2],
+      ['uncovered', 6, 2],
+      ['absent', 8, 13],
+    ])
+    const ghost = dayColumn('l', 1, demoWeek, data, proposal)[1]
+    expect(ghost.kind === 'ghost' && ghost.to).toBe(moved)
+    // The moved session sits in A.A.'s Monday column at 14.00, carrying its origin.
+    const cell = dayColumn('aa', 0, demoWeek, data, proposal).find((c) => c.kind === 'session')
+    expect(cell).toMatchObject({ row: 12, span: 2, session: moved, from })
+    expect(slotLabel(from)).toBe('Ma 9.00')
   })
 
   it('formats sheet times and hours', () => {
