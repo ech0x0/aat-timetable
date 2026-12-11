@@ -45,7 +45,7 @@ export function ImportDialog({ plan, onImport, onClose }: Props) {
           </label>
           <label>
             <input type="radio" name="source" checked={choice === 'orar'} onChange={() => setChoice('orar')} />
-            Folosește foaia Orar (cu modificările din ea; disponibilitatea, compatibilitățile și grupurile se pierd)
+            Folosește foaia Orar pentru ședințe și blocaje (cu modificările din ea); restul datelor se iau din fișier
           </label>
         </fieldset>
       )}

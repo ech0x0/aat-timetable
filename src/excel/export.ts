@@ -94,7 +94,8 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
     const append = (cell: ExcelJS.Cell, line: string) => {
       cell.value = cell.value ? `${cell.value}\n${line}` : line
     }
-    // Blocks carry their time in the first cell so the sheet alone re-imports as explicit blocks.
+    // Blocks carry their time and kind in the first cell so the sheet alone re-imports as explicit
+    // blocks, and sessions written under them stay sessions.
     for (const b of data.blocks.filter((b) => b.therapistId === t.id)) {
       const col = 3 + 2 * b.day
       const label = `${aatTime(b.start)}-${aatTime(b.end)}`
@@ -105,7 +106,7 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
         continue
       }
       for (let r = at(b.start); r <= at(b.end - 1); r++) setFill(ws.getCell(r, col), FILL.block)
-      append(ws.getCell(at(b.start), col), b.kind === 'absent' ? `${label} Absent` : label)
+      append(ws.getCell(at(b.start), col), `${label} ${b.kind === 'absent' ? 'Absent' : 'Blocaj'}`)
     }
     for (const s of week.sessions.filter((s) => s.therapistId === t.id)) {
       const who = s.childIds.map((id) => initials.get(id) ?? id).join(' + ')

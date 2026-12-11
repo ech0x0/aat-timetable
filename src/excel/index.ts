@@ -4,6 +4,8 @@ import { importAat } from './aat'
 import { writeWorkbook } from './export'
 import { importOwn, isOwnExport } from './own'
 
+export { mergeOrar } from './own'
+
 export interface ImportResult {
   data: PlannerData
   week: Week

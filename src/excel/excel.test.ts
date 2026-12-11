@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { hm } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
 import type { Block, Compat, PlannerData, Week } from '../model/types'
+import { AAT_NOTES } from './aat'
 import { exportXlsx, importXlsx } from './index'
 
 const docs = () => {
@@ -64,5 +65,21 @@ describe('exportXlsx', () => {
     expect(week.sessions).toEqual(demoWeek.sessions)
     expect(sortBlocks(data.blocks)).toEqual(sortBlocks(demoData.blocks))
     expect(data.therapists).toEqual(demoData.therapists)
+  })
+
+  it('keeps sessions under a red block and a whole-day absence when the Orar sheet is read alone', async () => {
+    // A.A. Luni 9-10 is red over the D.B. session; L. is absent on Marți, which has a session and other blocks.
+    const data: PlannerData = {
+      ...demoData,
+      blocks: [
+        ...demoData.blocks,
+        { therapistId: 'aa', day: 0, start: hm(9), end: hm(10), kind: 'roșu' },
+        { therapistId: 'l', day: 1, start: hm(8), end: hm(18, 30), kind: 'absent' },
+      ],
+    }
+    const { data: back, week, warnings } = await importXlsx(await (await exportXlsx(data, demoWeek)).arrayBuffer(), 'Orar')
+    expect(week.sessions).toEqual(demoWeek.sessions)
+    expect(sortBlocks(back.blocks)).toEqual(sortBlocks(data.blocks))
+    expect(warnings.filter((w) => !AAT_NOTES.includes(w))).toEqual([])
   })
 })

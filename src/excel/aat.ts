@@ -8,8 +8,16 @@ import { DAY_KEYS, FILL, dayName, fillOf, isRed, norm, parseTime, slug, span, te
 
 export const AAT_SHEET = 'Demo 10 copii'
 
+/** General notes on what the AAT layout cannot carry; they do not apply when data sheets fill the gaps. */
+export const AAT_NOTES = [
+  'Compatibilitățile au fost deduse din perechile copil–terapeut din orar; verificați-le.',
+  'Disponibilitatea copiilor nu apare în orar; s-a presupus luni–vineri, 08:00–18:30.',
+  'Grupurile permise și interzise nu apar în orar; adăugați-le din editor.',
+]
+
 const SESSION_LINE = /^(\d{1,2})[.:](\d{2})\s*-\s*(\d{1,2})[.:](\d{2})\s*(.*)$/
-const RANGE = /(\d{1,2})[.:](\d{2})\s*-\s*(\d{1,2})[.:](\d{2})/
+const BLOCK_LABEL = /^\d{1,2}[.:]\d{2}\s*-\s*\d{1,2}[.:]\d{2}\s*(blocaj|absent)$/i
+const RANGE =/(\d{1,2})[.:](\d{2})\s*-\s*(\d{1,2})[.:](\d{2})/
 // One or more children: "A.C.", "D.P.V.", "A.C. + A.S.".
 const INITIALS = /^((?:\p{Lu}\.)+(?:\s*[+,/&]\s*(?:\p{Lu}\.)+)*)(.*)$/u
 // A pause only counts when the sessions around it leave a gap that looks like one break.
@@ -92,41 +100,38 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
       const here: { row: number; s: Session }[] = []
       const pauses: number[] = []
       const red: { row: number; explicit: boolean }[] = []
+      const linesOf = (r: number) => text(ws.getCell(r, col)).split('\n').map((l) => l.trim()).filter(Boolean)
+      // Our export labels each block ("9.00-10.00 Blocaj", "8.00-18.30 Absent"), so sessions written in
+      // red cells of such a day are real sessions under a block. In an original sheet without labels, a
+      // session written in red was cancelled and only blocks its interval.
+      const labelled = rows.some((r) => isRed(fillOf(ws.getCell(r, col))) && linesOf(r).some((l) => BLOCK_LABEL.test(l)))
 
       for (const r of rows) {
-        const cell = ws.getCell(r, col)
-        const raw = text(cell)
-        if (isRed(fillOf(cell))) {
-          const m = raw.match(SESSION_LINE)
-          const start = m && parseTime(m[1], m[2])
-          const end = m && parseTime(m[3], m[4])
-          const explicit = !!m && start !== null && end !== null && end > start
-          if (explicit) {
-            const absent = /absent/i.test(m![5])
-            blocks.push({ therapistId: t.id, day, start: start!, end: end!, kind: absent ? 'absent' : 'roșu' })
-            if (m![5].trim() && !absent) {
-              warnings.push(`${where(day)}: „${raw}” este într-o celulă roșie; intervalul rămâne blocat și ședința nu a fost importată.`)
-            }
-          }
-          red.push({ row: r, explicit })
-          continue
-        }
-        const lines = raw.split('\n').map((l) => l.trim()).filter(Boolean)
+        const isRedCell = isRed(fillOf(ws.getCell(r, col)))
+        let explicit = false
+        const lines = linesOf(r)
         for (const line of lines) {
-          if (/^pauz/i.test(line)) {
-            pauses.push(r)
-            continue
-          }
           const m = line.match(SESSION_LINE)
           const start = m && parseTime(m[1], m[2])
           const end = m && parseTime(m[3], m[4])
           if (!m || start === null || end === null || end <= start) {
-            warnings.push(`${where(day)}: textul „${line}” nu a fost recunoscut și a fost ignorat.`)
+            if (isRedCell) continue
+            if (/^pauz/i.test(line)) pauses.push(r)
+            else warnings.push(`${where(day)}: textul „${line}” nu a fost recunoscut și a fost ignorat.`)
             continue
           }
           const rest = m[5].trim()
           if (/^pauz/i.test(rest)) {
             blocks.push({ therapistId: t.id, day, start, end, kind: 'pauză' })
+            continue
+          }
+          const absent = /absent/i.test(rest)
+          if (isRedCell && (!labelled || !rest || absent || /^blocaj$/i.test(rest))) {
+            blocks.push({ therapistId: t.id, day, start, end, kind: absent ? 'absent' : 'roșu' })
+            explicit = true
+            if (rest && !absent && !/^blocaj$/i.test(rest)) {
+              warnings.push(`${where(day)}: „${line}” este într-o celulă roșie; intervalul rămâne blocat și ședința nu a fost importată.`)
+            }
             continue
           }
           const who = rest.replace(/\([^)]*\)/g, ' ').trim().match(INITIALS)
@@ -166,6 +171,7 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
           sessions.push(s)
           here.push({ row: r, s })
         }
+        if (isRedCell) red.push({ row: r, explicit })
       }
 
       const before = (row: number) => here.filter((h) => h.row < row).at(-1)?.s
@@ -212,11 +218,7 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
     children.filter((c) => pairs.has(`${t.id}|${c.id}`)).map((c) => ({ childId: c.id, therapistId: t.id })),
   )
 
-  warnings.push(
-    'Compatibilitățile au fost deduse din perechile copil–terapeut din orar; verificați-le.',
-    'Disponibilitatea copiilor nu apare în orar; s-a presupus luni–vineri, 08:00–18:30.',
-    'Grupurile permise și interzise nu apar în orar; adăugați-le din editor.',
-  )
+  warnings.push(...AAT_NOTES)
 
   return {
     data: { therapists, children, compat, groups: { allowed: [...groupKeys.values()], forbidden: [] }, blocks },
