@@ -85,6 +85,7 @@ export type ReasonCode =
   | 'forbiddenGroup'
   | 'childGap' // gap over 30 minutes between a child's sessions
   | 'noFreeSlot'
+  | 'balance' // handed to another therapist at the same time, to even out the load
 
 export type ProposalStatus = 'kept' | 'moved' | 'uncovered'
 

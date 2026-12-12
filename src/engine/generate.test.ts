@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm } from '../model'
 import type { Day, PlannerData, Proposal, Session, Therapist, Week } from '../model'
 import { generate } from './generate'
+import { therapistTotals } from './totals'
 import { isHard, validate } from './validate'
 
 const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData => ({
@@ -38,8 +39,14 @@ describe('generate on the demo week', () => {
       checkProposal(demoWeek, p, data)
       p.forEach((item, i) => {
         const s = demoWeek.sessions[i]
-        expect(item.status === 'kept').toBe(!(s.therapistId === 'l' && s.day === day))
-        if (item.status === 'moved') expect(item.reasons).toContain('blocked')
+        if (s.therapistId === 'l' && s.day === day) {
+          expect(item.status).not.toBe('kept')
+          if (item.status === 'moved') expect(item.reasons).toContain('blocked')
+        } else if (item.status === 'moved') {
+          // Any other change only hands the session to another therapist at the same time.
+          expect(item.reasons).toEqual(['balance'])
+          expect([item.session.day, item.session.start, item.session.end]).toEqual([s.day, s.start, s.end])
+        }
       })
     })
   }
@@ -59,6 +66,51 @@ describe('generate on the demo week', () => {
       if (item.status === 'moved') expect(item.session.start).toBeGreaterThanOrEqual(hm(14))
       else expect(item.reasons).toContain('childUnavailable')
     }
+  })
+})
+
+describe('balancing the therapists', () => {
+  const loadRatios = (week: Week, data: PlannerData) =>
+    data.therapists.map((t) => {
+      const totals = therapistTotals(week, t)
+      return totals.week / totals.weekCap
+    })
+  const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs)
+
+  it('evens out the demo week by contract hours, keeping every day and time, and is stable on its result', () => {
+    const p = generate(demoWeek, demoData)
+    checkProposal(demoWeek, p, demoData)
+    expect(p.some((i) => i.status === 'moved')).toBe(true)
+    expect(spread(loadRatios(weekOf(p), demoData))).toBeLessThan(spread(loadRatios(demoWeek, demoData)))
+    p.forEach((item, i) => expect([item.session.day, item.session.start]).toEqual([demoWeek.sessions[i].day, demoWeek.sessions[i].start]))
+    // Approving the proposal and generating again changes nothing more.
+    expect(generate(weekOf(p), demoData).every((i) => i.status === 'kept')).toBe(true)
+  })
+
+  it('spreads each therapist evenly over the days, and never to an incompatible therapist', () => {
+    const t = (id: string): Therapist => ({ id, name: id, contractHours: 8, specialty: '', room: '' })
+    const kids = ['a', 'b', 'c', 'd', 'e']
+    // Everything starts with t1. e is compatible with t1 only, so its session stays.
+    const sessions: Session[] = ([[0, 9], [0, 10], [1, 9], [1, 10], [2, 9]] as const).map(([day, h], i) => ({
+      id: kids[i], day, start: hm(h), end: hm(h + 1), therapistId: 't1', childIds: [kids[i]],
+    }))
+    const data: PlannerData = {
+      therapists: [t('t1'), t('t2')],
+      children: kids.map((id) => ({ id, initials: id, availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) })),
+      compat: kids.flatMap((childId) => (childId === 'e' ? ['t1'] : ['t1', 't2']).map((therapistId) => ({ childId, therapistId }))),
+      groups: { allowed: [], forbidden: [] },
+      blocks: [],
+    }
+    const p = generate({ sessions }, data)
+    checkProposal({ sessions }, p, data)
+    expect(p[4]).toMatchObject({ status: 'kept', session: { therapistId: 't1' } })
+    // Monday and Tuesday each have one session per therapist.
+    for (const day of [0, 1]) expect(p.filter((i) => i.session.day === day).map((i) => i.session.therapistId).sort()).toEqual(['t1', 't2'])
+  })
+
+  it('leaves pinned sessions with their therapist', () => {
+    const pinned = { sessions: demoWeek.sessions.map((s) => ({ ...s, pinned: true as const })) }
+    expect(generate(pinned, demoData).every((i) => i.status === 'kept')).toBe(true)
   })
 })
 

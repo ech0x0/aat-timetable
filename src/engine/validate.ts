@@ -38,7 +38,7 @@ export function context(data: PlannerData): Ctx {
   }
 }
 
-const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) =>
+export const overlaps = (a: { start: number; end: number }, b: { start: number; end: number }) =>
   a.start < b.end && b.start < a.end
 
 /** A set of children sharing a therapist's time: fine alone, inside an approved group, or not. */

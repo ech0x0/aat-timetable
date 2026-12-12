@@ -1,7 +1,8 @@
 import { DAY_END, DAY_START, DAYS, STEP } from '../model/constants'
-import type { PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../model/types'
+import type { PlannerData, Proposal, ProposalItem, ReasonCode, Session, Therapist, Week } from '../model/types'
 import { unpinned } from '../model/session'
-import { CODE_ORDER, context, hardCodes, isCompatible, type Ctx } from './validate'
+import { therapistTotals } from './totals'
+import { CODE_ORDER, context, hardCodes, isCompatible, overlaps, type Ctx } from './validate'
 
 const MAX_GAP = 30
 
@@ -44,11 +45,56 @@ function candidates(orig: Session, placed: Session[], ctx: Ctx) {
 }
 
 /**
+ * Load cost of one therapist: minutes squared over the cap, for the week and for each day. Summed over
+ * therapists it is lowest when everyone's minutes are proportional to their caps (contract hours) and
+ * spread evenly over their days.
+ */
+function loadCost(sessions: Session[], t: Therapist): number {
+  const totals = therapistTotals({ sessions }, t)
+  return totals.week ** 2 / totals.weekCap + totals.days.reduce((a, m) => a + m ** 2 / totals.dayCap, 0)
+}
+
+/**
+ * Hands sessions to another compatible therapist at the same day and time while that lowers the total
+ * load cost, so families keep their hours. Compatibility, blocks and caps limit who can take a session;
+ * pinned sessions and groups (sessions sharing a therapist's time) stay. Returns a copy of `placed`,
+ * index for index.
+ */
+function rebalance(placed: Session[], ctx: Ctx): Session[] {
+  const week = [...placed]
+  const cost = (id: string) => loadCost(week.filter((s) => s.therapistId === id), ctx.therapists.get(id)!)
+  // Each accepted move lowers the cost, so the loop ends; the epsilon keeps float noise from ping-ponging.
+  for (let changed = true; changed; ) {
+    changed = false
+    week.forEach((s, i) => {
+      if (s.pinned || !ctx.therapists.has(s.therapistId)) return
+      if (week.some((o) => o !== s && o.therapistId === s.therapistId && o.day === s.day && overlaps(o, s))) return
+      const others = week.filter((_, j) => j !== i)
+      let best: Session | undefined
+      let bestDelta = -1e-9
+      for (const t of ctx.data.therapists) {
+        if (t.id === s.therapistId) continue
+        const moved = { ...s, therapistId: t.id }
+        if (hardCodes(moved, others, ctx, false).length) continue
+        const before = cost(s.therapistId) + cost(t.id)
+        week[i] = moved
+        const delta = cost(s.therapistId) + cost(t.id) - before
+        week[i] = s
+        if (delta < bestDelta) [best, bestDelta] = [moved, delta]
+      }
+      if (best) [week[i], changed] = [best, true]
+    })
+  }
+  return week
+}
+
+/**
  * Keeps every pinned base session where it is, without checking it, and every other base session that
  * still fits next to them; re-places the rest (same day first,
  * then other days, groups only as a last resort). Whatever cannot be placed is returned as
  * 'uncovered' with the reasons that blocked it. `base.unplaced` is retried too and its items follow
- * the base sessions' items, so nothing is dropped. Deterministic.
+ * the base sessions' items, so nothing is dropped. Then balances the therapists' load (see rebalance).
+ * Deterministic.
  */
 export function generate(base: Week, data: PlannerData): Proposal {
   const ctx = context(data)
@@ -97,6 +143,13 @@ export function generate(base: Week, data: PlannerData): Proposal {
       .sort((a, b) => counts.get(b)! - counts.get(a)! || CODE_ORDER.indexOf(a) - CODE_ORDER.indexOf(b))
     const all = [...reasons, ...blockers]
     items.set(s, { session: s, status: 'uncovered', reasons: all.length ? all : ['noFreeSlot'] })
+  }
+
+  const balanced = rebalance(placed, ctx)
+  for (const [s, item] of items) {
+    const i = placed.indexOf(item.session)
+    if (i < 0 || balanced[i] === placed[i]) continue
+    items.set(s, item.status === 'kept' ? { session: balanced[i], status: 'moved', from: s, reasons: ['balance'] } : { ...item, session: balanced[i] })
   }
 
   return [...base.sessions, ...unplaced].map((s) => items.get(s)!)

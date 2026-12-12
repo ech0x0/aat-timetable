@@ -39,7 +39,8 @@ describe('validate', () => {
   it('reports only child gaps on the demo week (the sheet omits sessions with other therapists)', () => {
     const codes = new Set(validate(demoWeek, demoData).map((v) => v.code))
     expect([...codes]).toEqual(['childGap'])
-    expect(generate(demoWeek, demoData).every((i) => i.status === 'kept')).toBe(true)
+    // Nothing breaks a rule, so the only changes are hand-overs that even out the therapists' load.
+    expect(generate(demoWeek, demoData).every((i) => i.status === 'kept' || i.reasons.join() === 'balance')).toBe(true)
   })
 
   const data: PlannerData = {
