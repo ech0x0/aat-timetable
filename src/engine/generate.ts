@@ -83,13 +83,13 @@ const inGroup = (s: Session, week: Session[]) =>
  * only where every child of the session already comes, so no family gets an extra trip. Pinned
  * sessions and groups stay. Returns a copy of `placed`, index for index.
  */
-function closeGaps(placed: Session[], ctx: Ctx): Session[] {
+function closeGaps(placed: Session[], ctx: Ctx, movable: (i: number) => boolean): Session[] {
   const week = [...placed]
   // Each accepted move lowers the children's total waitCost, so the loop ends.
   for (let changed = true; changed; ) {
     changed = false
     week.forEach((s, i) => {
-      if (s.pinned || !ctx.therapists.has(s.therapistId) || inGroup(s, week)) return
+      if (!movable(i) || s.pinned || !ctx.therapists.has(s.therapistId) || inGroup(s, week)) return
       if (!s.childIds.some((c) => DAYS.some((d) => waitCost(c, d, week) > 0))) return
       const others = week.filter((_, j) => j !== i)
       const rank = (id: string) => (id === s.therapistId ? -1 : ctx.data.therapists.findIndex((t) => t.id === id))
@@ -135,7 +135,7 @@ const cmp = (a: number[], b: number[]) => a.reduce((r, x, i) => r || x - b[i], 0
  * nothing is uncovered, since only placed sessions move. Pinned sessions and groups stay. Days where no
  * such move exists keep the noPause warning. Returns a copy of `placed`, index for index.
  */
-function makePauses(placed: Session[], ctx: Ctx): Session[] {
+function makePauses(placed: Session[], ctx: Ctx, movable: (i: number) => boolean): Session[] {
   const week = [...placed]
   const rank = (s: Session, id: string) => (id === s.therapistId ? -1 : ctx.data.therapists.findIndex((t) => t.id === id))
   // Each accepted move lowers the number of days missing a pause, so the loop ends.
@@ -146,7 +146,7 @@ function makePauses(placed: Session[], ctx: Ctx): Session[] {
         if (!missingPauses(week, [[th.id, day]], ctx)) continue
         let best: { i: number; s: Session; key: number[] } | undefined
         week.forEach((s, i) => {
-          if (s.therapistId !== th.id || s.day !== day || s.pinned || inGroup(s, week)) return
+          if (!movable(i) || s.therapistId !== th.id || s.day !== day || s.pinned || inGroup(s, week)) return
           const others = week.filter((_, j) => j !== i)
           const dur = s.end - s.start
           for (const d of DAYS) {
@@ -221,14 +221,14 @@ function loadCost(sessions: Session[], t: Therapist): number {
  * pinned sessions and groups (sessions sharing a therapist's time) stay. Returns a copy of `placed`,
  * index for index.
  */
-function rebalance(placed: Session[], ctx: Ctx): Session[] {
+function rebalance(placed: Session[], ctx: Ctx, movable: (i: number) => boolean): Session[] {
   const week = [...placed]
   const cost = (id: string) => loadCost(week.filter((s) => s.therapistId === id), ctx.therapists.get(id)!)
   // Each accepted move lowers the cost, so the loop ends; the epsilon keeps float noise from ping-ponging.
   for (let changed = true; changed; ) {
     changed = false
     week.forEach((s, i) => {
-      if (s.pinned || !ctx.therapists.has(s.therapistId)) return
+      if (!movable(i) || s.pinned || !ctx.therapists.has(s.therapistId)) return
       if (inGroup(s, week)) return
       const others = week.filter((_, j) => j !== i)
       let best: Session | undefined
@@ -261,9 +261,11 @@ function rebalance(placed: Session[], ctx: Ctx): Session[] {
  * balances the therapists' load (see rebalance), makes room for their pauses where that costs nothing
  * else (see makePauses) and, last, joins back-to-back sessions of the same children and therapist (see
  * mergeRuns): their items then share one session, so read the week with placedSessions().
+ * Without `optimize` (Generează) those steps move only the re-placed sessions and nothing is merged: every
+ * session that still fits is kept exactly as it is. With `optimize` (Optimizează) they improve the whole week.
  * Deterministic.
  */
-export function generate(base: Week, data: PlannerData): Proposal {
+export function generate(base: Week, data: PlannerData, { optimize = false }: { optimize?: boolean } = {}): Proposal {
   const ctx = context(data)
   const placed: Session[] = []
   const items = new Map<Session, ProposalItem>()
@@ -314,9 +316,11 @@ export function generate(base: Week, data: PlannerData): Proposal {
     items.set(s, { session: s, status: 'uncovered', reasons: all.length ? all : ['noFreeSlot'] })
   }
 
-  const gapless = closeGaps(placed, ctx)
-  const balanced = rebalance(gapless, ctx)
-  const paused = makePauses(balanced, ctx)
+  // Repairing touches only what broke, so families are called only about real changes.
+  const movable = (i: number) => optimize || replaced.has(placed[i])
+  const gapless = closeGaps(placed, ctx, movable)
+  const balanced = rebalance(gapless, ctx, movable)
+  const paused = makePauses(balanced, ctx, movable)
   // The brief: a re-placed session never leaves a child waiting over 30 minutes. One that still does once
   // the waits were shortened is uncovered instead (dropping one can strand another, hence the loop).
   const dropped = new Set<number>()
@@ -330,7 +334,8 @@ export function generate(base: Week, data: PlannerData): Proposal {
   }
   const left = paused.flatMap((_, i) => (dropped.has(i) ? [] : [i]))
   const merged: Session[] = []
-  mergeRuns(left.map((i) => paused[i])).forEach((m, k) => (merged[left[k]] = m))
+  const kept = left.map((i) => paused[i])
+  ;(optimize ? mergeRuns(kept) : kept).forEach((m, k) => (merged[left[k]] = m))
   // A session can end up back where it was after others moved around it; that is no change.
   const same = (a: Session, b: Session) => a.day === b.day && a.start === b.start && a.end === b.end && a.therapistId === b.therapistId
   for (const [s, item] of items) {

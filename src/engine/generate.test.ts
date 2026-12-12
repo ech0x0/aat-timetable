@@ -19,7 +19,7 @@ const weekOf = (p: Proposal): Week => ({ sessions: placedSessions(p) })
 const hardViolations = (p: Proposal, data: PlannerData) => validate(weekOf(p), data).filter((v) => isHard(v.code))
 
 /** Shape checks that hold for any proposal. */
-function checkProposal(base: Week, p: Proposal, data: PlannerData) {
+function checkProposal(base: Week, p: Proposal, data: PlannerData, opts?: { optimize?: boolean }) {
   expect(p).toHaveLength(base.sessions.length)
   expect(hardViolations(p, data)).toEqual([])
   p.forEach((item, i) => {
@@ -33,7 +33,7 @@ function checkProposal(base: Week, p: Proposal, data: PlannerData) {
       expect(item.reasons.length).toBeGreaterThan(0)
     }
   })
-  expect(generate(base, data)).toEqual(p)
+  expect(generate(base, data, opts)).toEqual(p)
 }
 
 describe('generate on the demo week', () => {
@@ -74,6 +74,25 @@ describe('generate on the demo week', () => {
   })
 })
 
+describe('Generează repairs only what broke', () => {
+  it('on Demo mic with L. absent Tuesday, moves only L.\'s Tuesday sessions and keeps every other one exactly', () => {
+    const data = absent(demoData, 'l', 1)
+    const p = generate(demoWeek, data)
+    checkProposal(demoWeek, p, data)
+    expect(p.some((i) => i.status === 'moved')).toBe(true)
+    p.forEach((item, i) => {
+      const s = demoWeek.sessions[i]
+      if (item.status === 'moved') expect([item.from!.therapistId, item.from!.day]).toEqual(['l', 1])
+      if (s.therapistId !== 'l' || s.day !== 1) expect(item).toEqual({ session: s, status: 'kept', reasons: [] })
+    })
+  })
+
+  it('moves nothing when nothing was edited', () => {
+    for (const [data, base] of [[demoData, demoWeek], [demoLargeData, demoLargeWeek]] as const)
+      expect(generate(base, data).every((i, k) => i.status === 'kept' && i.session === base.sessions[k])).toBe(true)
+  })
+})
+
 describe('balancing the therapists', () => {
   const loadRatios = (week: Week, data: PlannerData) =>
     data.therapists.map((t) => {
@@ -83,15 +102,15 @@ describe('balancing the therapists', () => {
   const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs)
 
   it('evens out the demo week by contract hours, keeping the time of each hand-over, and is stable on its result', () => {
-    const p = generate(demoWeek, demoData)
-    checkProposal(demoWeek, p, demoData)
+    const p = generate(demoWeek, demoData, { optimize: true })
+    checkProposal(demoWeek, p, demoData, { optimize: true })
     expect(p.some((i) => i.status === 'moved')).toBe(true)
     expect(spread(loadRatios(weekOf(p), demoData))).toBeLessThan(spread(loadRatios(demoWeek, demoData)))
     p.forEach((item, i) => {
       if (item.reasons.join() === 'balance') expect([item.session.day, item.session.start]).toEqual([demoWeek.sessions[i].day, demoWeek.sessions[i].start])
     })
     // Approving the proposal and generating again changes nothing more.
-    expect(generate(weekOf(p), demoData).every((i) => i.status === 'kept')).toBe(true)
+    expect(generate(weekOf(p), demoData, { optimize: true }).every((i) => i.status === 'kept')).toBe(true)
   })
 
   it('spreads each therapist evenly over the days, and never to an incompatible therapist', () => {
@@ -108,15 +127,15 @@ describe('balancing the therapists', () => {
       groups: { allowed: [], forbidden: [] },
       blocks: [],
     }
-    const p = generate({ sessions }, data)
-    checkProposal({ sessions }, p, data)
+    const p = generate({ sessions }, data, { optimize: true })
+    checkProposal({ sessions }, p, data, { optimize: true })
     expect(p[4]).toMatchObject({ status: 'kept', session: { therapistId: 't1' } })
     // Monday and Tuesday each have one session per therapist.
     for (const day of [0, 1]) expect(p.filter((i) => i.session.day === day).map((i) => i.session.therapistId).sort()).toEqual(['t1', 't2'])
   })
 
   it('removes the gap warnings of the demo week without giving a child an extra day', () => {
-    const p = generate(demoWeek, demoData)
+    const p = generate(demoWeek, demoData, { optimize: true })
     expect(validate(demoWeek, demoData).some((v) => v.code === 'childGap')).toBe(true)
     expect(validate(weekOf(p), demoData).filter((v) => v.code === 'childGap')).toEqual([])
     const days = (w: Week, c: string) => new Set(w.sessions.filter((s) => s.childIds.includes(c)).map((s) => s.day))
@@ -134,8 +153,8 @@ describe('balancing the therapists', () => {
       blocks: [],
     }
     const base = { sessions: [at('x', 9), at('y', 13)] }
-    const p = generate(base, data)
-    checkProposal(base, p, data)
+    const p = generate(base, data, { optimize: true })
+    checkProposal(base, p, data, { optimize: true })
     // One session moved next to the other, then both became one two-hour session.
     expect(p.map((i) => i.reasons.includes('shortenGap'))).toContain(true)
     expect(p.every((i) => i.status === 'moved' && i.reasons.includes('merged'))).toBe(true)
@@ -144,7 +163,7 @@ describe('balancing the therapists', () => {
     expect(weekOf(p).sessions[0].end - weekOf(p).sessions[0].start).toBe(120)
     // A pinned session never moves, nor merges: the other one comes to it and stays separate.
     const pinned = { sessions: [at('x', 9), { ...at('y', 13), pinned: true as const }] }
-    const q = generate(pinned, data)
+    const q = generate(pinned, data, { optimize: true })
     expect(q[1].status).toBe('kept')
     expect(q[0]).toMatchObject({ status: 'moved', session: { start: hm(12) } })
   })
@@ -155,7 +174,7 @@ describe('balancing the therapists', () => {
     for (const [data, base] of [[demoData, demoWeek], [demoLargeData, demoLargeWeek]] as const) {
       const noPause = (w: Week) => new Set(validate(w, data).filter((v) => v.code === 'noPause').map((v) => `${v.therapistId}|${v.day}`))
       const before = noPause(base)
-      expect([...noPause(weekOf(generate(base, data)))].filter((k) => !before.has(k))).toEqual([])
+      expect([...noPause(weekOf(generate(base, data, { optimize: true })))].filter((k) => !before.has(k))).toEqual([])
     }
   })
 
@@ -174,12 +193,12 @@ describe('merging back-to-back sessions', () => {
 
   it('leaves no two sessions of the same child and therapist end to end in either demo', () => {
     for (const [data, base] of [[demoData, demoWeek], [demoLargeData, demoLargeWeek]] as const) {
-      const p = generate(base, data)
-      checkProposal(base, p, data)
+      const p = generate(base, data, { optimize: true })
+      checkProposal(base, p, data, { optimize: true })
       expect(backToBack(weekOf(p))).toEqual([])
     }
     // Ș. on Wednesday: M.B. gets one longer session, not two in a row.
-    const mb = weekOf(generate(demoWeek, demoData)).sessions.filter((s) => s.therapistId === 's' && s.day === 2 && s.childIds.includes('mb'))
+    const mb = weekOf(generate(demoWeek, demoData, { optimize: true })).sessions.filter((s) => s.therapistId === 's' && s.day === 2 && s.childIds.includes('mb'))
     expect(mb).toHaveLength(1)
   })
 
@@ -193,10 +212,10 @@ describe('merging back-to-back sessions', () => {
       blocks: [],
     }
     const s = (id: string, h: number, note?: string): Session => ({ id, day: 0, start: hm(h), end: hm(h + 1), therapistId: 't', childIds: ['a'], ...(note && { note }) })
-    expect(weekOf(generate({ sessions: [s('x', 9), s('y', 10, 'psped')] }, data)).sessions).toHaveLength(2)
-    expect(weekOf(generate({ sessions: [s('x', 9), s('y', 10)] }, data)).sessions).toHaveLength(1)
+    expect(weekOf(generate({ sessions: [s('x', 9), s('y', 10, 'psped')] }, data, { optimize: true })).sessions).toHaveLength(2)
+    expect(weekOf(generate({ sessions: [s('x', 9), s('y', 10)] }, data, { optimize: true })).sessions).toHaveLength(1)
     // Joined where they already were: one session, and for the grid and the counters nothing moved.
-    expect(moves(generate({ sessions: [s('x', 9), s('y', 10)] }, data)).size).toBe(0)
+    expect(moves(generate({ sessions: [s('x', 9), s('y', 10)] }, data, { optimize: true })).size).toBe(0)
   })
 })
 

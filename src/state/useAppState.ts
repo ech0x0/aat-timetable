@@ -104,7 +104,9 @@ export function useAppState() {
     unpin: (id: string) => undoable((s) => ({ ...s, week: unpin(s.week, id), proposal: null })),
     editData: (data: PlannerData) =>
       setState((s) => ({ ...s, data, week: pruneWeek(s.week, data), proposal: null })),
+    // Generează repairs only what broke; Optimizează may improve the whole week.
     generate: () => setState((s) => ({ ...s, proposal: generate(s.week, s.data) })),
+    optimize: () => setState((s) => ({ ...s, proposal: generate(s.week, s.data, { optimize: true }) })),
     approve: () => undoable(approve),
     discard: () => undoable((s) => ({ ...s, proposal: null })),
     importResult: (result: ImportResult) => undoable(() => applyImport(result)),
