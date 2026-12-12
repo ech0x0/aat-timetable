@@ -4,6 +4,14 @@ Generator automat de orare pentru ședințele de terapie (Asociația Autism Tran
 
 A small Node server (`server/index.mjs`, no dependencies) serves the app and keeps the shared timetable in SQLite, so every browser sees the same week. Each browser also keeps a copy in localStorage. Without the server (`npm run dev` or plain static hosting) the app works from localStorage alone, and Excel import/export still moves data between people.
 
+## Ce face (pentru coordonator)
+
+- **Generează** repară: mută doar ședințele care nu mai încap (de exemplu după o absență) și nu atinge restul săptămânii. Familiile sunt sunate doar pentru schimbări reale, iar copiii rămân la terapeutul lor.
+- **Optimizează** îmbunătățește toată săptămâna (așteptări mai scurte, ore echilibrate, pauze, ședințe unite) și poate muta ședințe oriunde. Se alege separat, când doriți.
+- **Săptămâna obișnuită** se repetă în fiecare săptămână; **Săptămâna curentă** este cea obișnuită plus absențele și modificările aprobate de săptămâna aceasta. O absență marcată merge mereu în săptămâna curentă și nu rescrie săptămâna obișnuită; **Revino la săptămâna obișnuită** anulează modificările.
+- O ședință **neacoperită** arată la **De ce nu**, pentru fiecare terapeut compatibil, de ce nu a încăput, și, dacă există, cea mai apropiată variantă care doar depășește o limită. **Plasează oricum** o pune acolo (se poate anula).
+- Nimic nu se schimbă definitiv până la **Aprobă**; **Renunță** aruncă propunerea.
+
 ## Run locally
 
 Needs Node.js 22.13 or newer.
@@ -41,6 +49,12 @@ sudo ./deploy/install-void.sh          # http://<pi>:5173/ ; PORT=8081 to change
 sudo NEW_PASSWORD=1 ./deploy/install-void.sh   # change the password
 git pull && sudo ./deploy/install-void.sh   # update
 ```
+
+`PORT` and `TRUST_PROXY` are remembered like the password: an update keeps them unless you pass them again (`TRUST_PROXY=` with an empty value turns it off). The script says when `TRUST_PROXY` is on.
+
+### Updating an existing Pi
+
+`git pull && sudo ./deploy/install-void.sh` keeps the database, password, port and `TRUST_PROXY`. If the Pi sits behind Caddy, nginx or a tunnel on the same machine, run it once with `TRUST_PROXY=1`: without it, proxied requests are refused when there is no password, and with a password all visitors share one lockout (so ten wrong tries by one person lock everyone out).
 
 It installs `nodejs`, builds, copies the app to `/srv/aat-timetable` and adds the runit service `aat-timetable`, running as the user `_aattimetable`. The first run asks for the password (empty means local network only) and keeps it in `/etc/sv/aat-timetable/password`, readable by root only. The database is `/var/lib/aat-timetable/orar.db` and survives updates. Installs made before the shared database used darkhttpd and `/srv/www/aat-timetable`; those can be removed (`xbps-remove darkhttpd`, `rm -r /srv/www/aat-timetable`).
 

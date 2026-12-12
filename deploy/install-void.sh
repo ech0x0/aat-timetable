@@ -5,20 +5,24 @@
 # Run as root from a checkout:  sudo ./deploy/install-void.sh   (PORT=8081 to change the port)
 # It asks for the password the first time (empty = local network only); NEW_PASSWORD=1 to change it,
 # or PASSWORD=... to set it without a prompt.
-# TRUST_PROXY=1 when a reverse proxy on this machine (e.g. Caddy for HTTPS) forwards to it; pass it on every run.
-# Re-run after `git pull` to update; the service keeps running, the database and password are kept.
+# TRUST_PROXY=1 when a reverse proxy on this machine (e.g. Caddy for HTTPS) forwards to it; TRUST_PROXY= turns it off.
+# Re-run after `git pull` to update; the service keeps running; the database, password, PORT and
+# TRUST_PROXY are kept from the existing service unless given again.
 set -eu
 
-PORT=${PORT:-5173}
-TRUST_PROXY=${TRUST_PROXY:-}
 APP=/srv/aat-timetable
 DATA=/var/lib/aat-timetable
 SV=/etc/sv/aat-timetable
 PWFILE=$SV/password
+# PORT and TRUST_PROXY: the environment wins, else the value kept from the last run, else the default.
+[ -n "${PORT+x}" ] || { PORT=$(cat "$SV/port" 2>/dev/null) || PORT=; }
+PORT=${PORT:-5173}
+[ -n "${TRUST_PROXY+x}" ] || { TRUST_PROXY=$(cat "$SV/trust_proxy" 2>/dev/null) || TRUST_PROXY=; }
 USER=_aattimetable
 
 [ "$(id -u)" -eq 0 ] || { echo "run as root (sudo/doas)" >&2; exit 1; }
 # The service runs unprivileged, so it cannot bind ports below 1024.
+case $PORT in ''|*[!0-9]*) echo "PORT must be a number" >&2; exit 1;; esac
 [ "$PORT" -ge 1024 ] || { echo "PORT must be 1024 or higher" >&2; exit 1; }
 cd "$(dirname "$0")/.."
 
@@ -45,6 +49,8 @@ chown "$USER:$USER" "$DATA"
 chmod 700 "$DATA"
 
 mkdir -p "$SV"
+printf '%s' "$PORT" > "$SV/port"
+printf '%s' "$TRUST_PROXY" > "$SV/trust_proxy"
 if [ ! -f "$PWFILE" ] || [ -n "${NEW_PASSWORD-}" ] || [ -n "${PASSWORD+x}" ]; then
   # PASSWORD=... in the environment skips the prompt (for scripted installs).
   pw=${PASSWORD-}
@@ -75,4 +81,5 @@ else
   ln -s "$SV" /var/service/
 fi
 
+[ -z "$TRUST_PROXY" ] || echo "TRUST_PROXY is on: only a reverse proxy on this machine should reach the server."
 echo "Orar AAT: http://$(hostname):$PORT/"
