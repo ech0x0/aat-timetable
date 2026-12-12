@@ -1,7 +1,7 @@
 import ExcelJS from 'exceljs'
 import type { PlannerData, Week } from '../model/types'
 import { importAat } from './aat'
-import { writeWorkbook } from './export'
+import { writeChildTimetables, writeWorkbook } from './export'
 import { importOwn, isOwnExport } from './own'
 import { shapeError } from './shape'
 
@@ -36,6 +36,14 @@ export async function importXlsx(file: Blob | ArrayBuffer, sheetName?: string): 
 export async function exportXlsx(data: PlannerData, week: Week): Promise<Blob> {
   const wb = new ExcelJS.Workbook()
   writeWorkbook(wb, data, week)
+  const buf = await wb.xlsx.writeBuffer()
+  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+}
+
+/** Writes one Excel sheet for each child's timetable. */
+export async function exportChildTimetables(data: PlannerData, week: Week): Promise<Blob> {
+  const wb = new ExcelJS.Workbook()
+  writeChildTimetables(wb, data, week)
   const buf = await wb.xlsx.writeBuffer()
   return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }
