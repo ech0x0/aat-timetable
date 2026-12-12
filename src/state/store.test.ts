@@ -3,7 +3,10 @@ import { generate } from '../engine'
 import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm } from '../model'
 import type { PlannerData, Session } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
-import { CORRUPT_WARNING, applyImport, approve, initialState, isAbsent, loadState, resetDemo, saveState, toggleAbsent, toggleSlot } from './store'
+import {
+  CORRUPT_WARNING, addSession, applyImport, approve, initialState, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState,
+  setBlocked, toggleAbsent, unpin,
+} from './store'
 
 describe('store actions', () => {
   it('toggles a whole-day absence on and off', () => {
@@ -12,17 +15,46 @@ describe('store actions', () => {
     expect(isAbsent(toggleAbsent(on, 'l', 1), 'l', 1)).toBe(false)
   })
 
-  it('adds a red slot, and splits a longer red block when one slot is cleared', () => {
+  it('setBlocked splits red blocks to clear a range and adds one block to set it', () => {
+    const pause = { therapistId: 'aa', day: 0 as const, start: hm(9, 30), end: hm(10), kind: 'pauză' as const }
     const base = {
       ...demoData,
-      blocks: [{ therapistId: 'aa', day: 0 as const, start: hm(9), end: hm(10, 30), kind: 'roșu' as const }],
+      blocks: [{ therapistId: 'aa', day: 0 as const, start: hm(9), end: hm(10, 30), kind: 'roșu' as const }, pause],
     }
-    const split = toggleSlot(base, 'aa', 0, hm(9, 30)).blocks.map((b) => [b.start, b.end])
-    expect(split).toEqual([
+    const red = (d: PlannerData) =>
+      d.blocks.filter((b) => b.kind === 'roșu').map((b) => [b.start, b.end]).sort((a, b) => a[0] - b[0])
+    const cleared = setBlocked(base, 'aa', 0, hm(9, 30), hm(10), false)
+    expect(red(cleared)).toEqual([
       [hm(9), hm(9, 30)],
       [hm(10), hm(10, 30)],
     ])
-    expect(toggleSlot(base, 'aa', 0, hm(12)).blocks).toHaveLength(2)
+    const set = setBlocked(base, 'aa', 0, hm(10), hm(11), true)
+    expect(red(set)).toEqual([
+      [hm(9), hm(10)],
+      [hm(10), hm(11)],
+    ])
+    expect(cleared.blocks).toContain(pause)
+    expect(set.blocks).toContain(pause)
+  })
+
+  it('adds a pinned session with a fresh id, removes it, and unpins it', () => {
+    const { week, session } = addSession(demoWeek, { day: 2, start: hm(9), end: hm(10), therapistId: 'aa', childIds: [demoData.children[0].id] })
+    expect(session).toMatchObject({ pinned: true, day: 2, start: hm(9) })
+    expect(demoWeek.sessions.some((s) => s.id === session.id)).toBe(false)
+    expect(week.sessions.at(-1)).toBe(session)
+    expect('pinned' in unpin(week, session.id).sessions.at(-1)!).toBe(false)
+    expect(removeSession(week, session.id).sessions).toEqual(demoWeek.sessions)
+    expect(addSession(week, session).session.id).not.toBe(session.id)
+  })
+
+  it('releases the pins of a therapist on a day', () => {
+    const c = demoData.children[0].id
+    const tue: Session = { id: 'p1', day: 1, start: hm(9), end: hm(10), therapistId: 'aa', childIds: [c], pinned: true }
+    const wed: Session = { ...tue, id: 'p2', day: 2 }
+    const week = { sessions: [tue, wed] }
+    const out = releaseDay(week, 'aa', 1)
+    expect(out.sessions.map((s) => s.pinned)).toEqual([undefined, true])
+    expect(releaseDay(demoWeek, 'aa', 1)).toBe(demoWeek)
   })
 
   it('approving makes the proposal the base week and keeps uncovered sessions as unplaced', () => {
@@ -102,6 +134,13 @@ describe('loadState', () => {
     expect(loadState()).toEqual(state)
   })
 
+  it('loads a pinned session', () => {
+    stub(null)
+    const state = { ...initialState(), week: { sessions: [{ ...demoWeek.sessions[0], pinned: true as const }] } }
+    saveState(state)
+    expect(loadState()).toEqual(state)
+  })
+
   it('falls back to the demo with a warning when the stored state is corrupt', () => {
     const good = JSON.parse(JSON.stringify(initialState()))
     for (const bad of [
@@ -111,6 +150,8 @@ describe('loadState', () => {
       JSON.stringify({ ...good, data: { ...good.data, therapists: [{ ...demoData.therapists[0], contractHours: 7 }] } }),
       JSON.stringify({ ...good, unplacedReasons: { s1: ['toString'] } }),
       JSON.stringify({ ...good, proposal: [{ session: 'x', status: 'kept', reasons: [] }] }),
+      JSON.stringify({ ...good, week: { sessions: [{ ...demoWeek.sessions[0], pinned: false }] } }),
+      JSON.stringify({ ...good, week: { sessions: [{ ...demoWeek.sessions[0], pinned: 'da' }] } }),
     ]) {
       stub(bad)
       expect(loadState()).toEqual({ ...initialState(), importWarnings: [CORRUPT_WARNING] })

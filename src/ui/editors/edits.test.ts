@@ -112,6 +112,13 @@ describe('pruneWeek', () => {
     expect(pruneWeek(w, removeTherapist(demoData, 'l'))).toEqual(w)
   })
 
+  it('drops the pin of a removed therapist’s session when it moves to unplaced', () => {
+    const own = sessionsOf(demoWeek, { therapistId: 'l' })[0]
+    const week = { sessions: demoWeek.sessions.map((s) => (s === own ? { ...s, pinned: true as const } : s)) }
+    const w = pruneWeek(week, removeTherapist(demoData, 'l'))
+    expect(w.unplaced?.find((s) => s.id === own.id)).toEqual(own)
+  })
+
   it('takes a removed child out of group sessions and drops its solo ones', () => {
     const group: Session = { id: 'g', day: 0, start: hm(8), end: hm(9), therapistId: 's', childIds: ['ac', 'as'] }
     const week = { sessions: [...demoWeek.sessions, group] }

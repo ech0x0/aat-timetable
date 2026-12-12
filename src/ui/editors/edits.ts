@@ -153,10 +153,16 @@ export const sessionsOf = (week: Week, by: { therapistId: string } | { childId: 
 
 /**
  * Brings a week in line with edited data: removed children leave their sessions (a session left
- * with no child is dropped), and sessions of a removed therapist move to `unplaced`, so the next
- * generate() re-places them. Sessions that need no change keep their identity. Idempotent, so it
+ * with no child is dropped), and sessions of a removed therapist move to `unplaced` (unpinned), so the
+ * next generate() re-places them. Sessions that need no change keep their identity. Idempotent, so it
  * can run on every data change.
  */
+const unpinned = (s: Session): Session => {
+  if (!s.pinned) return s
+  const { pinned: _, ...rest } = s
+  return rest
+}
+
 export function pruneWeek(week: Week, data: PlannerData): Week {
   const children = new Set(data.children.map((c) => c.id))
   const therapists = new Set(data.therapists.map((t) => t.id))
@@ -167,7 +173,8 @@ export function pruneWeek(week: Week, data: PlannerData): Week {
   const sessions = fix(week.sessions)
   return {
     sessions: sessions.filter((s) => therapists.has(s.therapistId)),
-    unplaced: [...fix(week.unplaced ?? []), ...sessions.filter((s) => !therapists.has(s.therapistId))],
+    // A pin needs a slot to keep; an unplaced session has none.
+    unplaced: [...fix(week.unplaced ?? []), ...sessions.filter((s) => !therapists.has(s.therapistId)).map(unpinned)],
   }
 }
 

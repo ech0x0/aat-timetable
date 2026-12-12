@@ -142,7 +142,6 @@ export function Planner() {
           data={data}
           week={week}
           proposal={proposal}
-          onSlotClick={app.toggleSlot}
           highlightChildId={childId || undefined}
           focus={proposal ? focus : null}
           reveal={reveal}
