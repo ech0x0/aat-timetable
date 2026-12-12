@@ -15,7 +15,7 @@ Pregătire: `npm run build && npm start`, deschideți http://localhost:5173, fer
 ## 2. Absențe mari: De ce nu (cca. 1 min)
 1. Marcați **L.** absent luni, marți, miercuri și joi, apoi la fel **Ș.** (alegeți terapeutul și ziua, **Marchează absent**, de 8 ori).
 2. **Generează**. Spuneți: „Acum nu mai încap toate ședințele, iar aplicația nu ascunde asta."
-3. La o ședință **neacoperită** apăsați **De ce nu**. Citiți un motiv, de exemplu „A.A.: ar lucra 7 h din 6,5 h marți". Spuneți: „Pentru fiecare terapeut compatibil, motivul în cuvinte simple."
+3. La o ședință **neacoperită** arătați rândul **De ce nu** de sub ea. Citiți un motiv, de exemplu „A.A.: ar lucra 7 h din 6,5 h marți". Spuneți: „Pentru fiecare terapeut compatibil, motivul în cuvinte simple."
 4. Apăsați **Plasează oricum** la varianta cea mai apropiată. Spuneți: „Coordonatoarea poate depăși o limită, conștient, doar pentru această ședință."
 5. Apăsați **Anulează** din mesajul de jos. Spuneți: „Și se poate da înapoi."
 6. Apăsați **Renunță** (sau **Aprobă**, dacă vreți să păstrați).
