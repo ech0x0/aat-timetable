@@ -17,7 +17,6 @@ import { Legend } from '../legend'
 import { ResultsBar } from '../results'
 import type { StatusFocus } from '../results'
 import { Toasts, useToasts } from '../toast'
-import { confetti } from '../confetti'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { ImportResult } from '../../excel'
@@ -62,8 +61,6 @@ export function Planner() {
     if (!proposal || !fresh.current) return
     fresh.current = false
     if (tab === 'orar') scrollTopSmooth() // the results bar is at the top
-    // Celebrate a successful re-plan: something had to move and everything found a place.
-    if (proposal.some((i) => i.status === 'moved') && !proposal.some((i) => i.status === 'uncovered')) confetti()
   }, [proposal, tab])
 
   function generate() {

@@ -186,7 +186,7 @@ Motion only explains a change, and every animation is off under `prefers-reduced
 - **Reveal**: changed cells (moved, old slots, uncovered) fade in one after another, 90ms apart, with a brief deepening of their colour (`.tt-session--enter`, order in `--i`). Uncovered panel items slide in 60ms apart.
 - **Counters**: the results bar's numbers count up over 700ms.
 - **Jump to cell**: "Arată în orar" scrolls the cell to the middle and blinks a blue frame three times (`[data-flash]`).
-- **After Generează**: the page scrolls smoothly back to the top, where the results bar appears. If sessions had to move and every one found a place, a 2.5s burst of confetti in the icon's colours falls from the top (`src/ui/confetti`, a throwaway `canvas.confetti`, no library).
+- **After Generează**: the page scrolls smoothly back to the top, where the results bar appears. No celebration effect.
 - **Panels**: the results bar, the uncovered panel and the warnings rise 6px into place as they appear (`rise-in`, 260ms). Switching tabs fades the page in (200ms).
 - **Buttons**: a press sinks a button by 1px. The Fișier menu drops in from 4px above.
 - **Toasts** slide up into place and fade out (see Toasts).

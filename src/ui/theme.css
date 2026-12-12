@@ -2391,17 +2391,6 @@ select.ed-cell {
   outline-offset: 1px;
 }
 
-/* ---------- Confetti ---------- */
-
-.confetti {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  inline-size: 100%;
-  block-size: 100%;
-  pointer-events: none;
-}
-
 /* ---------- Preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
