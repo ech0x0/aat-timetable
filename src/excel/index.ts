@@ -36,14 +36,16 @@ export async function importXlsx(file: Blob | ArrayBuffer, sheetName?: string): 
 export async function exportXlsx(data: PlannerData, week: Week): Promise<Blob> {
   const wb = new ExcelJS.Workbook()
   writeWorkbook(wb, data, week)
-  const buf = await wb.xlsx.writeBuffer()
-  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  return toBlob(wb)
 }
 
-/** Writes one Excel sheet for each child's timetable. */
+/** Writes one sheet per child with that child's sessions; export only, not read back by importXlsx. */
 export async function exportChildTimetables(data: PlannerData, week: Week): Promise<Blob> {
   const wb = new ExcelJS.Workbook()
   writeChildTimetables(wb, data, week)
-  const buf = await wb.xlsx.writeBuffer()
-  return new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+  return toBlob(wb)
+}
+
+async function toBlob(wb: ExcelJS.Workbook): Promise<Blob> {
+  return new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
 }

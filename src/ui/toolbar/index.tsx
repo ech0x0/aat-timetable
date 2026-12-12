@@ -62,37 +62,23 @@ export function Toolbar(props: Props) {
     }
   }
 
-  async function exportFile() {
-    setBusy('export')
+  // Both exports write the open proposal if there is one, else the base week.
+  async function download(kind: 'export' | 'children', make: typeof exportXlsx, fileName: string, what: string) {
+    setBusy(kind)
     try {
-      const url = URL.createObjectURL(await exportXlsx(data, exportWeek))
+      const url = URL.createObjectURL(await make(data, exportWeek))
       const a = document.createElement('a')
       a.href = url
-      a.download = `orar-AAT-${today()}.xlsx`
+      a.download = `${fileName}-${today()}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
-      alert(`Exportul nu a reușit: ${e instanceof Error ? e.message : String(e)}`)
+      alert(`${what} nu a reușit: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setBusy(null)
     }
   }
-
-  async function exportChildren() {
-    setBusy('children')
-    try {
-      const url = URL.createObjectURL(await exportChildTimetables(data, exportWeek))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `orare-copii-AAT-${today()}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch (e) {
-      alert(`Descărcarea orarelor copiilor nu a reușit: ${e instanceof Error ? e.message : String(e)}`)
-    } finally {
-      setBusy(null)
-    }
-  }
+  const weekLabel = hasProposal ? 'propunerea' : 'săptămâna de bază'
 
   return (
     <header className="toolbar">
@@ -124,11 +110,22 @@ export function Toolbar(props: Props) {
         <button className="btn" aria-busy={busy === 'import'} disabled={!!busy} onClick={() => fileRef.current?.click()}>
           {busy === 'import' ? 'Se citește…' : 'Importă Excel'}
         </button>
-        <button className="btn" aria-busy={busy === 'export'} disabled={!!busy} onClick={exportFile}>
-          {busy === 'export' ? 'Se exportă…' : hasProposal ? 'Exportă Excel (propunerea)' : 'Exportă Excel (săptămâna de bază)'}
+        <button
+          className="btn"
+          aria-busy={busy === 'export'}
+          disabled={!!busy}
+          onClick={() => download('export', exportXlsx, 'orar-AAT', 'Exportul')}
+        >
+          {busy === 'export' ? 'Se exportă…' : `Exportă Excel (${weekLabel})`}
         </button>
-        <button className="btn" aria-busy={busy === 'children'} disabled={!!busy} onClick={exportChildren}>
-          {busy === 'children' ? 'Se descarcă…' : 'Descarcă orarele copiilor'}
+        <button
+          className="btn"
+          aria-busy={busy === 'children'}
+          disabled={!!busy}
+          title={`O foaie pentru fiecare copil (${weekLabel})`}
+          onClick={() => download('children', exportChildTimetables, 'orare-copii-AAT', 'Exportul orarelor copiilor')}
+        >
+          {busy === 'children' ? 'Se exportă…' : 'Exportă orarele copiilor'}
         </button>
       </div>
       <div className="toolbar__group">

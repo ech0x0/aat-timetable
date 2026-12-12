@@ -219,6 +219,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
     <div class="toolbar__group">
       <button class="btn">Importă Excel</button>
       <button class="btn">Exportă Excel (săptămâna de bază)</button>
+      <button class="btn" title="O foaie pentru fiecare copil (săptămâna de bază)">Exportă orarele copiilor</button>
     </div>
     <div class="toolbar__group">
       <button class="btn" title="Demo mic (3 terapeuți, 10 copii)">Demo mic</button>

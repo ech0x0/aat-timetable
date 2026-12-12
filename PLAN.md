@@ -30,6 +30,7 @@ Times are minutes since midnight in 30-minute steps. Days are 0–4 (Luni–Vine
 - `generate(base, data): Proposal` keeps every base session that is still valid and re-places the invalid ones. It searches compatible therapists first on the same day, as close as possible to the child's other sessions (gap ≤ 30 min); if that fails, it tries other days, next to that day's sessions or anywhere within availability. It uses approved groups only as a last resort. Whatever can't be placed stays `uncovered`, with the reason codes of the constraints that blocked it. The function is deterministic.
 - `importXlsx(file): { data, week, warnings[] }` reads either the original AAT layout ("Demo 10 copii" style: therapist blocks, pairs of day columns, `HH.MM-HH.MM Initials` text) or our export. From the AAT layout, compatibility is derived from the pairs seen in the week, and red cells with an explicit time become blocks; anything ambiguous goes into `warnings`.
 - `exportXlsx(data, week): Blob` writes an "Orar" sheet in the AAT visual layout (red fills for blocks), plus data sheets (Terapeuți, Copii, Compatibilități, Grupuri, Blocaje) for a lossless round trip.
+- `exportChildTimetables(data, week): Blob` writes one sheet per child (day, start, end, therapist, room, note), sorted by day and time. Export only; it is not read back.
 - Reason codes map to Romanian strings in the UI.
 
 ## Look and feel
