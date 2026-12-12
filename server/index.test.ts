@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error plain JS module, run by node directly
-import { createApp, isLocalAddress, isLocalHost, openDb } from './index.mjs'
+import { createApp, hasPassword, isLocalAddress, isLocalHost, openDb } from './index.mjs'
 
 describe('server', () => {
   const server = createServer(createApp({ db: openDb(':memory:'), root: new URL('../public', import.meta.url).pathname }))
@@ -40,5 +40,42 @@ describe('server', () => {
     for (const h of ['localhost:8080', '192.168.1.20:8080', 'raspberrypi:8080', 'pi.local', '[::1]:8080']) expect(isLocalHost(h)).toBe(true)
     expect(isLocalHost('evil.example.com')).toBe(false)
     expect(isLocalHost('orar.example.ro', ['orar.example.ro'])).toBe(true)
+  })
+})
+
+describe('server with a password', () => {
+  let clock = 0
+  const server = createServer(createApp({ db: openDb(':memory:'), root: new URL('../public', import.meta.url).pathname, password: 'parolă lungă', now: () => clock }))
+  let base = ''
+  beforeAll(() => new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok())))
+  beforeAll(() => {
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+  })
+  afterAll(() => new Promise((ok) => server.close(ok)))
+  const basic = (pw: string) => `Basic ${Buffer.from(`orice:${pw}`).toString('base64')}`
+  const get = (headers: Record<string, string> = {}) => fetch(`${base}/api/state`, { headers })
+
+  it('asks for the password, then accepts any host name with it', async () => {
+    const r = await get()
+    expect(r.status).toBe(401)
+    expect(r.headers.get('www-authenticate')).toContain('Basic')
+    expect((await get({ Authorization: basic('parolă lungă'), Host: 'orar.example.ro' })).status).toBe(200)
+  })
+
+  it('refuses an address for 15 minutes after 10 wrong passwords', async () => {
+    const from = { 'X-Forwarded-For': '203.0.113.9' }
+    for (let i = 0; i < 10; i++) expect((await get({ ...from, Authorization: basic('greșit') })).status).toBe(401)
+    expect((await get({ ...from, Authorization: basic('parolă lungă') })).status).toBe(429)
+    // Another address is not affected.
+    expect((await get({ 'X-Forwarded-For': '203.0.113.10', Authorization: basic('parolă lungă') })).status).toBe(200)
+    clock += 15 * 60 * 1000 + 1
+    expect((await get({ ...from, Authorization: basic('parolă lungă') })).status).toBe(200)
+  })
+
+  it('checks the password exactly', () => {
+    expect(hasPassword(basic('parolă lungă'), 'parolă lungă')).toBe(true)
+    expect(hasPassword(`Basic ${Buffer.from('fără-două-puncte').toString('base64')}`, 'fără-două-puncte')).toBe(false)
+    expect(hasPassword(basic('parolă lung'), 'parolă lungă')).toBe(false)
+    expect(hasPassword(undefined, 'x')).toBe(false)
   })
 })

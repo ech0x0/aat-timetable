@@ -1,15 +1,18 @@
 #!/bin/sh
 # Build this repo and run it on Void Linux (e.g. a Raspberry Pi) as a Node server under runit.
 # The server serves the app and keeps the shared timetable in SQLite (/var/lib/aat-timetable/orar.db).
-# It answers the local network only and has no password.
+# With a password it accepts connections from anywhere; without one, only from the local network.
 # Run as root from a checkout:  sudo ./deploy/install-void.sh   (PORT=8081 to change the port)
-# Re-run after `git pull` to update; the service keeps running and the database is kept.
+# It asks for the password the first time (empty = local network only); NEW_PASSWORD=1 to change it,
+# or PASSWORD=... to set it without a prompt.
+# Re-run after `git pull` to update; the service keeps running, the database and password are kept.
 set -eu
 
 PORT=${PORT:-8080}
 APP=/srv/aat-timetable
 DATA=/var/lib/aat-timetable
 SV=/etc/sv/aat-timetable
+PWFILE=$SV/password
 USER=_aattimetable
 
 [ "$(id -u)" -eq 0 ] || { echo "run as root (sudo/doas)" >&2; exit 1; }
@@ -40,9 +43,27 @@ chown "$USER:$USER" "$DATA"
 chmod 700 "$DATA"
 
 mkdir -p "$SV"
+if [ ! -f "$PWFILE" ] || [ -n "${NEW_PASSWORD-}" ] || [ -n "${PASSWORD+x}" ]; then
+  # PASSWORD=... in the environment skips the prompt (for scripted installs).
+  pw=${PASSWORD-}
+  if [ -z "${PASSWORD+x}" ]; then
+    printf 'Timetable password (empty = local network only): '
+    stty -echo 2>/dev/null || true
+    read -r pw || pw=
+    stty echo 2>/dev/null || true
+    echo
+  fi
+  (umask 077 && printf '%s' "$pw" > "$PWFILE")
+fi
+chmod 600 "$PWFILE"
+[ -s "$PWFILE" ] || echo "No password: the server answers the local network only." >&2
+
+# The password reaches the server through its environment, never its command line (visible in ps).
 cat > "$SV/run" <<EOF
 #!/bin/sh
-exec chpst -u $USER env PORT=$PORT DB=$DATA/orar.db ROOT=$APP/dist node $APP/server/index.mjs 2>&1
+PASSWORD=\$(cat $PWFILE)
+export PASSWORD PORT=$PORT DB=$DATA/orar.db ROOT=$APP/dist
+exec chpst -u $USER node $APP/server/index.mjs 2>&1
 EOF
 chmod +x "$SV/run"
 

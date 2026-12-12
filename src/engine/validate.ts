@@ -15,6 +15,7 @@ export const CODE_ORDER: ReasonCode[] = [
   'childGap',
   'noFreeSlot',
   'balance',
+  'shortenGap',
 ]
 
 /**

@@ -10,6 +10,10 @@ const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData =
   blocks: [...data.blocks, { therapistId, day, start: DAY_START, end: DAY_END, kind: 'absent' }],
 })
 
+/** Reasons for moving a session that breaks no rule: shorter waits for the child, a fairer load. */
+const COMFORT = ['shortenGap', 'balance']
+const comfortOnly = (item: Proposal[number]) => item.reasons.every((r) => COMFORT.includes(r))
+
 const weekOf = (p: Proposal): Week => ({ sessions: p.filter((i) => i.status !== 'uncovered').map((i) => i.session) })
 const hardViolations = (p: Proposal, data: PlannerData) => validate(weekOf(p), data).filter((v) => isHard(v.code))
 
@@ -43,9 +47,9 @@ describe('generate on the demo week', () => {
           expect(item.status).not.toBe('kept')
           if (item.status === 'moved') expect(item.reasons).toContain('blocked')
         } else if (item.status === 'moved') {
-          // Any other change only hands the session to another therapist at the same time.
-          expect(item.reasons).toEqual(['balance'])
-          expect([item.session.day, item.session.start, item.session.end]).toEqual([s.day, s.start, s.end])
+          // Any other change shortens a child's wait or evens out the load; a balance hand-over alone keeps the time.
+          expect(comfortOnly(item)).toBe(true)
+          if (item.reasons.join() === 'balance') expect([item.session.day, item.session.start, item.session.end]).toEqual([s.day, s.start, s.end])
         }
       })
     })
@@ -77,12 +81,14 @@ describe('balancing the therapists', () => {
     })
   const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs)
 
-  it('evens out the demo week by contract hours, keeping every day and time, and is stable on its result', () => {
+  it('evens out the demo week by contract hours, keeping the time of each hand-over, and is stable on its result', () => {
     const p = generate(demoWeek, demoData)
     checkProposal(demoWeek, p, demoData)
     expect(p.some((i) => i.status === 'moved')).toBe(true)
     expect(spread(loadRatios(weekOf(p), demoData))).toBeLessThan(spread(loadRatios(demoWeek, demoData)))
-    p.forEach((item, i) => expect([item.session.day, item.session.start]).toEqual([demoWeek.sessions[i].day, demoWeek.sessions[i].start]))
+    p.forEach((item, i) => {
+      if (item.reasons.join() === 'balance') expect([item.session.day, item.session.start]).toEqual([demoWeek.sessions[i].day, demoWeek.sessions[i].start])
+    })
     // Approving the proposal and generating again changes nothing more.
     expect(generate(weekOf(p), demoData).every((i) => i.status === 'kept')).toBe(true)
   })
@@ -106,6 +112,39 @@ describe('balancing the therapists', () => {
     expect(p[4]).toMatchObject({ status: 'kept', session: { therapistId: 't1' } })
     // Monday and Tuesday each have one session per therapist.
     for (const day of [0, 1]) expect(p.filter((i) => i.session.day === day).map((i) => i.session.therapistId).sort()).toEqual(['t1', 't2'])
+  })
+
+  it('removes the gap warnings of the demo week without giving a child an extra day', () => {
+    const p = generate(demoWeek, demoData)
+    expect(validate(demoWeek, demoData).some((v) => v.code === 'childGap')).toBe(true)
+    expect(validate(weekOf(p), demoData).filter((v) => v.code === 'childGap')).toEqual([])
+    const days = (w: Week, c: string) => new Set(w.sessions.filter((s) => s.childIds.includes(c)).map((s) => s.day))
+    for (const c of demoData.children) expect([...days(weekOf(p), c.id)].every((d) => days(demoWeek, c.id).has(d))).toBe(true)
+  })
+
+  it('closes a gap with one move, on the same day and with the same therapist', () => {
+    const t: Therapist = { id: 't', name: 't', contractHours: 8, specialty: '', room: '' }
+    const at = (id: string, h: number): Session => ({ id, day: 0, start: hm(h), end: hm(h + 1), therapistId: 't', childIds: ['a'] })
+    const data: PlannerData = {
+      therapists: [t],
+      children: [{ id: 'a', initials: 'a', availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) }],
+      compat: [{ childId: 'a', therapistId: 't' }],
+      groups: { allowed: [], forbidden: [] },
+      blocks: [],
+    }
+    const base = { sessions: [at('x', 9), at('y', 13)] }
+    const p = generate(base, data)
+    checkProposal(base, p, data)
+    const moved = p.filter((i) => i.status === 'moved')
+    expect(moved).toHaveLength(1)
+    expect(moved[0]).toMatchObject({ reasons: ['shortenGap'], session: { day: 0, therapistId: 't' } })
+    const [first, second] = p.map((i) => i.session).sort((a, b) => a.start - b.start)
+    expect(second.start).toBe(first.end)
+    // A pinned session never moves: the other one comes to it.
+    const pinned = { sessions: [at('x', 9), { ...at('y', 13), pinned: true as const }] }
+    const q = generate(pinned, data)
+    expect(q[1].status).toBe('kept')
+    expect(q[0]).toMatchObject({ status: 'moved', session: { start: hm(12) } })
   })
 
   it('leaves pinned sessions with their therapist', () => {
@@ -205,9 +244,11 @@ describe('generate on a larger synthetic week', () => {
     blocks: [{ therapistId: 't1', day: 4, start: hm(13), end: DAY_END, kind: 'roșu' }],
   }
 
-  it('keeps a valid week as is', () => {
-    const p = generate(base, { ...data, blocks: [], children: children.map((c) => ({ ...c, availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) })) })
-    expect(p.every((i) => i.status === 'kept')).toBe(true)
+  it('changes a week with no broken rule only to shorten gaps or even out the load', () => {
+    const free = { ...data, blocks: [], children: children.map((c) => ({ ...c, availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) })) }
+    const p = generate(base, free)
+    checkProposal(base, p, free)
+    expect(p.every((i) => i.status === 'kept' || comfortOnly(i))).toBe(true)
   })
 
   it('handles two absences and a restricted child', () => {
@@ -215,7 +256,8 @@ describe('generate on a larger synthetic week', () => {
     const p = generate(base, changed)
     checkProposal(base, p, changed)
     expect(p.filter((i) => i.status === 'moved').length).toBeGreaterThan(0)
-    expect(p.filter((i) => i.status === 'kept').length).toBeGreaterThan(sessions.length - 20)
+    // The absences, the restricted child and the Friday block force under 20 moves; every other change is for comfort.
+    expect(p.filter((i) => !comfortOnly(i)).length).toBeLessThan(20)
   })
 })
 

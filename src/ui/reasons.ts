@@ -13,6 +13,7 @@ export const REASONS: Record<ReasonCode, string> = {
   childGap: 'Copilul are o pauză de peste 30 de minute între ședințe (avertisment, nu blochează).',
   noFreeSlot: 'Nu există niciun interval liber potrivit în săptămână.',
   balance: 'Ședința a trecut la alt terapeut compatibil, la aceeași oră, ca orele să fie împărțite echilibrat.',
+  shortenGap: 'Ședința a fost mutată lângă celelalte ședințe ale copilului, ca să nu aștepte mult între ele.',
 }
 
 /** Two- or three-word tag for each reason code, shown as a chip before the full sentence. */
@@ -28,4 +29,5 @@ export const REASON_TAGS: Record<ReasonCode, string> = {
   childGap: 'Pauză lungă',
   noFreeSlot: 'Niciun interval liber',
   balance: 'Echilibrare',
+  shortenGap: 'Pauză scurtată',
 }

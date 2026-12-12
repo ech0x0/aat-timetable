@@ -1,6 +1,9 @@
-// Serves the built app (dist/) and keeps the shared timetable in SQLite, so every browser on the
-// local network sees the same state. No dependencies: node:http and node:sqlite (Node >= 22.13).
-//   PORT (8080), HOST (0.0.0.0), DB (data/orar.db), ROOT (dist), ALLOWED_HOSTS (extra Host names, comma-separated)
+// Serves the built app (dist/) and keeps the shared timetable in SQLite, so every browser sees the
+// same state. No dependencies: node:http and node:sqlite (Node >= 22.13).
+// With PASSWORD set, anyone who knows it can connect from anywhere (HTTP Basic auth, any user name);
+// without it, only the local network can.
+//   PORT (8080), HOST (0.0.0.0), DB (data/orar.db), ROOT (dist), PASSWORD, ALLOWED_HOSTS (extra Host names, comma-separated)
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, extname, join, resolve, sep } from 'node:path'
@@ -10,6 +13,9 @@ import { fileURLToPath } from 'node:url'
 /** Saved versions kept for recovery (sqlite3 orar.db 'select ...'); older ones are pruned. */
 const KEEP = 100
 const MAX_BODY = 10 * 1024 * 1024
+/** Wrong passwords allowed per address before it is refused for LOCKOUT_MS. */
+const MAX_FAILURES = 10
+const LOCKOUT_MS = 15 * 60 * 1000
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -41,6 +47,25 @@ export function isLocalHost(host = '', extra = []) {
     !name.includes('.') || /\.(local|lan|home\.arpa|internal)$/.test(name)
 }
 
+const sha = (s) => createHash('sha256').update(s).digest()
+
+/** Whether a Basic Authorization header carries `password` (the user name is ignored). */
+export function hasPassword(header = '', password) {
+  const m = /^Basic\s+(\S+)$/i.exec(header)
+  if (!m) return false
+  const decoded = Buffer.from(m[1], 'base64').toString('utf8')
+  const given = decoded.slice(decoded.indexOf(':') + 1)
+  return decoded.includes(':') && timingSafeEqual(sha(given), sha(password))
+}
+
+/** The client's address; behind a proxy on this machine, the one the proxy appended to X-Forwarded-For. */
+function clientAddress(req) {
+  const ip = req.socket.remoteAddress ?? ''
+  const forwarded = req.headers['x-forwarded-for']
+  const loopback = /^(127\.|::1$|::ffff:127\.)/.test(ip)
+  return loopback && typeof forwarded === 'string' ? forwarded.split(',').at(-1).trim() : ip
+}
+
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const db = new DatabaseSync(path)
@@ -48,7 +73,9 @@ export function openDb(path) {
   return db
 }
 
-export function createApp({ db, root, allowedHosts = [] }) {
+export function createApp({ db, root, allowedHosts = [], password = '', now = Date.now }) {
+  /** Recent wrong passwords per address: count and the time of the first one in the window. */
+  const failures = new Map()
   const latest = db.prepare('SELECT version, state FROM versions ORDER BY version DESC LIMIT 1')
   const insert = db.prepare('INSERT INTO versions (version, saved_at, state) VALUES (?, ?, ?)')
   const prune = db.prepare('DELETE FROM versions WHERE version <= ?')
@@ -130,8 +157,31 @@ export function createApp({ db, root, allowedHosts = [] }) {
     }
   }
 
+  /** True when the request may go on; otherwise the refusal is already sent. */
+  function admit(req, res) {
+    if (!password) {
+      if (isLocalAddress(req.socket.remoteAddress) && isLocalHost(req.headers.host, allowedHosts)) return true
+      send(res, 403, 'Acces permis doar din rețeaua locală.', 'text/plain; charset=utf-8')
+      return false
+    }
+    const ip = clientAddress(req)
+    const f = failures.get(ip)
+    if (f && now() - f.since > LOCKOUT_MS) failures.delete(ip)
+    if ((failures.get(ip)?.count ?? 0) >= MAX_FAILURES) {
+      send(res, 429, 'Prea multe parole greșite. Încercați din nou peste 15 minute.', 'text/plain; charset=utf-8')
+      return false
+    }
+    const auth = req.headers.authorization
+    if (hasPassword(auth, password)) return true
+    // A request without credentials is the browser asking for the prompt, not a guess.
+    if (auth) failures.set(ip, { count: (failures.get(ip)?.count ?? 0) + 1, since: failures.get(ip)?.since ?? now() })
+    res.setHeader('WWW-Authenticate', 'Basic realm="Orar AAT", charset="UTF-8"')
+    send(res, 401, 'Este nevoie de parola orarului.', 'text/plain; charset=utf-8')
+    return false
+  }
+
   return async (req, res) => {
-    if (!isLocalAddress(req.socket.remoteAddress) || !isLocalHost(req.headers.host, allowedHosts)) return send(res, 403, 'Acces permis doar din rețeaua locală.', 'text/plain; charset=utf-8')
+    if (!admit(req, res)) return
     try {
       // The app may be served from a subfolder, so the API is matched by its last segments.
       if (/\/api\/state$/.test(new URL(req.url, 'http://x').pathname)) await api(req, res)
@@ -148,9 +198,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const here = dirname(fileURLToPath(import.meta.url))
   const db = openDb(process.env.DB ?? join(here, '..', 'data', 'orar.db'))
   const allowedHosts = (process.env.ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
+  const password = process.env.PASSWORD ?? ''
   const port = Number(process.env.PORT ?? 8080)
   const host = process.env.HOST ?? '0.0.0.0'
-  createServer(createApp({ db, root: process.env.ROOT ?? join(here, '..', 'dist'), allowedHosts })).listen(port, host, () =>
-    console.log(`Orar AAT: http://${host}:${port}/`),
+  createServer(createApp({ db, root: process.env.ROOT ?? join(here, '..', 'dist'), allowedHosts, password })).listen(port, host, () =>
+    console.log(`Orar AAT: http://${host}:${port}/ (${password ? 'cu parolă, din orice rețea' : 'fără parolă, doar rețeaua locală'})`),
   )
 }
