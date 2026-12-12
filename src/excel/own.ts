@@ -3,7 +3,10 @@ import type ExcelJS from 'exceljs'
 import type { Block, BlockKind, ContractHours, Day, Pause, Session, TimeWindow } from '../model/types'
 import type { ImportResult } from './index'
 import { SHEETS } from './export'
-import { AAT_NOTES, MAX_CELL } from './aat'
+import { AAT_NOTES } from './aat'
+
+// Our own lossless format may hold long notes; the cap only stops a crafted file from freezing the tab.
+const MAX_CELL = 5000
 import { DAY_KEYS, dayName, norm, parseTime, span, text, toGrid, uniqueId } from './util'
 import { STEP } from '../model/constants'
 

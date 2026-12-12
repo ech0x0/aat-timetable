@@ -224,7 +224,7 @@ describe('import hardening', () => {
     const t = Date.now()
     const { warnings } = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
     expect(Date.now() - t).toBeLessThan(2000)
-    expect(warnings.some((w) => w.includes('peste 500 de caractere'))).toBe(true)
+    expect(warnings.some((w) => w.includes('peste 5000 de caractere'))).toBe(true)
   })
 
   it('reports the first shape problem in Romanian', () => {
