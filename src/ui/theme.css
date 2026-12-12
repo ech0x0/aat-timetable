@@ -457,11 +457,10 @@ textarea {
     order: 1;
   }
 
-  /* second line: the absence controls, the selects sharing what the button leaves */
+  /* last lines: the absence controls, the selects sharing one line and the two buttons the next */
   .toolbar > .toolbar__group:not(.toolbar__group--end) {
     order: 2;
     flex: 1 1 100%;
-    flex-wrap: nowrap;
     margin: 0;
     padding: 0;
     border: 0;
@@ -469,7 +468,11 @@ textarea {
 
   .toolbar > .toolbar__group:not(.toolbar__group--end) > label {
     flex: 1 1 0;
-    min-inline-size: 0;
+    min-inline-size: 5.5rem;
+  }
+
+  .toolbar > .toolbar__group:not(.toolbar__group--end) > .btn {
+    flex: 1 1 auto;
   }
 
   .toolbar > .toolbar__group:not(.toolbar__group--end) select {
@@ -660,6 +663,105 @@ textarea {
 @media (max-width: 40rem) {
   .tabs__long {
     display: none;
+  }
+}
+
+/*
+ * Week switch: two joined buttons at the strip's right end. Framed all round and centred in the
+ * strip, it never touches the rule, so it reads as a control rather than a third sheet tab.
+ */
+.tabs__view {
+  display: flex;
+  align-self: center;
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-3);
+}
+
+.tabs .tabs__view .btn {
+  position: relative;
+  margin-block-end: 0;
+  border-color: var(--control-line);
+  border-radius: 0;
+  background: var(--sheet-bg);
+  line-height: 1.15;
+  text-align: center;
+  /* on a narrow strip the labels break onto two lines instead of pushing the tabs off screen */
+  white-space: normal;
+}
+
+.tabs .tabs__view .btn + .btn {
+  margin-inline-start: -1px;
+}
+
+.tabs .tabs__view .btn:first-child {
+  border-start-start-radius: var(--radius);
+  border-end-start-radius: var(--radius);
+}
+
+.tabs .tabs__view .btn:last-child {
+  border-start-end-radius: var(--radius);
+  border-end-end-radius: var(--radius);
+}
+
+.tabs .tabs__view .btn:hover {
+  background: var(--hover);
+}
+
+/* the chosen week: the app's pressed toggle, its dark frame drawn over the shared edge */
+.tabs .tabs__view .btn[aria-pressed="true"] {
+  z-index: 1;
+  border-color: var(--ink);
+  background: var(--pressed);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.2);
+  font-weight: 400;
+}
+
+.tabs .tabs__view .btn:focus-visible {
+  z-index: 2;
+}
+
+/* ---------- Week note ---------- */
+
+/*
+ * One band over the sheet saying how this week differs from the usual one. Gray in the usual
+ * week; in the current week it takes the pale yellow of the sheet's hours cells, like a
+ * spreadsheet's message bar, with the way back at its right end. Both are as tall as a button
+ * row, so switching weeks does not move the grid.
+ */
+.week-note {
+  --note-h: calc(2rem + 2 * var(--space-1) + 2px);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-block-size: var(--note-h);
+  margin: 0;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 1px solid var(--chrome-line);
+  border-radius: var(--radius);
+  background: var(--chrome);
+  color: var(--ink-soft);
+}
+
+.week-note--current {
+  border-color: var(--grid-line);
+  background: var(--hours-col);
+  color: var(--ink);
+}
+
+/* the sentence takes the line; the button goes under it only when both cannot fit */
+.week-note__text {
+  flex: 1 1 18rem;
+}
+
+/* Touch: the switch's buttons are as tall as the tabs, so it keeps a little air above the rule */
+@media (max-width: 40rem), (pointer: coarse) {
+  .tabs__view {
+    margin-block: var(--space-1);
+  }
+
+  .week-note {
+    --note-h: calc(2.75rem + 2 * var(--space-1) + 2px);
   }
 }
 
@@ -2309,7 +2411,8 @@ select.ed-cell {
 /* panels that appear after an action rise into place */
 .results,
 .uncovered,
-.warnings {
+.warnings,
+.week-note {
   animation: rise-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
 }
 
@@ -2445,6 +2548,7 @@ select.ed-cell {
   .results,
   .uncovered,
   .warnings,
+  .week-note,
   .export-formats,
   .toast {
     animation: none !important;
@@ -2479,5 +2583,13 @@ select.ed-cell {
   .ed-cell[aria-invalid="true"] {
     outline: 2px dashed CanvasText;
     outline-offset: -2px;
+  }
+
+  /* high contrast drops the pressed fill: the chosen week takes the system's selection colours */
+  .tabs__view .btn[aria-pressed="true"] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
   }
 }

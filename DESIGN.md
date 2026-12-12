@@ -113,6 +113,14 @@ components:
     backgroundColor: "{colors.uncovered}"
     textColor: "{colors.ink}"
     rounded: "{rounded.sm}"
+  week-note:
+    backgroundColor: "{colors.chrome}"
+    textColor: "{colors.ink-soft}"
+    rounded: "{rounded.sm}"
+  week-note-current:
+    backgroundColor: "{colors.hours-col}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.sm}"
 ---
 
 # Design System: Orar AAT
@@ -136,6 +144,7 @@ Restrained, with the sheet's fills as the only colour. New colours come from the
 - **Warning text**: `--warn-ink` dark amber, for headings of soft warnings. The lighter `--moved-line` is a line colour only; as text it fails AA on the pale fills (3.1:1 on `--uncovered`).
 - **Over the cap**: `--over-cap-ink` dark red. The sheet writes red text on the green totals row, but pure red there fails contrast (2.7:1), so this darker red (6:1) replaces it.
 - **Chrome**: `--chrome` light gray for the toolbar and time gutter, `--chrome-line` for its dividers, `--control-line` for input and button borders (3.4:1 against white).
+- **Current week**: the note over a current week that differs from the usual one takes `--hours-col`, the sheet's pale yellow, framed in `--grid-line`: a spreadsheet's message bar, calm and plainly visible, never a warning colour.
 - **Accent**: `--accent` dark green, only for the primary actions (Generează, Aprobă, and Importă in the import dialog) and checkboxes.
 
 Every text pair passes WCAG AA; the totals row reaches 14:1 and red cells 5.3:1 with black text. Disabled buttons use `--ink-muted` on `--chrome` (6.3:1): they look quieter through the flat gray fill and thin border, never through faded text.
@@ -164,7 +173,7 @@ Three layouts, by window width:
 On any touch screen (`pointer: coarse`) buttons, fields and editor rows are 44px tall as well, and `--toolbar-h` grows to 3.5rem to hold them.
 
 - From top to bottom: the gray toolbar (`--toolbar-h`), the white tab strip (`--tabs-h`), then `main.page`: `--space-4` above, `--space-4` between blocks, `--space-6` below.
-- Above the grid, top to bottom: import warnings, the results bar (proposal only), the uncovered panel, the closed warnings section, the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
+- Above the grid, top to bottom: the week note, import warnings, the results bar (proposal only), the uncovered panel, the closed warnings section, the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
 - One grid row is 30 minutes, `--row-h` (22px at 1280), from 08:00 to 18:00 starts: 21 rows per therapist.
 - Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6` (0.25, 0.5, 0.75, 1, 1.5rem).
 - Editor sheets use taller rows, `--ed-row` (2rem, 2.75rem on touch), so every cell is a comfortable input.
@@ -187,7 +196,7 @@ Motion only explains a change, and every animation is off under `prefers-reduced
 - **Counters**: the results bar's numbers count up over 700ms.
 - **Jump to cell**: "Arată în orar" scrolls the cell to the middle and blinks a blue frame three times (`[data-flash]`).
 - **After Generează**: the page scrolls smoothly back to the top, where the results bar appears. No celebration effect.
-- **Panels**: the results bar, the uncovered panel and the warnings rise 6px into place as they appear (`rise-in`, 260ms). Switching tabs fades the page in (200ms).
+- **Panels**: the week note, the results bar, the uncovered panel and the warnings rise 6px into place as they appear (`rise-in`, 260ms). Switching tabs fades the page in (200ms).
 - **Buttons**: a press sinks a button by 1px. The Fișier menu drops in from 4px above.
 - **Toasts** slide up into place and fade out (see Toasts).
 
@@ -247,7 +256,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 
 - `.toolbar__title`: the `h1`, with the app icon (`.toolbar__logo`, `public/logo-64.png` shown at 2rem, `alt=""` since the title names the app) before "Orar AAT". The same icon is the favicon (`favicon-32.png`, `icon-192.png`) and the home-screen icon (`apple-touch-icon.png`); the browser bar takes its teal, `#06675f`.
 - `.toolbar`: gray bar across the window, at least `--toolbar-h` tall, wraps on narrow screens. Its content spans the page: the `h1` (the app title) starts on the grid's left edge and the end group stops on its right edge. On desktops it sticks to the window's top.
-- `.toolbar__menu` + `.toolbar__more`: "Fișier ▾", the Excel and demo actions inside a native popover, on every screen, so the bar stays one line (title, Fișier, Absență, Generează). Its chevron turns up while open (`aria-expanded`, set by the toolbar's script). Above phone width it is a dropdown placed 4px under its button: white, hairline frame, `--radius-md`, a soft shadow; its buttons are borderless menu rows that tint on hover; groups are split by a rule and named by a small muted `.toolbar__more-label` ("Excel", "Date demonstrative"). On phones the bar shows the title, Fișier and the end group on its first line and the absence group on a second; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
+- `.toolbar__menu` + `.toolbar__more`: "Fișier ▾", the Excel and demo actions inside a native popover, on every screen, so the bar stays one line (title, Fișier, Absență, Generează). Its chevron turns up while open (`aria-expanded`, set by the toolbar's script). Above phone width it is a dropdown placed 4px under its button: white, hairline frame, `--radius-md`, a soft shadow; its buttons are borderless menu rows that tint on hover; groups are split by a rule and named by a small muted `.toolbar__more-label` ("Excel", "Date demonstrative"). On phones the bar shows the title and Fișier on its first line, the end group at the right end (on its own line when it does not fit beside them), then the absence group: its two selects share one line and its two buttons the next; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
 - Loading a demo asks no confirmation: its toast offers Anulează instead.
 - `.toolbar__sub` + `.export-formats`: "Exportă orarele copiilor" is a disclosure inside the menu (`aria-expanded`, `aria-controls`), not a second popover, so it works the same in the dropdown and the phone sheet. Its chevron points right, then down when open. The formats appear below it as rows indented behind a gray rule: the format name in bold, then a muted `.export-formats__hint` saying what you get (Excel: a sheet per child; PDF: a page per child, opened for printing; CSV: one table of all children). The menu always reopens folded.
 - `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with equal space on both sides. Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.
@@ -270,6 +279,41 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 - `.tabs`: a white strip `--tabs-h` tall under the toolbar, with a `--control-line` rule along its bottom; the tabs start at the gutter and sit on that rule, like a workbook's sheet tabs.
 - `.tabs .btn`: a tab, square at the bottom, gray. The open tab (`aria-pressed="true"`) is white with a bold label and no bottom line, so it runs into the page below.
 - `.tabs__long`: the part of a tab label phones drop ("Date" stays). Wrap the whole label in one `span` so the button's flex gap does not split it.
+
+#### Week switch
+
+```html
+<nav class="tabs" aria-label="Secțiuni">
+  <!-- the two section tabs -->
+  <div class="tabs__view" role="group" aria-label="Săptămâna afișată">
+    <button class="btn" aria-pressed="true">Săptămâna obișnuită</button>
+    <button class="btn" aria-pressed="false">Săptămâna curentă</button>
+  </div>
+</nav>
+```
+
+- `.tabs__view`: the two weeks as one segmented control at the strip's right end, on the page's right edge. It is framed all round and centred in the strip, clear of the rule the tabs sit on, so it never reads as a third sheet tab.
+- `.tabs__view .btn`: white, joined on a shared 1px edge, square inside and `--radius` on the outer corners. The chosen week takes the app's pressed toggle (gray, dark frame, inset shadow), the way Excel's view buttons show the active view; its label stays regular, so switching moves nothing.
+- On a narrow strip (phones) the labels break onto two lines ("Săptămâna / obișnuită") instead of pushing the tabs off screen, and the switch keeps `--space-1` of air above the rule.
+
+### Week note
+
+```html
+<!-- current week, differing from the usual one -->
+<p class="week-note week-note--current">
+  <span class="week-note__text">Față de săptămâna obișnuită: absență: L. marți.</span>
+  <button class="btn">Revino la săptămâna obișnuită</button>
+</p>
+
+<!-- usual week while the current one differs, or a current week that does not -->
+<p class="week-note">Săptămâna curentă are modificări (absență: L. marți); săptămâna obișnuită rămâne așa cum este.</p>
+```
+
+First on the page, above the import warnings. Not shown in the usual week while the current week is the same.
+
+- `.week-note`: one band as wide as the page, `--radius`, at least as tall as a button row plus `--space-1` above and below (taller on touch), so switching weeks does not move the grid. Gray (`--chrome`, `--chrome-line` frame, `--ink-soft` text) like the other information panels.
+- `.week-note--current`: the current week, where it differs. Pale yellow `--hours-col`, `--grid-line` frame, black text: a message bar, noticeable without alarm. The button "Revino la săptămâna obișnuită" sits at its right end, `--space-1` in from the frame.
+- `.week-note__text`: the sentence; it takes the line, and the button drops under it only when both cannot fit (phones).
 
 ### Timetable grid
 
@@ -625,7 +669,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 
 - `prefers-reduced-motion`: all transitions and animations are switched off: no shimmer, the counters show their final value at once, and changed cells, panel items and the hover card appear without their staggered entrance (which would otherwise still wait out its delays).
 - `hover: hover`: the editing hover frames on grid cells only apply where the pointer can hover.
-- `forced-colors`: red blocks keep a solid fill in system colours; moved and conflict cells, moved entries and long waits in the child filter, and rejected editor cells get a visible outline, since high-contrast mode drops backgrounds and shadows. Highlighted cells get a 3px double outline in place of the blue frame.
+- `forced-colors`: red blocks keep a solid fill in system colours, and so does the chosen week in the week switch (`Highlight`); moved and conflict cells, moved entries and long waits in the child filter, and rejected editor cells get a visible outline, since high-contrast mode drops backgrounds and shadows. Highlighted cells get a 3px double outline in place of the blue frame.
 
 ## Do's and Don'ts
 
