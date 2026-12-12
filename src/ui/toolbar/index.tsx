@@ -79,6 +79,15 @@ export function Toolbar(props: Props) {
   return (
     <header className="toolbar">
       <h1>Orar AAT</h1>
+      {/* Phones fold the file and demo groups into this menu; wider screens show them inline (CSS). */}
+      <button className="btn toolbar__menu" popoverTarget="toolbar-more">Fișier</button>
+      <div
+        className="toolbar__more"
+        id="toolbar-more"
+        popover="auto"
+        onClick={(e) => (e.target as Element).closest('button') && e.currentTarget.hidePopover?.()}
+      >
+      <h2 className="toolbar__more-title">Fișier</h2>
       <div className="toolbar__group">
         <input
           ref={fileRef}
@@ -109,6 +118,7 @@ export function Toolbar(props: Props) {
             {label}
           </button>
         ))}
+      </div>
       </div>
       <div className="toolbar__group" role="group" aria-labelledby="absence-label">
         <span className="toolbar__label" id="absence-label">Absență</span>

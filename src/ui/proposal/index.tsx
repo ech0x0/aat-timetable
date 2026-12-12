@@ -35,7 +35,7 @@ export function Planner() {
       <nav className="tabs" aria-label="Secțiuni">
         <button className="btn" aria-pressed={tab === 'orar'} onClick={() => setTab('orar')}>Orar</button>
         <button className="btn" aria-pressed={tab === 'date'} onClick={() => setTab('date')}>
-          Date: terapeuți, copii, compatibilități, grupuri
+          <span>Date<span className="tabs__long">: terapeuți, copii, compatibilități, grupuri</span></span>
         </button>
       </nav>
       <main className="page">
