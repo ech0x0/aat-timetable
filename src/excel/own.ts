@@ -75,12 +75,13 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
   })
 
   const sessions = (name: string) =>
-    rows(name).flatMap(({ v: [id, d, s, e, therapistId, childIds, note], warn }): Session[] => {
+    rows(name).flatMap(({ v: [id, d, s, e, therapistId, childIds, note, pinned], warn }): Session[] => {
       const x: Session = { id, day: day(d) as Day, start: time(s) as number, end: time(e) as number, therapistId, childIds: ids(childIds) }
       if (!id || !therapistId || x.day === null || x.start === null || x.end === null || x.childIds.length === 0) {
         return warn('ID, zi, oră, terapeut sau copii invalide'), []
       }
       if (note) x.note = note
+      if (norm(pinned).toLowerCase() === 'da') x.pinned = true
       return [x]
     })
 
@@ -149,6 +150,9 @@ export function mergeOrar(full: ImportResult, orar: ImportResult): ImportResult 
   }
   const taken = new Set([...reused, ...(full.week.unplaced ?? []).map((s) => s.id)].filter((id): id is string => !!id))
   sessions.forEach((s, i) => (s.id = reused[i] ?? uniqueId(s.id, taken, 's')))
+  // The Orar sheet cannot carry a pin; a session that kept its data-sheet id keeps that session's pin.
+  const pinnedIds = new Set(full.week.sessions.filter((s) => s.pinned).map((s) => s.id))
+  sessions.forEach((s) => pinnedIds.has(s.id) && (s.pinned = true))
 
   // A therapist missing from the Orar sheet keeps the blocks of the data sheet.
   const shown = new Set(tIds.values())
