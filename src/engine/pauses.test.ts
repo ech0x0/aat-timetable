@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_END, DAY_START, DAYS, hm } from '../model'
+import { DAY_END, DAY_START, DAYS, hm, placedSessions } from '../model'
 import type { PlannerData, Session, Therapist } from '../model'
 import { generate } from './generate'
 import { pauseOk, pauseSlot } from './pauses'
@@ -46,17 +46,20 @@ describe('pauses', () => {
   it('leaves a pause out rather than make a child wait, and hands a session over when someone is free', () => {
     // Child a has 5 hours straight with t: any pause for t would leave a waiting in between.
     const sessions = [9, 10, 11, 12, 13].map((h) => ({ ...at('a', h), id: `s${h}` }))
-    const alone = generate({ sessions }, base)
-    expect(alone.every((i) => i.status === 'kept')).toBe(true)
-    expect(validate({ sessions }, base).map((v) => v.code)).toEqual(['noPause'])
+    const alone = placedSessions(generate({ sessions }, base))
+    // Nothing moves for the pause; the five hours only become one session.
+    expect(alone).toMatchObject([{ start: hm(9), end: hm(14), therapistId: 't' }])
+    expect(validate({ sessions: alone }, base).map((v) => v.code)).toEqual(['noPause'])
 
     // With u free and compatible, a session goes to u at the same time: a's hours stay, t gets a break.
     const u: Therapist = { ...t, id: 'u', name: 'U' }
     const two = { ...base, therapists: [t, u], compat: [...base.compat, { childId: 'a', therapistId: 'u' }] }
     const p = generate({ sessions }, two)
-    const placed = p.map((i) => i.session)
+    const placed = placedSessions(p)
     expect(p.some((i) => i.status === 'uncovered')).toBe(false)
-    expect(placed.map((s) => s.start).sort((x, y) => x - y)).toEqual(sessions.map((s) => s.start))
+    // a still has 9:00-14:00 without a break, split between t and u.
+    const covered = placed.flatMap((s) => Array.from({ length: (s.end - s.start) / 60 }, (_, k) => s.start + 60 * k)).sort((x, y) => x - y)
+    expect(covered).toEqual(sessions.map((s) => s.start))
     expect(validate({ sessions: placed }, two)).toEqual([])
   })
 

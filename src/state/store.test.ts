@@ -15,6 +15,15 @@ describe('store actions', () => {
     expect(isAbsent(toggleAbsent(on, 'l', 1), 'l', 1)).toBe(false)
   })
 
+  it('approves a merged session once, even after the proposal went through JSON (reload or server)', () => {
+    const fresh = { ...initialState(), proposal: generate(demoWeek, demoData) }
+    expect(fresh.proposal.some((i) => i.reasons.includes('merged'))).toBe(true)
+    const stored = JSON.parse(JSON.stringify(fresh))
+    const week = approve(stored).week
+    expect(new Set(week.sessions.map((s) => s.id)).size).toBe(week.sessions.length)
+    expect(week).toEqual(approve(fresh).week)
+  })
+
   it('adds and removes a flexible pause, and a fixed one without touching red time', () => {
     const on = togglePause(demoData, 'aa', 0)
     expect(on.pauses).toContainEqual({ therapistId: 'aa', day: 0, minutes: 30 })

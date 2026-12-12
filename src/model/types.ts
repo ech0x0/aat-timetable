@@ -97,6 +97,7 @@ export type ReasonCode =
   | 'noFreeSlot'
   | 'balance' // handed to another therapist at the same time, to even out the load
   | 'shortenGap' // moved next to the child's other sessions, so the child waits less
+  | 'merged' // joined with the next session of the same children and therapist into one longer session
 
 export type ProposalStatus = 'kept' | 'moved' | 'uncovered'
 

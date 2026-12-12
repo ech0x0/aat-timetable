@@ -1,4 +1,4 @@
-import { DAY_END, DAY_NAMES, DAY_START, STEP } from '../../model'
+import { DAY_END, DAY_NAMES, DAY_START, STEP, placedSessions } from '../../model'
 import type { Block, Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../../model'
 import { CODE_ORDER, isHard, validate } from '../../engine/validate'
 import { therapistTotals } from '../../engine/totals'
@@ -17,7 +17,7 @@ export type Cell =
 
 /** The week the grid shows: the proposal's placed sessions when there is one, else the base week. */
 export const shownWeek = (week: Week, proposal?: Proposal | null): Week =>
-  proposal ? { sessions: proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session) } : week
+  proposal ? { sessions: placedSessions(proposal) } : week
 
 const CAPS: ReasonCode[] = ['dailyCap', 'weeklyCap']
 
@@ -60,7 +60,7 @@ export function dayColumn(
 ): Cell[] {
   const here = (s: { therapistId: string; day: Day }) => s.therapistId === therapistId && s.day === day
   const items = proposal?.filter((i) => here(i.session)) ?? []
-  const sessions = proposal ? items.filter((i) => i.status !== 'uncovered').map((i) => i.session) : week.sessions.filter(here)
+  const sessions = proposal ? placedSessions(items) : week.sessions.filter(here)
   // A flexible pause shows where it currently fits, as a pause block.
   const flexible = pauseSlot(therapistId, day, sessions, data)
   const blocks = [...data.blocks.filter(here), ...(flexible ? [{ therapistId, day, ...flexible, kind: 'pauză' as const }] : [])]
@@ -71,7 +71,12 @@ export function dayColumn(
   })
   if (!markers.length && blocks.some((b) => b.kind === 'absent')) return [{ row: 0, span: ROWS, kind: 'absent' }]
 
-  const fromOf = new Map(items.map((i) => [i.session, i.status === 'moved' ? i.from : undefined]))
+  // A merged session has one item per joined part: show the origin of a part that really moved, not one already inside it.
+  const inside = (f: Session, s: Session) => f.therapistId === s.therapistId && f.day === s.day && f.start >= s.start && f.end <= s.end
+  // By id: a stored proposal holds equal copies of a merged session, not one shared object.
+  const fromOf = new Map<string, Session>()
+  for (const i of items)
+    if (i.status === 'moved' && i.from && !(fromOf.has(i.session.id) && inside(i.from, i.session))) fromOf.set(i.session.id, i.from)
   // An item stops where a higher-priority one starts, so nothing above it is hidden.
   const cut = (end: number, t: number, over: { start: number }[]) =>
     Math.min(end, DAY_END, ...over.map((o) => o.start).filter((s) => s > t))
@@ -87,7 +92,7 @@ export function dayColumn(
     let end = t + STEP
     if (session) {
       end = cut(session.end, t, [])
-      const from = fromOf.get(session)
+      const from = fromOf.get(session.id)
       cells.push({ row, span: (end - t) / STEP, kind: 'session', session, ...(from && { from }) })
     } else if (marker) {
       end = cut(marker.at.end, t, sessions)

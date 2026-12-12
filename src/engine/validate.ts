@@ -18,6 +18,7 @@ export const CODE_ORDER: ReasonCode[] = [
   'noFreeSlot',
   'balance',
   'shortenGap',
+  'merged',
 ]
 
 /**

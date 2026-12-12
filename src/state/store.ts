@@ -1,5 +1,5 @@
 import { DAY_END, DAY_START, PAUSE_MINUTES } from '../model/constants'
-import { unpinned } from '../model/session'
+import { placedSessions, unpinned } from '../model/session'
 import { demoData, demoWeek } from '../model/demo'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import type { Day, Minutes, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../model/types'
@@ -160,7 +160,7 @@ export function approve(state: AppState): AppState {
   return {
     ...state,
     week: {
-      sessions: state.proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session),
+      sessions: placedSessions(state.proposal),
       unplaced: uncovered.map((i) => i.session),
     },
     proposal: null,

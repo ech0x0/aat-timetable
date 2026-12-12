@@ -1,4 +1,4 @@
-import { DAY_NAMES, PAUSE_MINUTES } from '../../model'
+import { DAY_NAMES, PAUSE_MINUTES, placedSessions } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
 import { validate } from '../../engine'
 import { isHard } from '../../engine/validate'
@@ -243,7 +243,7 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal 
         // Ids come from imported files: an id like "constructor" must not reach Object.prototype.
         reasons: Object.hasOwn(unplacedReasons, session.id) ? unplacedReasons[session.id] : [],
       }))
-  const shown: Week = proposal ? { sessions: proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session) } : week
+  const shown: Week = proposal ? { sessions: placedSessions(proposal) } : week
   const warnings = validate(shown, data).filter((v) => !isHard(v.code))
   if (!proposal && !missing.length && !warnings.length) return null
 

@@ -175,6 +175,34 @@ function makePauses(placed: Session[], ctx: Ctx): Session[] {
 }
 
 /**
+ * Joins back-to-back sessions of the same therapist, children, day and note into one longer session
+ * (closing gaps often puts a child's two sessions with one therapist end to end). Pinned sessions stay
+ * as placed by hand. Returns a copy of `placed`, index for index, where every session of a chain is
+ * the same merged object.
+ */
+function mergeRuns(placed: Session[]): Session[] {
+  const week = [...placed]
+  const key = (s: Session) => JSON.stringify([s.therapistId, s.day, [...s.childIds].sort(), s.note ?? ''])
+  const groups = new Map<string, number[]>()
+  week.forEach((s, i) => !s.pinned && groups.set(key(s), [...(groups.get(key(s)) ?? []), i]))
+  for (const indices of groups.values()) {
+    indices.sort((a, b) => week[a].start - week[b].start)
+    let chain = [indices[0]]
+    const flush = () => {
+      if (chain.length < 2) return
+      const merged = { ...week[chain[0]], end: week[chain.at(-1)!].end }
+      for (const i of chain) week[i] = merged
+    }
+    for (const i of indices.slice(1)) {
+      if (week[i].start === week[chain.at(-1)!].end) chain.push(i)
+      else (flush(), (chain = [i]))
+    }
+    flush()
+  }
+  return week
+}
+
+/**
  * Load cost of one therapist: minutes squared over the cap, for the week and for each day. Summed over
  * therapists it is lowest when everyone's minutes are proportional to their caps (contract hours) and
  * spread evenly over their days.
@@ -227,8 +255,9 @@ function rebalance(placed: Session[], ctx: Ctx): Session[] {
  * then other days, groups only as a last resort). Whatever cannot be placed is returned as
  * 'uncovered' with the reasons that blocked it. `base.unplaced` is retried too and its items follow
  * the base sessions' items, so nothing is dropped. Then shortens the children's gaps (see closeGaps),
- * balances the therapists' load (see rebalance) and, last, makes room for their pauses where that costs
- * nothing else (see makePauses).
+ * balances the therapists' load (see rebalance), makes room for their pauses where that costs nothing
+ * else (see makePauses) and, last, joins back-to-back sessions of the same children and therapist (see
+ * mergeRuns): their items then share one session, so read the week with placedSessions().
  * Deterministic.
  */
 export function generate(base: Week, data: PlannerData): Proposal {
@@ -283,16 +312,18 @@ export function generate(base: Week, data: PlannerData): Proposal {
   const gapless = closeGaps(placed, ctx)
   const balanced = rebalance(gapless, ctx)
   const paused = makePauses(balanced, ctx)
+  const merged = mergeRuns(paused)
   // A session can end up back where it was after others moved around it; that is no change.
-  const same = (a: Session, b: Session) => a.day === b.day && a.start === b.start && a.therapistId === b.therapistId
+  const same = (a: Session, b: Session) => a.day === b.day && a.start === b.start && a.end === b.end && a.therapistId === b.therapistId
   for (const [s, item] of items) {
     const i = placed.indexOf(item.session)
-    if (i < 0 || same(paused[i], placed[i])) continue
+    if (i < 0 || same(merged[i], placed[i])) continue
     const why: ReasonCode[] = []
     if (!same(gapless[i], placed[i])) why.push('shortenGap')
     if (!same(balanced[i], gapless[i])) why.push('balance')
     if (!same(paused[i], balanced[i])) why.push('noPause')
-    items.set(s, item.status === 'kept' ? { session: paused[i], status: 'moved', from: s, reasons: why } : { ...item, session: paused[i], reasons: [...item.reasons, ...why] })
+    if (merged[i] !== paused[i]) why.push('merged')
+    items.set(s, item.status === 'kept' ? { session: merged[i], status: 'moved', from: s, reasons: why } : { ...item, session: merged[i], reasons: [...item.reasons, ...why] })
   }
 
   return [...base.sessions, ...unplaced].map((s) => items.get(s)!)

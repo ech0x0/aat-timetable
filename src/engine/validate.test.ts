@@ -40,7 +40,7 @@ describe('validate', () => {
     const codes = new Set(validate(demoWeek, demoData).map((v) => v.code))
     expect([...codes]).toEqual(['childGap'])
     // Nothing breaks a rule, so the only changes shorten the children's gaps, even out the load or make room for pauses.
-    const comfort = ['shortenGap', 'balance', 'noPause']
+    const comfort = ['shortenGap', 'balance', 'noPause', 'merged']
     expect(generate(demoWeek, demoData).every((i) => i.status === 'kept' || i.reasons.every((r) => comfort.includes(r)))).toBe(true)
   })
 

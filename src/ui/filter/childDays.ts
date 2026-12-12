@@ -12,7 +12,9 @@ export type Entry =
  * without one, the base week's sessions are all 'kept'.
  */
 export function childDays(childId: string, week: Week, proposal?: Proposal | null): Entry[][] {
-  const items: ProposalItem[] = proposal ?? week.sessions.map((session) => ({ session, status: 'kept', reasons: [] }))
+  const all: ProposalItem[] = proposal ?? week.sessions.map((session) => ({ session, status: 'kept', reasons: [] }))
+  // Items merged by the generator share one session: list it once.
+  const items = all.filter((i, k) => all.findIndex((j) => j.session.id === i.session.id) === k)
   return DAYS.map((day) => {
     const mine = items
       .filter((i) => i.session.day === day && i.session.childIds.includes(childId))

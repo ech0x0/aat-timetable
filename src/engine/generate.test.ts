@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm } from '../model'
+import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm, placedSessions } from '../model'
 import type { Day, PlannerData, Proposal, Session, Therapist, Week } from '../model'
+import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import { generate } from './generate'
 import { therapistTotals } from './totals'
 import { isHard, validate } from './validate'
@@ -10,11 +11,11 @@ const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData =
   blocks: [...data.blocks, { therapistId, day, start: DAY_START, end: DAY_END, kind: 'absent' }],
 })
 
-/** Reasons for moving a session that breaks no rule: shorter waits for the child, a fairer load, a therapist's pause. */
-const COMFORT = ['shortenGap', 'balance', 'noPause']
+/** Reasons for moving a session that breaks no rule: shorter waits, a fairer load, a therapist's pause, one longer session. */
+const COMFORT = ['shortenGap', 'balance', 'noPause', 'merged']
 const comfortOnly = (item: Proposal[number]) => item.reasons.every((r) => COMFORT.includes(r))
 
-const weekOf = (p: Proposal): Week => ({ sessions: p.filter((i) => i.status !== 'uncovered').map((i) => i.session) })
+const weekOf = (p: Proposal): Week => ({ sessions: placedSessions(p) })
 const hardViolations = (p: Proposal, data: PlannerData) => validate(weekOf(p), data).filter((v) => isHard(v.code))
 
 /** Shape checks that hold for any proposal. */
@@ -122,7 +123,7 @@ describe('balancing the therapists', () => {
     for (const c of demoData.children) expect([...days(weekOf(p), c.id)].every((d) => days(demoWeek, c.id).has(d))).toBe(true)
   })
 
-  it('closes a gap with one move, on the same day and with the same therapist', () => {
+  it('closes a gap on the same day with the same therapist, then joins the two into one session', () => {
     const t: Therapist = { id: 't', name: 't', contractHours: 8, specialty: '', room: '' }
     const at = (id: string, h: number): Session => ({ id, day: 0, start: hm(h), end: hm(h + 1), therapistId: 't', childIds: ['a'] })
     const data: PlannerData = {
@@ -135,12 +136,13 @@ describe('balancing the therapists', () => {
     const base = { sessions: [at('x', 9), at('y', 13)] }
     const p = generate(base, data)
     checkProposal(base, p, data)
-    const moved = p.filter((i) => i.status === 'moved')
-    expect(moved).toHaveLength(1)
-    expect(moved[0]).toMatchObject({ reasons: ['shortenGap'], session: { day: 0, therapistId: 't' } })
-    const [first, second] = p.map((i) => i.session).sort((a, b) => a.start - b.start)
-    expect(second.start).toBe(first.end)
-    // A pinned session never moves: the other one comes to it.
+    // One session moved next to the other, then both became one two-hour session.
+    expect(p.map((i) => i.reasons.includes('shortenGap'))).toContain(true)
+    expect(p.every((i) => i.status === 'moved' && i.reasons.includes('merged'))).toBe(true)
+    expect(weekOf(p).sessions).toHaveLength(1)
+    expect(weekOf(p).sessions[0]).toMatchObject({ day: 0, therapistId: 't', childIds: ['a'] })
+    expect(weekOf(p).sessions[0].end - weekOf(p).sessions[0].start).toBe(120)
+    // A pinned session never moves, nor merges: the other one comes to it and stays separate.
     const pinned = { sessions: [at('x', 9), { ...at('y', 13), pinned: true as const }] }
     const q = generate(pinned, data)
     expect(q[1].status).toBe('kept')
@@ -150,6 +152,39 @@ describe('balancing the therapists', () => {
   it('leaves pinned sessions with their therapist', () => {
     const pinned = { sessions: demoWeek.sessions.map((s) => ({ ...s, pinned: true as const })) }
     expect(generate(pinned, demoData).every((i) => i.status === 'kept')).toBe(true)
+  })
+})
+
+describe('merging back-to-back sessions', () => {
+  /** Pairs of placed sessions with the same therapist and children where one starts as the other ends. */
+  const backToBack = (w: Week) =>
+    w.sessions.filter((a) => w.sessions.some((b) =>
+      b !== a && b.therapistId === a.therapistId && b.day === a.day && b.start === a.end &&
+      [...b.childIds].sort().join() === [...a.childIds].sort().join() && (b.note ?? '') === (a.note ?? '')))
+
+  it('leaves no two sessions of the same child and therapist end to end in either demo', () => {
+    for (const [data, base] of [[demoData, demoWeek], [demoLargeData, demoLargeWeek]] as const) {
+      const p = generate(base, data)
+      checkProposal(base, p, data)
+      expect(backToBack(weekOf(p))).toEqual([])
+    }
+    // Ș. on Wednesday: M.B. gets one longer session, not two in a row.
+    const mb = weekOf(generate(demoWeek, demoData)).sessions.filter((s) => s.therapistId === 's' && s.day === 2 && s.childIds.includes('mb'))
+    expect(mb).toHaveLength(1)
+  })
+
+  it('keeps sessions with different notes apart', () => {
+    const t: Therapist = { id: 't', name: 't', contractHours: 8, specialty: '', room: '' }
+    const data: PlannerData = {
+      therapists: [t],
+      children: [{ id: 'a', initials: 'a', availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) }],
+      compat: [{ childId: 'a', therapistId: 't' }],
+      groups: { allowed: [], forbidden: [] },
+      blocks: [],
+    }
+    const s = (id: string, h: number, note?: string): Session => ({ id, day: 0, start: hm(h), end: hm(h + 1), therapistId: 't', childIds: ['a'], ...(note && { note }) })
+    expect(weekOf(generate({ sessions: [s('x', 9), s('y', 10, 'psped')] }, data)).sessions).toHaveLength(2)
+    expect(weekOf(generate({ sessions: [s('x', 9), s('y', 10)] }, data)).sessions).toHaveLength(1)
   })
 })
 
