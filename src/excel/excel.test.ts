@@ -193,6 +193,13 @@ describe('exportXlsx', () => {
     expect(csv).toContain('"Zi"')
     expect(csv).toContain('"Terapeut"')
   })
+
+  it('defuses CSV fields a spreadsheet would run as formulas', async () => {
+    const data = { ...demoData, children: demoData.children.map((c, i) => (i === 0 ? { ...c, initials: '=HYPERLINK("x")' } : c)) }
+    const csv = await exportChildTimetablesCsv(data, demoWeek)
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
+    expect(csv).not.toMatch(/(^|,)"[=+\-@]/m)
+  })
 })
 
 describe('import hardening', () => {
@@ -206,6 +213,17 @@ describe('import hardening', () => {
     // Unclosed parentheses made the note regex quadratic on the full text.
     cell!.value = `${cell!.value} ${'x('.repeat(100_000)}`
     const { warnings } = await importXlsx(new Blob([await wb.xlsx.writeBuffer()]), 'Orar')
+    expect(warnings.some((w) => w.includes('peste 500 de caractere'))).toBe(true)
+  })
+
+  it('cuts a long crafted availability cell in our own export quickly, with a warning', async () => {
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(demoData, demoWeek)).arrayBuffer())
+    // Many dashes made the availability regex backtrack quadratically.
+    wb.getWorksheet(SHEETS.children)!.getCell(2, 3).value = `a ${'-'.repeat(200_000)}`
+    const t = Date.now()
+    const { warnings } = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
+    expect(Date.now() - t).toBeLessThan(2000)
     expect(warnings.some((w) => w.includes('peste 500 de caractere'))).toBe(true)
   })
 

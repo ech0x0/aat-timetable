@@ -21,7 +21,7 @@ const RANGE =/(\d{1,2})[.:](\d{2})\s*-\s*(\d{1,2})[.:](\d{2})/
 // One or more children: "A.C.", "D.P.V.", "A.C. + A.S.".
 const INITIALS = /^((?:\p{Lu}\.)+(?:\s*[+,/&]\s*(?:\p{Lu}\.)+)*)(.*)$/u
 // Longer cell text is cut before parsing, so a crafted cell cannot make the regexes slow.
-const MAX_CELL = 500
+export const MAX_CELL = 500
 // A pause only counts when the sessions around it leave a gap that looks like one break.
 const MAX_PAUSE = 60
 
