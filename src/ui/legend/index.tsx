@@ -1,6 +1,9 @@
 // [swatch modifier, label]; the swatch draws the same fill and line as the grid cell it explains.
 // "pauză" needs no key: the grid writes the word. An absence is the same red, labelled "Absent".
-const ALWAYS: [string, string][] = [['blocked', 'Blocat sau absent']]
+const ALWAYS: [string, string][] = [
+  ['pinned', 'Fixată manual'],
+  ['blocked', 'Blocat sau absent'],
+]
 
 const PROPOSAL: [string, string][] = [
   ['kept', 'Păstrată'],

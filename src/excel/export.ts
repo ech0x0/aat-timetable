@@ -22,7 +22,7 @@ export const HEAD = {
   compat: ['ID copil', 'ID terapeut'],
   groups: ['Tip', 'Copii (ID)'],
   blocks: ['ID terapeut', 'Zi', 'Început', 'Sfârșit', 'Tip'],
-  sessions: ['ID', 'Zi', 'Început', 'Sfârșit', 'ID terapeut', 'Copii (ID)', 'Notă'],
+  sessions: ['ID', 'Zi', 'Început', 'Sfârșit', 'ID terapeut', 'Copii (ID)', 'Notă', 'Fixată'],
   childTimetable: ['Zi', 'Început', 'Sfârșit', 'Terapeut', 'Sală', 'Notă'],
 }
 
@@ -38,7 +38,7 @@ export function writeWorkbook(wb: ExcelJS.Workbook, data: PlannerData, week: Wee
     for (const r of rows) ws.addRow(r)
     ws.columns.forEach((c) => (c.width = 16))
   }
-  const sessionRow = (s: Session) => [s.id, dayName(s.day), formatTime(s.start), formatTime(s.end), s.therapistId, s.childIds.join(', '), s.note ?? '']
+  const sessionRow = (s: Session) => [s.id, dayName(s.day), formatTime(s.start), formatTime(s.end), s.therapistId, s.childIds.join(', '), s.note ?? '', s.pinned ? 'da' : '']
 
   table(SHEETS.therapists, HEAD.therapists, data.therapists.map((t) => [t.id, t.name, t.contractHours, t.specialty, t.room]))
   table(

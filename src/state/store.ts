@@ -1,9 +1,10 @@
-import { DAY_END, DAY_START, STEP } from '../model/constants'
+import { DAY_END, DAY_START } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
-import type { Day, Minutes, PlannerData, Proposal, ProposalItem, ReasonCode, Week } from '../model/types'
+import type { Day, Minutes, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../model/types'
 import type { ImportResult } from '../excel'
 import { isSession, shapeError } from '../excel/shape'
+import { uniqueId } from '../excel/util'
 import { CODE_ORDER } from '../engine/validate'
 
 export interface AppState {
@@ -83,20 +84,47 @@ export function toggleAbsent(data: PlannerData, therapistId: string, day: Day): 
 }
 
 /**
- * Toggles the red block on one 30-minute slot. Removing a slot from a longer red block
- * splits it, so the rest of the block stays red.
+ * Clears `start..end` from the therapist's red blocks that day (splitting a longer block), then, when
+ * `blocked`, adds one red block over the range. Pauses and absences are left alone.
  */
-export function toggleSlot(data: PlannerData, therapistId: string, day: Day, start: Minutes): PlannerData {
-  const end = start + STEP
-  const hit = data.blocks.find(
-    (b) => b.therapistId === therapistId && b.day === day && b.kind === 'roșu' && b.start < end && start < b.end,
+export function setBlocked(data: PlannerData, therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean): PlannerData {
+  const hit = (b: PlannerData['blocks'][number]) =>
+    b.therapistId === therapistId && b.day === day && b.kind === 'roșu' && b.start < end && start < b.end
+  const blocks = data.blocks.flatMap((b) =>
+    hit(b) ? [{ ...b, end: start }, { ...b, start: end }].filter((x) => x.end > x.start) : [b],
   )
-  if (!hit) return { ...data, blocks: [...data.blocks, { therapistId, day, start, end, kind: 'roșu' }] }
-  const rest = [
-    { ...hit, end: start },
-    { ...hit, start: end },
-  ].filter((b) => b.end > b.start)
-  return { ...data, blocks: data.blocks.flatMap((b) => (b === hit ? rest : [b])) }
+  if (blocked) blocks.push({ therapistId, day, start, end, kind: 'roșu' })
+  return { ...data, blocks }
+}
+
+/** What the coordinator picks for a session placed by hand. */
+export type NewSession = Pick<Session, 'day' | 'start' | 'end' | 'therapistId' | 'childIds'>
+
+/** Adds a session placed by hand: pinned, under an id no session or unplaced session uses. */
+export function addSession(week: Week, s: NewSession): { week: Week; session: Session } {
+  const taken = new Set([...week.sessions, ...(week.unplaced ?? [])].map((x) => x.id))
+  const session: Session = { id: uniqueId('m', taken, 'm'), day: s.day, start: s.start, end: s.end, therapistId: s.therapistId, childIds: s.childIds, pinned: true }
+  return { week: { ...week, sessions: [...week.sessions, session] }, session }
+}
+
+export const removeSession = (week: Week, id: string): Week => ({
+  ...week,
+  sessions: week.sessions.filter((s) => s.id !== id),
+  ...(week.unplaced && { unplaced: week.unplaced.filter((s) => s.id !== id) }),
+})
+
+const withoutPin = ({ pinned: _, ...s }: Session): Session => s
+
+/** The session stays where it is but the generator may move it again. */
+export const unpin = (week: Week, id: string): Week => ({
+  ...week,
+  sessions: week.sessions.map((s) => (s.id === id ? withoutPin(s) : s)),
+})
+
+/** Releases the therapist's pinned sessions on a day (used when the day becomes an absence). */
+export function releaseDay(week: Week, therapistId: string, day: Day): Week {
+  const hit = (s: Session) => s.pinned && s.therapistId === therapistId && s.day === day
+  return week.sessions.some(hit) ? { ...week, sessions: week.sessions.map((s) => (hit(s) ? withoutPin(s) : s)) } : week
 }
 
 /**

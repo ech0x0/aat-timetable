@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs'
 import { describe, expect, it } from 'vitest'
 import { exportXlsx } from '../../excel'
 import { demoData, demoWeek, hm } from '../../model'
-import { toggleAbsent, toggleSlot } from '../../state'
+import { setBlocked, toggleAbsent } from '../../state'
 import { planImport } from './importPlan'
 
 const toBuf = (b: Buffer | Uint8Array) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
@@ -17,7 +17,9 @@ describe('planImport', () => {
 
   it('takes our own export as is, and offers a choice once its Orar sheet was edited', async () => {
     // Adjacent single-slot blocks and an absence must not look like an edit.
-    const data = toggleAbsent(toggleSlot(toggleSlot(demoData, 'aa', 0, hm(9)), 'aa', 0, hm(9, 30)), 'l', 1)
+    const adjacent = setBlocked(setBlocked(demoData, 'aa', 0, hm(9), hm(9, 30), true), 'aa', 0, hm(9, 30), hm(10), true)
+    expect(adjacent.blocks.length).toBe(demoData.blocks.length + 2)
+    const data = toggleAbsent(adjacent, 'l', 1)
     const buf = await (await exportXlsx(data, demoWeek)).arrayBuffer()
     expect(await planImport(buf)).toMatchObject({ kind: 'ready', result: { data, week: demoWeek } })
 
@@ -39,7 +41,7 @@ describe('planImport', () => {
 
   it('takes sessions and blocks from an edited Orar sheet and everything else from the data sheets', async () => {
     const data = {
-      ...toggleSlot(demoData, 'aa', 0, hm(9)),
+      ...setBlocked(demoData, 'aa', 0, hm(9), hm(9, 30), true),
       children: demoData.children.map((c) => (c.id === 'as' ? { ...c, availability: [{ day: 0 as const, start: hm(14), end: hm(18, 30) }] } : c)),
     }
     const week = { sessions: demoWeek.sessions, unplaced: [demoWeek.sessions[3]] }

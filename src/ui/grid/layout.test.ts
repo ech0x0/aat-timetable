@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoData, demoWeek, hm } from '../../model'
 import type { Block, Proposal, Session } from '../../model'
-import { dayColumn, hours, ROWS, sheetTime, slotLabel } from './layout'
+import { dayColumn, extendSelection, freeRun, hours, pinnedProblems, ROWS, sheetTime, slotLabel, splitRed } from './layout'
 
 const rowsCovered = (cells: { span: number }[]) => cells.reduce((n, c) => n + c.span, 0)
 
@@ -58,5 +58,43 @@ describe('dayColumn', () => {
     expect(sheetTime(hm(9, 30))).toBe('9.30')
     expect(hours(90)).toBe('1,5')
     expect(hours(60)).toBe('1')
+  })
+})
+
+describe('pinnedProblems', () => {
+  // A.A. is red on Thursday from 16.00.
+  const child = demoData.children.find((c) => demoData.compat.some((p) => p.childId === c.id && p.therapistId === 'aa'))!.id
+  const pin = (start: number, extra: Partial<Session> = {}): Session =>
+    ({ id: `p${start}`, day: 3, start, end: start + 30, therapistId: 'aa', childIds: [child], pinned: true, ...extra })
+
+  it('lists the hard rules a pinned session breaks', () => {
+    const week = { sessions: [...demoWeek.sessions, pin(hm(16))] }
+    expect(pinnedProblems(week, demoData).get(`p${hm(16)}`)).toContain('blocked')
+  })
+
+  it('leaves out unpinned sessions and pinned ones that break nothing', () => {
+    const broken = { ...pin(hm(16)), pinned: undefined }
+    const [first, ...rest] = demoWeek.sessions
+    const week = { sessions: [{ ...first, pinned: true as const }, ...rest, broken] }
+    expect(pinnedProblems(week, demoData).size).toBe(0)
+  })
+})
+
+describe('selection', () => {
+  // L. on Monday: red rows 0-3, empty 4-5, a session from row 6.
+  const cells = splitRed(dayColumn('l', 0, demoWeek, demoData))
+
+  it('splitRed gives every red row its own cell', () => {
+    expect(cells.slice(0, 4).map((c) => [c.kind, c.row, c.span])).toEqual([0, 1, 2, 3].map((r) => ['roșu', r, 1]))
+  })
+
+  it('freeRun spans empty and red rows and stops at sessions and pauses', () => {
+    expect(freeRun(cells, 1)).toEqual({ first: 0, last: 5 })
+    expect(freeRun(cells, 6)).toBeNull()
+  })
+
+  it('extendSelection clamps to the run and orders the ends', () => {
+    expect(extendSelection({ first: 0, last: 5 }, 3, 9)).toEqual({ from: 3, to: 5 })
+    expect(extendSelection({ first: 0, last: 5 }, 3, 1)).toEqual({ from: 1, to: 3 })
   })
 })

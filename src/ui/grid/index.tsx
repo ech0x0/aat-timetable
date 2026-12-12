@@ -1,12 +1,15 @@
 import { DAY_NAMES, DAY_START, DAYS, STEP } from '../../model'
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, MouseEvent } from 'react'
+import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Therapist, Week } from '../../model'
 import { therapistTotals } from '../../engine/totals'
 import type { StatusFocus } from '../results'
 import { HoverCard } from './HoverCard'
 import type { CardInfo } from './HoverCard'
-import { dayColumn, hours, ROWS, sheetTime, shownWeek, slotLabel } from './layout'
+import { dayColumn, extendSelection, freeRun, hours, pinnedProblems, ROWS, sheetTime, shownWeek, slotLabel, splitRed } from './layout'
+import { EditDialog } from './EditDialog'
+import type { EditTarget } from './EditDialog'
+import type { NewSession } from '../../state'
 import type { Cell } from './layout'
 
 /** A request to scroll to a session's cell and flash it; `n` changes on every request so a repeat still fires. */
@@ -21,8 +24,8 @@ interface Props {
   week: Week
   /** When set, the grid shows the proposal: moved sessions amber, with ghosts and uncovered markers at old slots. */
   proposal?: Proposal | null
-  /** When set, free and red cells are clickable (paint mode) to toggle a 30-minute red block. */
-  onSlotClick?: (therapistId: string, day: Day, start: Minutes) => void
+  /** When set, the grid is editable: select free or red slots to add a session or (un)block them; click a session to remove or release it. */
+  edit?: GridEdit
   /** When set, this child's sessions (and their ghost or uncovered slots) get `.tt-session--highlight`. */
   highlightChildId?: string
   /** With a proposal: sessions of this status stay as they are and every other session is dimmed. */
@@ -31,14 +34,92 @@ interface Props {
   reveal?: RevealRequest | null
 }
 
+/** The grid's edits; the Planner applies them and answers with a toast. */
+export interface GridEdit {
+  addSession: (s: NewSession) => void
+  removeSession: (s: Session) => void
+  unpin: (s: Session) => void
+  setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean) => void
+}
+
+/** A selection being dragged: rows `from..to` of one therapist's day, inside the free run it started in. */
+interface Selection {
+  therapistId: string
+  day: Day
+  anchor: number
+  run: { first: number; last: number }
+  from: number
+  to: number
+}
+
+/** What a therapist's block needs to take part in editing. */
+interface Editing {
+  selection: Selection | null
+  /** Pointer pressed on free row `row`; `cells` are that column's cells (after splitRed). */
+  press: (e: PointerEvent, therapistId: string, day: Day, row: number, cells: Cell[]) => void
+  /** Pointer moved onto row `row` of a therapist's day. */
+  enter: (e: PointerEvent, therapistId: string, day: Day, row: number) => void
+  open: (target: EditTarget) => void
+  /** Opens the dialog for the free run around `row` starting at `row` (keyboard). */
+  openRow: (therapistId: string, day: Day, row: number, cells: Cell[]) => void
+}
+
 type Hover = (info: CardInfo | null, el?: HTMLElement) => void
+/** Hard rules each pinned session breaks, by session id. */
+type Problems = Map<string, ReasonCode[]>
 
 const canHover = () => typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The week as the coordinator's Excel sheet: one block of rows per therapist. */
 export function Grid(props: Props) {
-  const { data, onSlotClick, reveal } = props
+  const { data, week, proposal, edit, reveal } = props
+  const problems = pinnedProblems(shownWeek(week, proposal), data)
+  const [target, setTarget] = useState<EditTarget | null>(null)
+  // The selection lives in a ref too, so the window's pointerup listener reads the latest one.
+  const [selection, setSelectionState] = useState<Selection | null>(null)
+  const selectionRef = useRef<Selection | null>(null)
+  const setSelection = (s: Selection | null) => {
+    selectionRef.current = s
+    setSelectionState(s)
+  }
+  const slotsTarget = (s: Selection): EditTarget => ({
+    kind: 'slots',
+    therapistId: s.therapistId,
+    day: s.day,
+    start: DAY_START + s.from * STEP,
+    end: DAY_START + (s.to + 1) * STEP,
+    maxEnd: DAY_START + (s.run.last + 1) * STEP,
+  })
+  const editing: Editing | undefined = edit && {
+    selection,
+    press: (e, therapistId, day, row, cells) => {
+      const run = freeRun(cells, row)
+      if (e.button !== 0 || !run) return
+      setSelection({ therapistId, day, anchor: row, run, from: row, to: row })
+      const end = (ev: Event) => {
+        window.removeEventListener('pointerup', end)
+        window.removeEventListener('pointercancel', end)
+        const s = selectionRef.current
+        setSelection(null)
+        // A cancel is the browser taking over (a touch swipe scrolls): no dialog.
+        if (s && ev.type === 'pointerup') setTarget(slotsTarget(s))
+      }
+      window.addEventListener('pointerup', end)
+      window.addEventListener('pointercancel', end)
+    },
+    enter: (e, therapistId, day, row) => {
+      const s = selectionRef.current
+      // Touch never extends, so a swipe still scrolls the page.
+      if (!s || e.pointerType === 'touch' || s.therapistId !== therapistId || s.day !== day) return
+      setSelection({ ...s, ...extendSelection(s.run, s.anchor, row) })
+    },
+    open: setTarget,
+    openRow: (therapistId, day, row, cells) => {
+      const run = freeRun(cells, row)
+      if (run) setTarget(slotsTarget({ therapistId, day, anchor: row, run, from: row, to: row }))
+    },
+  }
   // Phones show one day at a time (CSS hides the other days' cells); it opens on today, or Monday at the weekend.
   const [shown, setShown] = useState<Day>(() => {
     const today = new Date().getDay()
@@ -91,7 +172,7 @@ export function Grid(props: Props) {
       <div className="tt-wrap" tabIndex={0}>
         <table
           ref={tableRef}
-          className={onSlotClick ? 'tt tt--paint' : 'tt'}
+          className={edit ? 'tt tt--paint' : 'tt'}
           data-day={shown}
           onMouseLeave={() => setCard(null)}
         >
@@ -108,11 +189,12 @@ export function Grid(props: Props) {
             </tr>
           </thead>
           {data.therapists.map((t) => (
-            <TherapistBlock key={t.id} therapist={t} onHover={onHover} {...props} />
+            <TherapistBlock key={t.id} therapist={t} onHover={onHover} problems={problems} editing={editing} {...props} />
           ))}
         </table>
       </div>
       {card && <HoverCard info={card.info} rect={card.rect} />}
+      {edit && target && <EditDialog data={data} week={week} target={target} edit={edit} onClose={() => setTarget(null)} />}
     </>
   )
 }
@@ -122,27 +204,21 @@ function TherapistBlock({
   data,
   week,
   proposal,
-  onSlotClick,
   highlightChildId,
   focus,
   onHover,
-}: { therapist: Therapist; onHover: Hover } & Props) {
+  problems,
+  editing,
+}: { therapist: Therapist; onHover: Hover; problems: Problems; editing?: Editing } & Props) {
   const tot = therapistTotals(shownWeek(week, proposal), t)
   const over = ', peste limită'
-  // For each day, the cell that starts at each row (rows under a rowspan have none).
-  // In paint mode each red row is its own cell, so a click toggles exactly that slot.
-  const columns = DAYS.map(
-    (d) =>
-      new Map(
-        dayColumn(t.id, d, week, data, proposal)
-          .flatMap((c) =>
-            onSlotClick && c.kind === 'roșu'
-              ? Array.from({ length: c.span }, (_, i) => ({ ...c, row: c.row + i, span: 1 }))
-              : [c],
-          )
-          .map((c) => [c.row, c]),
-      ),
-  )
+  // For each day, its cells and the cell that starts at each row (rows under a rowspan have none).
+  // While editing, each red row is its own cell, so a selection can start and end on any of them.
+  const cellLists = DAYS.map((d) => {
+    const cells = dayColumn(t.id, d, week, data, proposal)
+    return editing ? splitRed(cells) : cells
+  })
+  const columns = cellLists.map((cells) => new Map(cells.map((c) => [c.row, c])))
   const initials = (ids: string[]) =>
     ids.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
   const lit = (s: Session) => (highlightChildId && s.childIds.includes(highlightChildId) ? ' tt-session--highlight' : '')
@@ -173,7 +249,8 @@ function TherapistBlock({
 
   // Dimming (status focus), the staggered entrance of changed cells, and the hover card.
   const statusProps = (status: CardInfo['status'], s: Session, info: CardInfo) => {
-    const matches = status === 'ghost' ? 'moved' : status
+    // A pinned session is a kept one as far as the status focus goes.
+    const matches = status === 'ghost' ? 'moved' : status === 'pinned' ? 'kept' : status
     const dim = focus && status && matches !== focus ? ' tt-session--dim' : ''
     const i = status && status !== 'kept' ? order.get(s.id) : undefined
     return {
@@ -186,20 +263,28 @@ function TherapistBlock({
   // "din Ma 13.30", naming the therapist only when the slot is in another therapist's block.
   const slotText = (word: string, slot: Session, here: Session) =>
     `${word} ${slotLabel(slot)}${slot.therapistId === here.therapistId ? '' : ` (${data.therapists.find((x) => x.id === slot.therapistId)?.name ?? slot.therapistId})`}`
-  // Free and red cells become keyboard-reachable toggles in paint mode.
+  // Enter or Space acts like a click, for cells that are buttons while editing.
+  const onKey = (fire: () => void) => (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
+    fire()
+  }
+  // Free and red cells: press and drag to select, or Enter/Space for one slot.
   const paint = (day: Day, row: number) => {
-    if (!onSlotClick) return {}
-    const fire = () => onSlotClick(t.id, day, DAY_START + row * STEP)
+    if (!editing) return {}
+    const sel = editing.selection
+    const selected = sel && sel.therapistId === t.id && sel.day === day && row >= sel.from && row <= sel.to
     return {
       tabIndex: 0,
-      onClick: fire,
-      onKeyDown: (e: KeyboardEvent) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return
-        e.preventDefault()
-        fire()
-      },
+      'data-selected': selected || undefined,
+      onPointerDown: (e: PointerEvent) => editing.press(e, t.id, day, row, cellLists[day]),
+      onPointerEnter: (e: PointerEvent) => editing.enter(e, t.id, day, row),
+      onKeyDown: onKey(() => editing.openRow(t.id, day, row, cellLists[day])),
     }
   }
+  // Session cells open the session's dialog while editing.
+  const sessionEdit = (s: Session) =>
+    editing ? { tabIndex: 0, role: 'button', onClick: () => editing.open({ kind: 'session', session: s }), onKeyDown: onKey(() => editing.open({ kind: 'session', session: s })) } : {}
 
   const renderCell = (cell: Cell, day: Day) => {
     const span = cell.span > 1 ? cell.span : undefined
@@ -211,20 +296,30 @@ function TherapistBlock({
         const s = cell.session
         hoursText = hours(s.end - s.start)
         const from = cell.from && slotText('din', cell.from, s)
-        const status = proposal ? (cell.from ? 'moved' : 'kept') : undefined
-        const sp = statusProps(status, s, cardFor(s, status, cell.from ? [['Mutată din', where(cell.from)]] : []))
+        const status = s.pinned ? 'pinned' : proposal ? (cell.from ? 'moved' : 'kept') : undefined
+        const broken = problems.get(s.id)
+        const sp = statusProps(status, s, cardFor(s, status, cell.from ? [['Mutată din', where(cell.from)]] : [], broken))
+        const kind = from ? ' tt-session--moved' : s.pinned ? ' tt-session--pinned' : ''
         session = (
           <td
             key={key('s')}
             data-d={day}
             data-sid={s.id}
-            className={(from ? 'tt-session tt-session--moved' : 'tt-session') + lit(s) + sp.extra}
+            className={'tt-session' + kind + lit(s) + sp.extra}
             style={sp.style}
             rowSpan={span}
             onMouseEnter={sp.onMouseEnter}
             onMouseLeave={sp.onMouseLeave}
+            {...sessionEdit(s)}
           >
             {text(s)}
+            {s.pinned && <span className="sr-only">, fixată</span>}
+            {broken && (
+              <>
+                <span className="tt-session__warn" aria-hidden="true">!</span>
+                <span className="sr-only">, încalcă reguli</span>
+              </>
+            )}
             {from && (
               <>
                 <span className="sr-only">, mutată</span>
@@ -289,7 +384,7 @@ function TherapistBlock({
       default:
         session = (
           <td key={key('s')} data-d={day} className="tt-session" {...paint(day, cell.row)}>
-            {onSlotClick && <span className="sr-only">liber</span>}
+            {editing && <span className="sr-only">liber</span>}
           </td>
         )
     }

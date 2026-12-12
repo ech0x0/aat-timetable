@@ -25,6 +25,9 @@
   --moved: #f6b26b;
   --moved-line: #b45f06;
   --moved-ghost: #fce5cd;
+  /* placed by hand (pinned): purple, since blue is the child filter's frame */
+  --pinned: #d9d2e9;
+  --pinned-line: #674ea7;
   --uncovered: #f4cccc;
   --uncovered-line: #cc0000;
   --uncovered-ink: #660000;
@@ -866,6 +869,28 @@ textarea {
   box-shadow: inset 0 0 0 1px var(--moved-line);
 }
 
+.tt-session--pinned {
+  background: var(--pinned);
+  box-shadow: inset 0 0 0 1px var(--pinned-line);
+}
+
+/* a pinned session that breaks a hard rule: a small red "!" after its text */
+.tt-session__warn {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1rem;
+  block-size: 1rem;
+  margin-inline-start: var(--space-1);
+  border-radius: 50%;
+  background: var(--uncovered-line);
+  color: #ffffff;
+  font-family: var(--font-ui);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 0.0625rem;
+}
+
 .tt-session--ghost {
   outline: 1px dashed var(--moved-line);
   outline-offset: -1px;
@@ -901,22 +926,38 @@ textarea {
     inset 0 0 0 3px var(--moved-line);
 }
 
+.tt-session--pinned.tt-session--highlight {
+  box-shadow:
+    inset 0 0 0 2px var(--highlight),
+    inset 0 0 0 3px var(--pinned-line);
+}
+
 /* the dashed status line moves just inside the frame */
 .tt-session--ghost.tt-session--highlight,
 .tt-session--uncovered.tt-session--highlight {
   outline-offset: -3px;
 }
 
-/* Paint mode: click or drag to toggle red cells */
+/* Editing: press and drag down free or red cells to select them; a session cell opens its dialog */
 .tt--paint .tt-session {
   cursor: cell;
   user-select: none;
 }
 
+.tt--paint .tt-session[role="button"] {
+  cursor: pointer;
+}
+
+/* the range being selected, like a selected range in a spreadsheet */
+.tt--paint .tt-session[data-selected] {
+  background: var(--selection);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
 /* hover frames only where there is a pointer that hovers; on touch they would stick to the last tap */
 @media (hover: hover) {
   .tt--paint .tt-session:hover {
-    box-shadow: inset 0 0 0 2px var(--block);
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
 
   .tt--paint .tt-session--blocked:hover {
@@ -1206,6 +1247,17 @@ textarea {
   border-radius: var(--radius);
   background: var(--uncovered);
   color: var(--uncovered-ink);
+}
+
+/* Grid edit dialog: the rules a new session breaks */
+.edit-dialog__reasons {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-dialog__reasons > li + li {
+  margin-block-start: var(--space-1);
 }
 
 .import-dialog__actions {
@@ -1981,6 +2033,11 @@ select.ed-cell {
   background: var(--moved-ghost);
 }
 
+.hovercard__status--pinned {
+  border-color: var(--pinned-line);
+  background: var(--pinned);
+}
+
 .hovercard__status--uncovered {
   border: 1px dashed var(--uncovered-line);
   background: var(--uncovered);
@@ -2162,6 +2219,11 @@ select.ed-cell {
 .legend__swatch--uncovered {
   border: 1px dashed var(--uncovered-line);
   background: var(--uncovered);
+}
+
+.legend__swatch--pinned {
+  border-color: var(--pinned-line);
+  background: var(--pinned);
 }
 
 .legend__swatch--blocked {

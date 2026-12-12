@@ -6,8 +6,8 @@ export interface CardInfo {
   /** The session as written in the cell: "9.00-10.00 D.B.". */
   title: string
   day: string
-  /** Proposal status of the cell; none in the base week. */
-  status?: 'kept' | 'moved' | 'ghost' | 'uncovered'
+  /** Proposal status of the cell, or 'pinned' for a session placed by hand; none for others in the base week. */
+  status?: 'kept' | 'moved' | 'ghost' | 'uncovered' | 'pinned'
   rows: [string, string][]
   reasons?: ReasonCode[]
 }
@@ -17,6 +17,7 @@ const STATUS_LABEL: Record<NonNullable<CardInfo['status']>, string> = {
   moved: 'Mutată',
   ghost: 'Locul vechi',
   uncovered: 'Neacoperită',
+  pinned: 'Fixată manual',
 }
 
 const GAP = 6 // px between the cell and the card

@@ -6,7 +6,8 @@ import { hm } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
 import type { Block, Compat, PlannerData, Week } from '../model/types'
 import { AAT_NOTES } from './aat'
-import { exportChildTimetables, exportChildTimetablesCsv, exportXlsx, importXlsx } from './index'
+import { exportChildTimetables, exportChildTimetablesCsv, exportXlsx, importXlsx, mergeOrar } from './index'
+import { SHEETS } from './export'
 import { shapeError } from './shape'
 
 const docs = () => {
@@ -56,6 +57,30 @@ describe('exportXlsx', () => {
     }
     expect(await roundTrip(data, week)).toEqual({ data, week, warnings: [] })
     expect(await roundTrip(data, { ...week, unplaced: [] })).toMatchObject({ week: { unplaced: [] } })
+  })
+
+  it('round-trips pinned sessions', async () => {
+    const week = { sessions: demoWeek.sessions.map((s, i) => (i === 0 ? { ...s, pinned: true as const } : s)) }
+    const back = await roundTrip(demoData, week)
+    expect(back.week.sessions[0].pinned).toBe(true)
+    expect(back.week.sessions.slice(1).every((s) => !('pinned' in s))).toBe(true)
+  })
+
+  it('imports an own export without the Fixată column (older file)', async () => {
+    const week = { sessions: demoWeek.sessions.map((s, i) => (i === 0 ? { ...s, pinned: true as const } : s)) }
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(demoData, week)).arrayBuffer())
+    wb.getWorksheet(SHEETS.sessions)!.spliceColumns(8, 1)
+    const back = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
+    expect(back).toEqual({ data: demoData, week: demoWeek, warnings: [] })
+  })
+
+  it('mergeOrar keeps the pin of a session whose id is reused', async () => {
+    const week = { sessions: demoWeek.sessions.map((s, i) => (i === 0 ? { ...s, pinned: true as const } : s)) }
+    const buf = await (await exportXlsx(demoData, week)).arrayBuffer()
+    const merged = mergeOrar(await importXlsx(buf), await importXlsx(buf, 'Orar'))
+    expect(merged.week.sessions.find((s) => s.id === week.sessions[0].id)?.pinned).toBe(true)
+    expect(merged.week.sessions.filter((s) => s.pinned)).toHaveLength(1)
   })
 
   it('writes an Orar sheet that re-imports on its own as the AAT layout', async () => {

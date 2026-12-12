@@ -12,7 +12,8 @@ const minutes = (x: unknown) => Number.isInteger(x) && (x as number) >= 0 && (x 
 const interval = (w: Obj) => DAYS.includes(w.day as Day) && minutes(w.start) && minutes(w.end)
 
 export const isSession = (x: unknown) =>
-  obj(x) && interval(x) && str(x.id) && str(x.therapistId) && strs(x.childIds) && (x.note === undefined || str(x.note))
+  obj(x) && interval(x) && str(x.id) && str(x.therapistId) && strs(x.childIds) && (x.note === undefined || str(x.note)) &&
+  (x.pinned === undefined || x.pinned === true)
 
 /** Romanian description of the first shape problem in `data`/`week`, or null when both are well formed. */
 export function shapeError(data: unknown, week: unknown): string | null {

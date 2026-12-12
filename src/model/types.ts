@@ -63,6 +63,8 @@ export interface Session {
   therapistId: string
   childIds: string[]
   note?: string
+  /** Placed by hand: generate() never moves it. */
+  pinned?: true
 }
 
 /** The base week. */
