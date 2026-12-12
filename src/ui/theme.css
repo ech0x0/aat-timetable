@@ -379,6 +379,51 @@ textarea {
   }
 }
 
+/* "Exportă orarele copiilor" opens its formats in place: a chevron like Fișier's, then indented rows */
+.toolbar__sub {
+  gap: var(--space-2);
+}
+
+.toolbar__sub::after {
+  content: "";
+  flex: none;
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  margin-inline-start: auto;
+  border-block-end: 1.5px solid currentColor;
+  border-inline-end: 1.5px solid currentColor;
+  rotate: -45deg; /* points right: more inside */
+  transition: rotate var(--dur) ease-out;
+}
+
+.toolbar__sub[aria-expanded="true"]::after {
+  rotate: 45deg; /* points down: open */
+}
+
+.export-formats {
+  display: flex;
+  flex-direction: column;
+  margin-inline-start: var(--space-3);
+  padding-inline-start: var(--space-2);
+  border-inline-start: 2px solid var(--chrome-line);
+  animation: rise-in 180ms ease-out;
+}
+
+.export-formats[hidden] {
+  display: none;
+}
+
+.export-formats .btn {
+  justify-content: flex-start;
+  gap: var(--space-2);
+  font-weight: 700;
+}
+
+.export-formats__hint {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
 @keyframes menu-in {
   from {
     opacity: 0;
@@ -2287,6 +2332,7 @@ select.ed-cell {
   .results,
   .uncovered,
   .warnings,
+  .export-formats,
   .toast {
     animation: none !important;
   }

@@ -79,7 +79,6 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
 
     // Green totals row: per-day hours and the week total, as in the original.
     for (let c = 1; c <= 11; c++) setFill(ws.getCell(top, c), FILL.totals)
-    ws.getCell(top, 1).value = { formula: `SUM(B${top}:K${top})` }
     DAYS.forEach((d) => {
       const col = letter(2 + 2 * d)
       ws.getCell(top, 2 + 2 * d).value = { formula: `SUM(${col}${first}:${col}${last})` }
@@ -118,6 +117,27 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
   })
 }
 
+/** A child's sessions in the week, in day and time order. */
+export function childSessions(week: Week, childId: string): Session[] {
+  return week.sessions
+    .filter((s) => s.childIds.includes(childId))
+    .sort((a, b) => a.day - b.day || a.start - b.start || a.end - b.end)
+}
+
+/** All children's timetables as one CSV, one row per session; the BOM makes Excel read the diacritics. */
+export function buildChildTimetablesCsv(data: PlannerData, week: Week): string {
+  const therapists = new Map(data.therapists.map((t) => [t.id, t]))
+  const escape = (value: string) => `"${value.replaceAll('"', '""')}"`
+  const rows = [['Copil', ...HEAD.childTimetable]]
+  data.children.forEach((child) => {
+    childSessions(week, child.id).forEach((s) => {
+      const t = therapists.get(s.therapistId)
+      rows.push([child.initials, dayName(s.day), formatTime(s.start), formatTime(s.end), t?.name ?? s.therapistId, t?.room ?? '', s.note ?? ''])
+    })
+  })
+  return `\uFEFF${rows.map((row) => row.map(escape).join(',')).join('\r\n')}`
+}
+
 /** One sheet per child: that child's sessions in the week, in day and time order. */
 export function writeChildTimetables(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
   const therapists = new Map(data.therapists.map((t) => [t.id, t]))
@@ -130,13 +150,10 @@ export function writeChildTimetables(wb: ExcelJS.Workbook, data: PlannerData, we
     const ws = wb.addWorksheet(name)
     ws.addRow([`Orarul lui ${child.initials}`]).font = { bold: true }
     ws.addRow(HEAD.childTimetable).font = { bold: true }
-    week.sessions
-      .filter((s) => s.childIds.includes(child.id))
-      .sort((a, b) => a.day - b.day || a.start - b.start || a.end - b.end)
-      .forEach((s) => {
-        const t = therapists.get(s.therapistId)
-        ws.addRow([dayName(s.day), formatTime(s.start), formatTime(s.end), t?.name ?? s.therapistId, t?.room ?? '', s.note ?? ''])
-      })
+    childSessions(week, child.id).forEach((s) => {
+      const t = therapists.get(s.therapistId)
+      ws.addRow([dayName(s.day), formatTime(s.start), formatTime(s.end), t?.name ?? s.therapistId, t?.room ?? '', s.note ?? ''])
+    })
     ;[14, 16, 16, 18, 16, 24].forEach((w, c) => (ws.getColumn(c + 1).width = w))
   })
 }
