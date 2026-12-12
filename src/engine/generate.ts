@@ -20,8 +20,9 @@ function gapTo(child: string, s: Session, placed: Session[]): number | null {
 
 /**
  * Every slot the session could move to, best first: same day next to the child's other sessions,
- * then other days next to that day's sessions, then anywhere within the day; then the same three
- * tiers again allowing approved groups (overlap with a compatible therapist's session).
+ * then other days next to that day's sessions, then days the child does not come yet; then the same
+ * tiers again allowing approved groups (overlap with a compatible therapist's session). `near` is
+ * false where a child would wait over MAX_GAP for it: the brief forbids moving a session there.
  */
 function candidates(orig: Session, placed: Session[], ctx: Ctx) {
   const dur = orig.end - orig.start
@@ -35,7 +36,7 @@ function candidates(orig: Session, placed: Session[], ctx: Ctx) {
         const s: Session = { ...unpinned(orig), therapistId: t.id, day, start, end: start + dur }
         const gaps = orig.childIds.map((c) => gapTo(c, s, placed))
         const near = gaps.every((g) => g === null || g <= MAX_GAP)
-        const tier = day === orig.day && near ? 0 : near && gaps.some((g) => g !== null) ? 1 : 2
+        const tier = !near ? 3 : day === orig.day ? 0 : gaps.some((g) => g !== null) ? 1 : 2
         const gapSum = gaps.reduce<number>((a, g) => a + (g ?? 0), 0)
         const key = [tier, Math.abs(day - orig.day), day, gapSum, Math.abs(start - orig.start), rank(t.id), start]
         for (const allowGroups of [false, true]) list.push({ s, allowGroups, key: [allowGroups ? 1 : 0, ...key] })
@@ -113,6 +114,8 @@ function closeGaps(placed: Session[], ctx: Ctx): Session[] {
           // Among equally short waits, the move that leaves therapists their pauses.
           const days: [string, Day][] = [[s.therapistId, s.day], [t.id, day]]
           const pauses = missingPauses([...others, moved], days, ctx) - missingPauses(week, days, ctx)
+          // A therapist's break is worth more than a wait of 30 minutes or less: only a too-long wait may cost one.
+          if (pauses > 0 && delta > -WARNING_COST) continue
           const key = [delta, pauses, day === s.day ? 0 : 1, Math.abs(start - s.start), rank(t.id)]
           if (!best || cmp(key, best.key) < 0) best = { s: moved, key }
         }
@@ -265,6 +268,7 @@ export function generate(base: Week, data: PlannerData): Proposal {
   const placed: Session[] = []
   const items = new Map<Session, ProposalItem>()
   const toMove: { s: Session; reasons: ReasonCode[] }[] = []
+  const replaced = new Set<Session>()
 
   // Pinned sessions were placed by hand, so they stay even if they break a rule; the rest go around them.
   for (const s of base.sessions.filter((s) => s.pinned)) {
@@ -297,6 +301,7 @@ export function generate(base: Week, data: PlannerData): Proposal {
     }
     if (found) {
       placed.push(found)
+      replaced.add(found)
       items.set(s, { session: found, status: 'moved', from: s, reasons })
       continue
     }
@@ -312,11 +317,28 @@ export function generate(base: Week, data: PlannerData): Proposal {
   const gapless = closeGaps(placed, ctx)
   const balanced = rebalance(gapless, ctx)
   const paused = makePauses(balanced, ctx)
-  const merged = mergeRuns(paused)
+  // The brief: a re-placed session never leaves a child waiting over 30 minutes. One that still does once
+  // the waits were shortened is uncovered instead (dropping one can strand another, hence the loop).
+  const dropped = new Set<number>()
+  const far = (i: number) => {
+    const rest = paused.filter((_, j) => j !== i && !dropped.has(j))
+    return paused[i].childIds.some((c) => (gapTo(c, paused[i], rest) ?? 0) > MAX_GAP)
+  }
+  for (let changed = true; changed; ) {
+    changed = false
+    placed.forEach((p, i) => !dropped.has(i) && replaced.has(p) && far(i) && (dropped.add(i), (changed = true)))
+  }
+  const left = paused.flatMap((_, i) => (dropped.has(i) ? [] : [i]))
+  const merged: Session[] = []
+  mergeRuns(left.map((i) => paused[i])).forEach((m, k) => (merged[left[k]] = m))
   // A session can end up back where it was after others moved around it; that is no change.
   const same = (a: Session, b: Session) => a.day === b.day && a.start === b.start && a.end === b.end && a.therapistId === b.therapistId
   for (const [s, item] of items) {
     const i = placed.indexOf(item.session)
+    if (dropped.has(i)) {
+      items.set(s, { session: s, status: 'uncovered', reasons: [...item.reasons, 'childWait'] })
+      continue
+    }
     if (i < 0 || same(merged[i], placed[i])) continue
     const why: ReasonCode[] = []
     if (!same(gapless[i], placed[i])) why.push('shortenGap')

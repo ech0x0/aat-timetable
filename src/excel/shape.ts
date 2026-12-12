@@ -21,7 +21,8 @@ export function shapeError(data: unknown, week: unknown): string | null {
   const therapist = (t: Obj) =>
     str(t.id) && str(t.name) && (t.contractHours === 6 || t.contractHours === 8) && str(t.specialty) && str(t.room)
   if (!list(data.therapists, therapist)) return 'Lista de terapeuți nu este validă.'
-  if (!list(data.children, (c) => str(c.id) && str(c.initials) && list(c.availability, interval))) return 'Lista de copii nu este validă.'
+  const target = (m: unknown) => m === undefined || (Number.isInteger(m) && (m as number) > 0 && (m as number) <= 7 * 24 * 60)
+  if (!list(data.children, (c) => str(c.id) && str(c.initials) && list(c.availability, interval) && target(c.weeklyMinutes))) return 'Lista de copii nu este validă.'
   if (!list(data.compat, (p) => str(p.childId) && str(p.therapistId))) return 'Lista de compatibilități nu este validă.'
   const g = data.groups
   if (!obj(g) || !Array.isArray(g.allowed) || !g.allowed.every(strs) || !Array.isArray(g.forbidden) || !g.forbidden.every(strs)) {

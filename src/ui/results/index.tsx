@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Proposal, ProposalStatus } from '../../model'
+import { moves, placedSessions } from '../../model'
 
 /** Which proposal status the grid brings forward (the others are dimmed), or none. */
 export type StatusFocus = ProposalStatus | null
@@ -60,7 +61,11 @@ interface Props {
  * sessions forward in the grid and dims the rest; picking it again shows everything.
  */
 export function ResultsBar({ proposal, focus, onFocus }: Props) {
-  const count = (status: ProposalStatus) => proposal.filter((i) => i.status === status).length
+  // Sessions, not items: the generator can join several items into one session (see moves).
+  const placed = placedSessions(proposal).length
+  const moved = moves(proposal).size
+  const count = (status: ProposalStatus) =>
+    status === 'moved' ? moved : status === 'kept' ? placed - moved : proposal.filter((i) => i.status === status).length
   return (
     <section className="results" aria-labelledby="results-title">
       <h2 className="results__title" id="results-title">Rezultatul generării</h2>

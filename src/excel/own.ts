@@ -4,7 +4,8 @@ import type { Block, BlockKind, ContractHours, Day, Pause, Session, TimeWindow }
 import type { ImportResult } from './index'
 import { SHEETS } from './export'
 import { AAT_NOTES } from './aat'
-import { DAY_KEYS, norm, parseTime, text, uniqueId } from './util'
+import { DAY_KEYS, dayName, norm, parseTime, span, text, toGrid, uniqueId } from './util'
+import { STEP } from '../model/constants'
 
 export const isOwnExport = (wb: ExcelJS.Workbook) => !!(wb.getWorksheet(SHEETS.therapists) && wb.getWorksheet(SHEETS.sessions))
 
@@ -36,6 +37,12 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
     return m ? parseTime(m[1], m[2]) : null
   }
   const ids = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean)
+  const onGrid = <T extends { day: Day; start: number; end: number }>(x: T, what: string): T => {
+    const g = toGrid(x.start, x.end)
+    if (!g) return x
+    warnings.push(`${dayName(x.day)}, ${what}: ${span(x.start, x.end)} nu se aliniază la pași de 30 de minute; s-a extins la ${span(g.start, g.end)}.`)
+    return { ...x, ...g }
+  }
 
   const therapists = rows(SHEETS.therapists).flatMap(({ v: [id, name, contract, specialty, room], warn }) => {
     if (!id) return warn('lipsește ID-ul'), []
@@ -43,7 +50,7 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
     return [{ id, name, contractHours: +contract as ContractHours, specialty, room }]
   })
 
-  const children = rows(SHEETS.children).flatMap(({ v: [id, initials, avail], warn }) => {
+  const children = rows(SHEETS.children).flatMap(({ v: [id, initials, avail, target], warn }) => {
     if (!id) return warn('lipsește ID-ul'), []
     const availability: TimeWindow[] = []
     for (const part of avail.split(';').map((p) => p.trim()).filter(Boolean)) {
@@ -52,7 +59,11 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
       if (!w || w.day === null || w.start === null || w.end === null) return warn(`disponibilitatea „${part}” nu a fost recunoscută`), []
       availability.push(w as TimeWindow)
     }
-    return [{ id, initials, availability }]
+    // Files exported before weekly targets have no such column: no target.
+    const minutes = Number(target.replace(',', '.')) * 60
+    const ok = Number.isInteger(minutes) && minutes > 0 && minutes % STEP === 0 && minutes <= 50 * 60
+    if (target && !ok) warnings.push(`${SHEETS.children}: ținta de ore „${target}” a copilului ${initials} nu este validă și a fost ignorată.`)
+    return [{ id, initials, availability, ...(target && ok && { weeklyMinutes: minutes }) }]
   })
 
   const compat = rows(SHEETS.compat).flatMap(({ v: [childId, therapistId], warn }) =>
@@ -71,7 +82,7 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
     if (!therapistId || b.day === null || b.start === null || b.end === null || !KINDS.includes(b.kind)) {
       return warn('terapeut, zi, oră sau tip invalid'), []
     }
-    return [b as Block]
+    return [onGrid(b as Block, `blocajul ${therapistId}`)]
   })
 
   const sessions = (name: string) =>
@@ -82,7 +93,7 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
       }
       if (note) x.note = note
       if (norm(pinned).toLowerCase() === 'da') x.pinned = true
-      return [x]
+      return [onGrid(x, `ședința ${id}`)]
     })
 
   const week = { sessions: sessions(SHEETS.sessions), ...(wb.getWorksheet(SHEETS.unplaced) ? { unplaced: sessions(SHEETS.unplaced) } : {}) }
@@ -92,6 +103,10 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
         const p = { therapistId, day: day(d), minutes: Number(m) }
         if (!therapistId || p.day === null || !Number.isInteger(p.minutes) || p.minutes <= 0 || p.minutes > 24 * 60) {
           return warn('terapeut, zi sau durată invalidă'), []
+        }
+        if (p.minutes % STEP) {
+          warnings.push(`Pauza de ${p.minutes} de minute a terapeutului ${therapistId} a fost rotunjită la ${Math.ceil(p.minutes / STEP) * STEP}.`)
+          p.minutes = Math.ceil(p.minutes / STEP) * STEP
         }
         return [p as Pause]
       })
@@ -147,15 +162,20 @@ export function mergeOrar(full: ImportResult, orar: ImportResult): ImportResult 
   }
 
   // Keep the data-sheet id of an unchanged session, else of one with the same therapist and children (a moved one).
-  const pool = [...full.week.sessions]
+  // An unplaced session typed into the sheet is placed now, so it leaves the unplaced list below.
+  const pool = [...full.week.sessions, ...(full.week.unplaced ?? [])]
   const reused: (string | undefined)[] = []
+  const matched = new Set<Session>()
   for (const key of [
     (s: Session) => JSON.stringify([s.therapistId, s.childIds, s.day, s.start, s.end]),
     (s: Session) => JSON.stringify([s.therapistId, s.childIds]),
   ]) {
     sessions.forEach((s, i) => {
       const j = reused[i] ? -1 : pool.findIndex((p) => key(p) === key(s))
-      if (j >= 0) reused[i] = pool.splice(j, 1)[0].id
+      if (j < 0) return
+      const [hit] = pool.splice(j, 1)
+      matched.add(hit)
+      reused[i] = hit.id
     })
   }
   const taken = new Set([...reused, ...(full.week.unplaced ?? []).map((s) => s.id)].filter((id): id is string => !!id))
@@ -171,5 +191,6 @@ export function mergeOrar(full: ImportResult, orar: ImportResult): ImportResult 
     ...orar.data.blocks.map((b) => ({ ...b, therapistId: tIds.get(b.therapistId)! })),
   ]
 
-  return { data: { ...full.data, therapists, children, compat, blocks }, week: { ...full.week, sessions }, warnings }
+  const unplaced = full.week.unplaced && { unplaced: full.week.unplaced.filter((s) => !matched.has(s)) }
+  return { data: { ...full.data, therapists, children, compat, blocks }, week: { ...full.week, sessions, ...unplaced }, warnings }
 }

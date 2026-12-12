@@ -15,6 +15,8 @@ export const CODE_ORDER: ReasonCode[] = [
   'weeklyCap',
   'noPause',
   'childGap',
+  'childHours',
+  'childWait',
   'noFreeSlot',
   'balance',
   'shortenGap',
@@ -26,7 +28,7 @@ export const CODE_ORDER: ReasonCode[] = [
  * sessions to fix them when nothing else gets worse (closeGaps, makePauses).
  * The source sheet omits sessions with other therapists, so gaps in a base week are expected.
  */
-export const isHard = (code: ReasonCode) => code !== 'childGap' && code !== 'noPause'
+export const isHard = (code: ReasonCode) => code !== 'childGap' && code !== 'noPause' && code !== 'childHours'
 
 export interface Ctx {
   data: PlannerData
@@ -158,5 +160,12 @@ export function validate(week: Week, data: PlannerData): Violation[] {
       if (s.end > end) [prev, end] = [s, s.end]
     }
   }
+  // Weekly targets: a child getting fewer hours than the coordinator set. Not tied to one session.
+  for (const c of data.children)
+    if (c.weeklyMinutes && childMinutes(week, c.id) < c.weeklyMinutes) out.push({ code: 'childHours', sessionId: '', childId: c.id })
   return out
 }
+
+/** Minutes of sessions the child has in the week. */
+export const childMinutes = (week: Week, childId: string) =>
+  week.sessions.filter((s) => s.childIds.includes(childId)).reduce((a, s) => a + s.end - s.start, 0)

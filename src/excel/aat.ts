@@ -1,10 +1,10 @@
 // Reader for the original AAT layout ("Demo 10 copii" style): therapist blocks under a green
 // =SUM totals row, the name/contract/room in column A, and a (hours, session) column pair per day.
 import type ExcelJS from 'exceljs'
-import { DAY_END, DAY_START, DAYS, PAUSE_MINUTES } from '../model/constants'
+import { DAY_END, DAY_START, DAYS, PAUSE_MINUTES, STEP } from '../model/constants'
 import type { Block, Child, Compat, ContractHours, Day, Pause, Session, Therapist } from '../model/types'
 import type { ImportResult } from './index'
-import { DAY_KEYS, FILL, dayName, fillOf, isRed, norm, parseTime, slug, span, text, uniqueId } from './util'
+import { DAY_KEYS, FILL, dayName, fillOf, isRed, norm, parseTime, slug, span, text, toGrid, uniqueId } from './util'
 
 export const AAT_SHEET = 'Demo 10 copii'
 
@@ -97,6 +97,7 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
     t.id = uniqueId(slug(t.name), therapistIds, `t${i + 1}`)
     therapists.push(t)
     const where = (day: Day) => `${t.name} – ${dayName(day)}`
+    const secretariat = /secretariat/i.test(t.specialty)
 
     DAYS.forEach((day, d) => {
       const col = header.cols[d]
@@ -151,7 +152,8 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
           const leftover = who[2].trim()
           const note = [...rest.matchAll(/\(([^)]*)\)/g)].map((p) => p[1].trim()).concat(leftover).filter(Boolean).join(' ')
           if (leftover) warnings.push(`${where(day)}: „${line}” are text neclar după inițiale („${leftover}”); a fost păstrat ca notă.`)
-          if (start % 30 || end % 30) warnings.push(`${where(day)}: „${line}” nu se aliniază la pași de 30 de minute.`)
+          const grid = toGrid(start, end)
+          if (grid) warnings.push(`${where(day)}: „${line}” nu se aliniază la pași de 30 de minute; s-a extins la ${span(grid.start, grid.end)}.`)
           const hours = ws.getCell(r, col - 1).value
           if (lines.length === 1 && typeof hours === 'number' && Math.round(hours * 60) !== end - start) {
             warnings.push(`${where(day)}: „${line}” are ${hours} ore în coloana de ore, diferit de intervalul scris; s-a folosit intervalul.`)
@@ -168,8 +170,7 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
           const s: Session = {
             id: uniqueId(`${t.id}-${day}-${start}`, sessionIds, ''),
             day,
-            start,
-            end,
+            ...(grid ?? { start, end }),
             therapistId: t.id,
             childIds: ids,
           }
@@ -216,8 +217,42 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
           warnings.push(`${where(day)}: „pauză” fără oră; a devenit o pauză de ${PAUSE_MINUTES} de minute căreia Generează îi alege ora, între 11:00 și 15:00.`)
         }
       }
+
+      // The brief: secretariat time is not free time. Block what the sessions leave; the coordinator unblocks
+      // the slots where they may cover for someone.
+      if (secretariat) {
+        const busy = [...here.map((h) => h.s), ...blocks.filter((b) => b.therapistId === t.id && b.day === day)]
+        let from: number | null = null
+        for (let m = DAY_START; m <= DAY_END; m += STEP) {
+          const free = m < DAY_END && !busy.some((b) => b.start < m + STEP && m < b.end)
+          if (free && from === null) from = m
+          if (!free && from !== null) {
+            blocks.push({ therapistId: t.id, day, start: from, end: m, kind: 'roșu' })
+            from = null
+          }
+        }
+      }
     })
+    if (secretariat) warnings.push(`${t.name}: secretariat; timpul fără ședințe a fost marcat blocat, fiindcă nu este timp liber. Deblocați intervalele în care poate face înlocuiri.`)
   })
+
+  // Notes written beside the day columns (e.g. a group listed in column N of "Orar general") are not read:
+  // say so, per column, so the coordinator can add them by hand.
+  const lastCol = Math.max(...header.cols)
+  const aside = new Map<number, { rows: number[]; texts: string[] }>()
+  for (let r = header.row + 1; r <= ws.rowCount; r++)
+    ws.getRow(r).eachCell((cell, c) => {
+      const v = text(cell).slice(0, MAX_CELL).trim()
+      if (c <= lastCol || !v) return
+      const a = aside.get(c) ?? { rows: [], texts: [] }
+      a.rows.push(r)
+      a.texts.push(v)
+      aside.set(c, a)
+    })
+  for (const [c, a] of aside) {
+    const where = a.rows.length > 1 ? `rândurile ${a.rows[0]}–${a.rows.at(-1)}` : `rândul ${a.rows[0]}`
+    warnings.push(`Textul din coloana ${ws.getColumn(c).letter}, ${where} („${a.texts.join(' · ').slice(0, 200)}”), este în afara coloanelor zilelor și nu a fost citit; dacă descrie ședințe, adăugați-le din orar.`)
+  }
 
   const children = [...childByInitials.values()].sort((a, b) => a.initials.localeCompare(b.initials, 'ro'))
   for (const c of children) c.availability = DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END }))
@@ -229,7 +264,8 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
   warnings.push(...AAT_NOTES)
 
   return {
-    data: { therapists, children, compat, groups: { allowed: [...groupKeys.values()], forbidden: [] }, blocks, pauses: flexible },
+    // A red time off the 30-minute rows is widened onto them, like the sessions.
+    data: { therapists, children, compat, groups: { allowed: [...groupKeys.values()], forbidden: [] }, blocks: blocks.map((b) => ({ ...b, ...toGrid(b.start, b.end) })), pauses: flexible },
     week: { sessions },
     warnings,
   }

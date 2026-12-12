@@ -47,6 +47,10 @@ export function ChildFilter({ data, week, proposal, childId, onSelect }: Props) 
         <>
           <p className="child-filter__total">
             {child.initials}: {hours(total)} h pe săptămână{proposal ? ' (în propunere)' : ''}
+            {child.weeklyMinutes ? `, ținta este ${hours(child.weeklyMinutes)} h` : ''}
+            {child.weeklyMinutes && total < child.weeklyMinutes && (
+              <span className="child-filter__short"> — lipsesc {hours(child.weeklyMinutes - total)} h</span>
+            )}
           </p>
           <ol className="child-filter__days">
             {DAYS.map((d) => (

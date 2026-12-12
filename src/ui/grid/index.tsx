@@ -303,7 +303,7 @@ function TherapistBlock({
         const from = cell.from && slotText('din', cell.from, s)
         const status = s.pinned ? 'pinned' : proposal ? (cell.from ? 'moved' : 'kept') : undefined
         const broken = problems.get(s.id)
-        const sp = statusProps(status, s, cardFor(s, status, cell.from ? [['Mutată din', where(cell.from)]] : [], broken))
+        const sp = statusProps(status, s, cardFor(s, status, cell.from ? [['Mutată din', where(cell.from)]] : [], broken ?? cell.reasons))
         const kind = from ? ' tt-session--moved' : s.pinned ? ' tt-session--pinned' : ''
         session = (
           <td

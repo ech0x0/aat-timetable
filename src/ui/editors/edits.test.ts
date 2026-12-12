@@ -4,6 +4,8 @@ import { DAYS, demoData, demoWeek, hm } from '../../model'
 import type { Session } from '../../model'
 import {
   addChild,
+  parseWeeklyHours,
+  setWeeklyMinutes,
   addTherapist,
   count,
   formatGroup,
@@ -147,5 +149,21 @@ describe('milestone 3 scenario', () => {
     for (const i of items)
       if (i.status === 'uncovered') expect(i.reasons.length).toBeGreaterThan(0)
       else expect(i.session.start).toBeGreaterThanOrEqual(hm(14))
+  })
+})
+
+describe('weekly hours target', () => {
+  it('reads hours in half-hour steps, with a comma or a dot; empty means none', () => {
+    expect(parseWeeklyHours('7,5')).toEqual({ ok: true, value: 450 })
+    expect(parseWeeklyHours(' 10 ')).toEqual({ ok: true, value: 600 })
+    expect(parseWeeklyHours('')).toEqual({ ok: true, value: undefined })
+    for (const bad of ['7,25', '0', '-2', 'zece', '51']) expect(parseWeeklyHours(bad).ok).toBe(false)
+  })
+
+  it('sets and clears the target without touching other children', () => {
+    const set = setWeeklyMinutes(demoData, 'as', 600)
+    expect(set.children.find((c) => c.id === 'as')?.weeklyMinutes).toBe(600)
+    expect(set.children.filter((c) => c.id !== 'as')).toEqual(demoData.children.filter((c) => c.id !== 'as'))
+    expect(setWeeklyMinutes(set, 'as', undefined)).toEqual(demoData)
   })
 })

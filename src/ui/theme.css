@@ -1371,6 +1371,10 @@ textarea {
 }
 
 /* The child's weekly hours, on the green of the timetable's totals row */
+.child-filter__short {
+  color: var(--warn-ink);
+}
+
 .child-filter__total {
   margin: 0;
   padding: var(--space-1) var(--space-3);
@@ -2200,6 +2204,36 @@ select.ed-cell {
   margin-inline-start: var(--space-2);
   color: var(--ink-muted);
   font-weight: 400;
+}
+
+.messages__summary {
+  color: var(--ink);
+}
+
+.messages__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 var(--space-3) var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.messages__item {
+  display: flex;
+  gap: var(--space-2);
+  align-items: start;
+}
+
+.messages__text {
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--chrome-line);
+  border-radius: var(--radius);
+  background: var(--sheet-bg);
+  color: var(--ink);
+  font: inherit;
+  resize: vertical;
 }
 
 .warnings .uncovered__warnings {

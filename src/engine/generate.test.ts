@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm, placedSessions } from '../model'
+import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm, moves, placedSessions } from '../model'
 import type { Day, PlannerData, Proposal, Session, Therapist, Week } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import { generate } from './generate'
@@ -149,7 +149,17 @@ describe('balancing the therapists', () => {
     expect(q[0]).toMatchObject({ status: 'moved', session: { start: hm(12) } })
   })
 
-  it('leaves pinned sessions with their therapist', () => {
+  it('never takes a therapist\'s break away to shorten a wait of 30 minutes or less', () => {
+    // In the large demo, O.V. waits 30 minutes on Tuesday (allowed). Moving that session to F.T.'s Friday used to
+    // shorten it at the cost of F.T. working 5 hours without a break.
+    for (const [data, base] of [[demoData, demoWeek], [demoLargeData, demoLargeWeek]] as const) {
+      const noPause = (w: Week) => new Set(validate(w, data).filter((v) => v.code === 'noPause').map((v) => `${v.therapistId}|${v.day}`))
+      const before = noPause(base)
+      expect([...noPause(weekOf(generate(base, data)))].filter((k) => !before.has(k))).toEqual([])
+    }
+  })
+
+    it('leaves pinned sessions with their therapist', () => {
     const pinned = { sessions: demoWeek.sessions.map((s) => ({ ...s, pinned: true as const })) }
     expect(generate(pinned, demoData).every((i) => i.status === 'kept')).toBe(true)
   })
@@ -185,6 +195,8 @@ describe('merging back-to-back sessions', () => {
     const s = (id: string, h: number, note?: string): Session => ({ id, day: 0, start: hm(h), end: hm(h + 1), therapistId: 't', childIds: ['a'], ...(note && { note }) })
     expect(weekOf(generate({ sessions: [s('x', 9), s('y', 10, 'psped')] }, data)).sessions).toHaveLength(2)
     expect(weekOf(generate({ sessions: [s('x', 9), s('y', 10)] }, data)).sessions).toHaveLength(1)
+    // Joined where they already were: one session, and for the grid and the counters nothing moved.
+    expect(moves(generate({ sessions: [s('x', 9), s('y', 10)] }, data)).size).toBe(0)
   })
 })
 
@@ -229,6 +241,36 @@ describe('generate edge cases', () => {
     expect(p[1].status).toBe('uncovered')
     expect(p[1].reasons[0]).toBe('blocked')
     expect(p[1].reasons).toContain('therapistOverlap')
+  })
+
+  it('never moves a session where the child would wait over 30 minutes (the brief\'s example)', () => {
+    // A. has 09-10 with X and 10-11 with Y on Monday; the third session (Z, absent) fits Y only at 12-13
+    // on Monday, or on Tuesday. Monday 12-13 would leave A. waiting an hour.
+    const one = (id: string, therapistId: string, day: Day, h: number): Session => ({ id, therapistId, childIds: ['a'], day, start: hm(h), end: hm(h + 1) })
+    const tri: PlannerData = {
+      therapists: [t('x'), t('y'), t('z')],
+      children: [{ id: 'a', initials: 'A.', availability: DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END })) }],
+      compat: ['x', 'y', 'z'].map((therapistId) => ({ childId: 'a', therapistId })),
+      groups: { allowed: [], forbidden: [] },
+      blocks: [
+        { therapistId: 'z', day: 0, start: DAY_START, end: DAY_END, kind: 'absent' },
+        { therapistId: 'x', day: 0, start: DAY_START, end: hm(9), kind: 'roșu' },
+        { therapistId: 'x', day: 0, start: hm(10), end: DAY_END, kind: 'roșu' },
+        { therapistId: 'y', day: 0, start: DAY_START, end: hm(10), kind: 'roșu' },
+        { therapistId: 'y', day: 0, start: hm(11), end: hm(12), kind: 'roșu' },
+        { therapistId: 'y', day: 0, start: hm(13), end: DAY_END, kind: 'roșu' },
+        ...(['x', 'z'] as const).map((therapistId) => ({ therapistId, day: 1 as Day, start: DAY_START, end: DAY_END, kind: 'roșu' as const })),
+        ...([2, 3, 4] as Day[]).flatMap((day) => ['x', 'y', 'z'].map((therapistId) => ({ therapistId, day, start: DAY_START, end: DAY_END, kind: 'roșu' as const }))),
+      ],
+    }
+    const week: Week = { sessions: [one('1', 'x', 0, 9), one('2', 'y', 0, 10), one('3', 'z', 0, 11)] }
+    const p = generate(week, tri)
+    expect(p[2]).toMatchObject({ status: 'moved', session: { therapistId: 'y', day: 1 } })
+    // With Tuesday blocked too, the session stays uncovered and says why, instead of the one-hour wait.
+    const full = { ...tri, blocks: [...tri.blocks, { therapistId: 'y', day: 1 as Day, start: DAY_START, end: DAY_END, kind: 'roșu' as const }] }
+    const q = generate(week, full)
+    expect(q[2].status).toBe('uncovered')
+    expect(q[2].reasons).toContain('childWait')
   })
 
   it('never pairs a child with an incompatible therapist', () => {

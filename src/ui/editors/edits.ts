@@ -35,6 +35,24 @@ export function parseIntervals(text: string, day: Day): Parsed<TimeWindow[]> {
   return { ok: true, value: out }
 }
 
+/** A child's weekly target as written in a cell, "10" or "7,5" hours; empty means none. In half hours, at most 50. */
+export function parseWeeklyHours(text: string): Parsed<number | undefined> {
+  const value = text.trim().replace(',', '.')
+  if (!value) return { ok: true, value: undefined }
+  const h = Number(value)
+  if (!Number.isFinite(h) || h <= 0 || h > 50 || (h * 60) % STEP) return fail('Scrie orele pe săptămână din jumătate în jumătate de oră, de exemplu 10 sau 7,5.')
+  return { ok: true, value: h * 60 }
+}
+
+export const setWeeklyMinutes = (data: PlannerData, childId: string, minutes: number | undefined): PlannerData => ({
+  ...data,
+  children: data.children.map((c) => {
+    if (c.id !== childId) return c
+    const { weeklyMinutes: _, ...rest } = c
+    return minutes ? { ...rest, weeklyMinutes: minutes } : rest
+  }),
+})
+
 export const formatIntervals = (windows: TimeWindow[]) =>
   windows.map((w) => `${sheetTime(w.start)}-${sheetTime(w.end)}`).join(', ')
 

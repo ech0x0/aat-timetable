@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DAY_END, DAY_START, DAYS, hm, placedSessions } from '../model'
 import type { PlannerData, Session, Therapist } from '../model'
 import { generate } from './generate'
-import { pauseOk, pauseSlot } from './pauses'
+import { pauseOk, pauseSlot, unneededPauses } from './pauses'
 import { validate } from './validate'
 
 const t: Therapist = { id: 't', name: 'T', contractHours: 8, specialty: '', room: '' }
@@ -73,5 +73,33 @@ describe('pauses', () => {
     expect(validate(placed, data).filter((v) => v.code !== 'childGap')).toEqual([])
     expect(p.some((i) => i.status === 'moved' && i.reasons.includes('noPause'))).toBe(true)
     expect(pauseSlot('t', 0, placed.sessions, data)).not.toBeNull()
+  })
+})
+
+describe('unneededPauses', () => {
+  const at = (id: string, h: number, len = 1): Session => ({ id, therapistId: 't', childIds: ['a'], day: 0, start: hm(h), end: hm(h + len) })
+  const pause = { therapistId: 't', day: 0 as const, start: hm(12), end: hm(13), kind: 'pauză' as const }
+  const data: PlannerData = { therapists: [t], children: [], compat: [], groups: { allowed: [], forbidden: [] }, blocks: [pause] }
+  const before = { sessions: [at('x', 11), at('y', 13)] }
+
+  it('keeps a pause between two sessions and drops one left at the edge of the day', () => {
+    expect(unneededPauses(before, before, data)).toEqual([])
+    expect(unneededPauses(before, { sessions: [at('y', 13)] }, data)).toEqual([pause])
+    expect(unneededPauses(before, { sessions: [at('x', 9), at('y', 10)] }, data)).toEqual([pause])
+    // Every session gone from that day: no break is needed either.
+    expect(unneededPauses(before, { sessions: [] }, data)).toEqual([pause])
+  })
+
+  it('keeps pauses planned ahead, on an absent day and under a session', () => {
+    expect(unneededPauses({ sessions: [] }, { sessions: [] }, data)).toEqual([])
+    const absent = { ...data, blocks: [...data.blocks, { ...pause, start: DAY_START, end: DAY_END, kind: 'absent' as const }] }
+    expect(unneededPauses(before, { sessions: [] }, absent)).toEqual([])
+    expect(unneededPauses(before, { sessions: [at('p', 12, 2)] }, data)).toEqual([])
+  })
+
+  it('leaves red blocks and other days alone', () => {
+    const red = { ...pause, kind: 'roșu' as const }
+    expect(unneededPauses(before, { sessions: [at('y', 13)] }, { ...data, blocks: [red] })).toEqual([])
+    expect(unneededPauses(before, { sessions: [{ ...at('y', 13), day: 1 }] }, data)).toEqual([pause])
   })
 })

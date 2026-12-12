@@ -15,7 +15,19 @@ describe('store actions', () => {
     expect(isAbsent(toggleAbsent(on, 'l', 1), 'l', 1)).toBe(false)
   })
 
-  it('approves a merged session once, even after the proposal went through JSON (reload or server)', () => {
+  it('removes on approval a fixed pause the new week no longer needs, and keeps the others', () => {
+    // Generating moves L.'s Monday 11:00-12:00 session away, so the 12:00-13:00 pause starts L.'s day.
+    const state = { ...initialState(), proposal: generate(demoWeek, demoData) }
+    const after = approve(state)
+    const lunch = (d: PlannerData) => d.blocks.filter((b) => b.therapistId === 'l' && b.day === 0 && b.kind === 'pauză')
+    expect(lunch(demoData)).toHaveLength(1)
+    expect(lunch(after.data)).toEqual([])
+    expect(after.data.blocks).toEqual(demoData.blocks.filter((b) => !lunch(demoData).includes(b)))
+    // Without a proposal, nothing changes.
+    expect(approve(initialState()).data).toBe(demoData)
+  })
+
+    it('approves a merged session once, even after the proposal went through JSON (reload or server)', () => {
     const fresh = { ...initialState(), proposal: generate(demoWeek, demoData) }
     expect(fresh.proposal.some((i) => i.reasons.includes('merged'))).toBe(true)
     const stored = JSON.parse(JSON.stringify(fresh))

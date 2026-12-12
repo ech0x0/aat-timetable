@@ -1,4 +1,4 @@
-import { DAY_END, DAY_NAMES, DAY_START, STEP, placedSessions } from '../../model'
+import { DAY_END, DAY_NAMES, DAY_START, STEP, moves, placedSessions } from '../../model'
 import type { Block, Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../../model'
 import { CODE_ORDER, isHard, validate } from '../../engine/validate'
 import { therapistTotals } from '../../engine/totals'
@@ -8,7 +8,7 @@ export const ROWS = (DAY_END - DAY_START) / STEP // 21 rows: 08:00 to 18:00 star
 
 export type Cell =
   | { row: number; span: number; kind: 'empty' }
-  | { row: number; span: number; kind: 'session'; session: Session; from?: Session }
+  | { row: number; span: number; kind: 'session'; session: Session; from?: Session; reasons?: ReasonCode[] }
   /** Proposal: the old slot of a moved session (`to` is where it went) or of an uncovered one. */
   | { row: number; span: number; kind: 'ghost'; session: Session; to: Session }
   | { row: number; span: number; kind: 'uncovered'; session: Session; reasons: ReasonCode[] }
@@ -71,12 +71,8 @@ export function dayColumn(
   })
   if (!markers.length && blocks.some((b) => b.kind === 'absent')) return [{ row: 0, span: ROWS, kind: 'absent' }]
 
-  // A merged session has one item per joined part: show the origin of a part that really moved, not one already inside it.
-  const inside = (f: Session, s: Session) => f.therapistId === s.therapistId && f.day === s.day && f.start >= s.start && f.end <= s.end
   // By id: a stored proposal holds equal copies of a merged session, not one shared object.
-  const fromOf = new Map<string, Session>()
-  for (const i of items)
-    if (i.status === 'moved' && i.from && !(fromOf.has(i.session.id) && inside(i.from, i.session))) fromOf.set(i.session.id, i.from)
+  const moved = moves(items)
   // An item stops where a higher-priority one starts, so nothing above it is hidden.
   const cut = (end: number, t: number, over: { start: number }[]) =>
     Math.min(end, DAY_END, ...over.map((o) => o.start).filter((s) => s > t))
@@ -92,8 +88,8 @@ export function dayColumn(
     let end = t + STEP
     if (session) {
       end = cut(session.end, t, [])
-      const from = fromOf.get(session.id)
-      cells.push({ row, span: (end - t) / STEP, kind: 'session', session, ...(from && { from }) })
+      const move = moved.get(session.id)
+      cells.push({ row, span: (end - t) / STEP, kind: 'session', session, ...(move && { from: move.from, reasons: move.reasons }) })
     } else if (marker) {
       end = cut(marker.at.end, t, sessions)
       const span = (end - t) / STEP

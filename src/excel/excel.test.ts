@@ -35,13 +35,40 @@ describe('importXlsx: original AAT layout', () => {
     expect(warnings.some((w) => w.startsWith('A.A. – Joi: celule roșii fără oră'))).toBe(true)
   })
 
+  it('blocks the free time of the secretariat therapist in "Orar general" (not free time, per the brief)', async () => {
+    const { data, week, warnings } = await importXlsx(docs(), 'Orar general')
+    const o = data.therapists.find((t) => t.name === 'O.')!
+    expect(o.specialty).toMatch(/secretariat/)
+    expect(warnings.some((w) => w.startsWith('O.: secretariat'))).toBe(true)
+    // The Wednesday group noted in column N, beside the day columns, is reported, not silently dropped.
+    expect(warnings).toContainEqual(expect.stringMatching(/^Textul din coloana N, rândurile 79–88 \(„miercuri · 13\.00 - 14\.00 · A\.M\., N\.D\./))
+    // Every 30-minute slot of O.'s week is either a session or blocked.
+    for (const day of [0, 1, 2, 3, 4] as const)
+      for (let m = hm(8); m < hm(18, 30); m += 30) {
+        const hit = (x: { day: number; start: number; end: number }) => x.day === day && x.start <= m && m < x.end
+        const busy = week.sessions.some((s) => s.therapistId === o.id && hit(s)) || data.blocks.some((b) => b.therapistId === o.id && hit(b))
+        expect(busy, `${day} ${m}`).toBe(true)
+      }
+    // Other therapists keep their free time.
+    expect(data.blocks.some((b) => b.therapistId !== o.id && b.day === 0 && b.start === hm(8) && b.end === hm(18, 30))).toBe(false)
+  })
+
   it('rejects a sheet that is not a timetable', async () => {
     await expect(importXlsx(docs(), 'Reguli demo')).rejects.toThrow(/nu are formatul de orar AAT/)
   })
 })
 
 describe('exportXlsx', () => {
-  it('round-trips the demo state', async () => {
+  it('round-trips weekly hour targets, and reads files without the column as having none', async () => {
+    const data = { ...demoData, children: demoData.children.map((c, i) => (i === 0 ? { ...c, weeklyMinutes: 450 } : c)) }
+    expect(await roundTrip(data, demoWeek)).toEqual({ data, week: demoWeek, warnings: [] })
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(data, demoWeek)).arrayBuffer())
+    wb.getWorksheet(SHEETS.children)!.spliceColumns(4, 1)
+    expect((await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())).data).toEqual(demoData)
+  })
+
+    it('round-trips the demo state', async () => {
     const back = await roundTrip(demoData, demoWeek)
     expect(back).toEqual({ data: demoData, week: demoWeek, warnings: [] })
   })
@@ -74,6 +101,27 @@ describe('exportXlsx', () => {
     wb.getWorksheet(SHEETS.sessions)!.spliceColumns(8, 1)
     const back = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
     expect(back).toEqual({ data: demoData, week: demoWeek, warnings: [] })
+  })
+
+  it('widens times off the 30-minute rows instead of breaking the grid', async () => {
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(demoData, demoWeek)).arrayBuffer())
+    wb.getWorksheet(SHEETS.sessions)!.getCell(2, 3).value = '9:15'
+    wb.getWorksheet(SHEETS.pauses)!.getCell(2, 3).value = 45
+    const back = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
+    // A.A. Luni 9:00-10:00 D.B., its start edited to 9:15: back on the 9:00 row.
+    expect(back.week.sessions[0]).toMatchObject({ start: hm(9), end: hm(10) })
+    expect(back.data.pauses![0].minutes).toBe(60)
+    expect(back.warnings).toHaveLength(2)
+  })
+
+  it('mergeOrar places an unplaced session typed into the Orar sheet, once', async () => {
+    const [first, ...rest] = demoWeek.sessions
+    const buf = await (await exportXlsx(demoData, { sessions: rest, unplaced: [first] })).arrayBuffer()
+    const withIt = await (await exportXlsx(demoData, demoWeek)).arrayBuffer()
+    const merged = mergeOrar(await importXlsx(buf), await importXlsx(withIt, 'Orar'))
+    expect(merged.week.sessions.filter((s) => s.id === first.id)).toHaveLength(1)
+    expect(merged.week.unplaced).toEqual([])
   })
 
   it('mergeOrar keeps the pin of a session whose id is reused', async () => {

@@ -12,12 +12,14 @@ import {
   parseGroup,
   parseIntervals,
   parseName,
+  parseWeeklyHours,
   removeChild,
   removeTherapist,
   renameChild,
   sessionsOf,
   setAvailability,
   setGroups,
+  setWeeklyMinutes,
   toggleCompat,
   updateTherapist,
 } from './edits'
@@ -188,7 +190,8 @@ function Children({ data, week, onChange }: Props) {
       <h2 id={head}>Copii și disponibilitate ({data.children.length})</h2>
       <p className="ed-hint" id={hint}>
         Scrie intervalele ca în orar, de exemplu 8.00-12.00, 14.00-18.30, din 30 în 30 de minute. O celulă goală
-        înseamnă că, în ziua aceea, copilul nu vine.
+        înseamnă că, în ziua aceea, copilul nu vine. La „Ore/săpt.” scrie câte ore de terapie trebuie să aibă copilul
+        în săptămână (de exemplu 10 sau 7,5); orarul care rămâne sub țintă primește un avertisment.
       </p>
       {data.children.length > 0 && (
         <div className="ed-scroll">
@@ -199,6 +202,7 @@ function Children({ data, week, onChange }: Props) {
                 {DAYS.map((d) => (
                   <th key={d} scope="col" className="ed-day">{DAY_NAMES[d]}</th>
                 ))}
+                <th scope="col" className="ed-col-hours">Ore/săpt.</th>
                 <th scope="col" className="ed-col-action"><span className="sr-only">Acțiuni</span></th>
               </tr>
             </thead>
@@ -232,12 +236,22 @@ function Children({ data, week, onChange }: Props) {
                         </td>
                       ))}
                       <td>
+                        <Cell
+                          value={c.weeklyMinutes ? hours(c.weeklyMinutes) : ''}
+                          label={`${c.initials}, ținta de ore pe săptămână`}
+                          placeholder="fără țintă"
+                          describedBy={hint}
+                          parse={parseWeeklyHours}
+                          onCommit={(minutes) => onChange(setWeeklyMinutes(data, c.id, minutes))}
+                        />
+                      </td>
+                      <td>
                         <RemoveButton id={`ed-del-c-${c.id}`} label={`Șterge copilul ${c.initials}`} onClick={() => setConfirming(c.id)} />
                       </td>
                     </tr>
                     {confirming === c.id && (
                       <Confirm
-                        cols={7}
+                        cols={8}
                         action="Șterge copilul"
                         message={[
                           `Ștergi copilul ${c.initials}?`,
@@ -370,7 +384,7 @@ function GroupList({ data, onChange, kind, title, hint }: Props & { kind: GroupK
         </thead>
         <tbody>
           {groups.map((g, i) => (
-            <tr key={`${i}:${g.join()}`}>
+            <tr key={i}>
               <td>
                 <Cell
                   value={formatGroup(g, data.children)}

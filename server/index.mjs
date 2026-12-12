@@ -104,7 +104,8 @@ export function createApp({ db, root, allowedHosts = [], password = '', now = Da
         // A PUT with a JSON body needs a CORS preflight this server never grants, so other sites cannot write;
         // the Origin check covers browsers that send it anyway.
         const origin = req.headers.origin
-        if (origin && new URL(origin).host !== req.headers.host) return send(res, 403, '{"error":"origin"}')
+        // "null" (sandboxed frames, file:// pages) is no URL: refused like any other foreign origin.
+        if (origin && URL.parse(origin)?.host !== req.headers.host) return send(res, 403, '{"error":"origin"}')
         const row = latest.get()
         const current = row ? Number(row.version) : 0
         if (req.method === 'GET') return send(res, 200, row ? `{"version":${current},"state":${row.state}}` : '{"version":0,"state":null}')
@@ -174,7 +175,11 @@ export function createApp({ db, root, allowedHosts = [], password = '', now = Da
         const auth = req.headers.authorization
         if (hasPassword(auth, password)) return true
         // A request without credentials is the browser asking for the prompt, not a guess.
-        if (auth) failures.set(ip, { count: (failures.get(ip)?.count ?? 0) + 1, since: failures.get(ip)?.since ?? now() })
+        if (auth) {
+            const count = (failures.get(ip)?.count ?? 0) + 1
+            // The lockout runs for LOCKOUT_MS from the last allowed guess, not from the first one.
+            failures.set(ip, { count, since: count >= MAX_FAILURES ? now() : (failures.get(ip)?.since ?? now()) })
+        }
         res.setHeader('WWW-Authenticate', 'Basic realm="Orar AAT", charset="UTF-8"')
         send(res, 401, 'Este nevoie de parola orarului.', 'text/plain; charset=utf-8')
         return false

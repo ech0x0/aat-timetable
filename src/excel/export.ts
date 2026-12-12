@@ -19,7 +19,7 @@ export const SHEETS = {
 
 export const HEAD = {
   therapists: ['ID', 'Nume', 'Normă (ore/zi)', 'Specialitate', 'Sală'],
-  children: ['ID', 'Inițiale', 'Disponibilitate'],
+  children: ['ID', 'Inițiale', 'Disponibilitate', 'Ore/săpt.'],
   compat: ['ID copil', 'ID terapeut'],
   groups: ['Tip', 'Copii (ID)'],
   blocks: ['ID terapeut', 'Zi', 'Început', 'Sfârșit', 'Tip'],
@@ -47,7 +47,12 @@ export function writeWorkbook(wb: ExcelJS.Workbook, data: PlannerData, week: Wee
   table(
     SHEETS.children,
     HEAD.children,
-    data.children.map((c) => [c.id, c.initials, c.availability.map((w) => `${dayName(w.day)} ${formatTime(w.start)}-${formatTime(w.end)}`).join('; ')]),
+    data.children.map((c) => [
+      c.id,
+      c.initials,
+      c.availability.map((w) => `${dayName(w.day)} ${formatTime(w.start)}-${formatTime(w.end)}`).join('; '),
+      c.weeklyMinutes ? c.weeklyMinutes / 60 : '',
+    ]),
   )
   table(SHEETS.compat, HEAD.compat, data.compat.map((p) => [p.childId, p.therapistId]))
   table(SHEETS.groups, HEAD.groups, [

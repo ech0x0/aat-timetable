@@ -41,6 +41,8 @@ export interface Child {
   id: string
   initials: string
   availability: TimeWindow[]
+  /** Therapy the child should get each week, in minutes; absent when the coordinator set none. */
+  weeklyMinutes?: Minutes
 }
 
 export interface Compat {
@@ -94,6 +96,8 @@ export type ReasonCode =
   | 'noPause' // no room for the therapist's pause, or 5+ hours of sessions without one (a warning; moves make room when they can)
   | 'forbiddenGroup'
   | 'childGap' // gap over 30 minutes between a child's sessions
+  | 'childHours' // the child gets fewer hours in the week than their weekly target (a warning)
+  | 'childWait' // the only free slots would leave the child waiting over 30 minutes (why a session stays uncovered)
   | 'noFreeSlot'
   | 'balance' // handed to another therapist at the same time, to even out the load
   | 'shortenGap' // moved next to the child's other sessions, so the child waits less

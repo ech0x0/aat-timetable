@@ -7,6 +7,7 @@ import type { ImportResult } from '../excel'
 import { isSession, shapeError } from '../excel/shape'
 import { uniqueId } from '../excel/util'
 import { CODE_ORDER } from '../engine/validate'
+import { unneededPauses } from '../engine/pauses'
 
 export interface AppState {
   data: PlannerData
@@ -152,15 +153,19 @@ export function releaseDay(week: Week, therapistId: string, day: Day): Week {
 
 /**
  * The proposal becomes the base week. Uncovered sessions are kept in `week.unplaced` at their
- * original slot, with their reasons, so the next generate() retries them.
+ * original slot, with their reasons, so the next generate() retries them. Fixed pauses the new week
+ * no longer needs (see unneededPauses) are removed.
  */
 export function approve(state: AppState): AppState {
   if (!state.proposal) return state
   const uncovered = state.proposal.filter((i) => i.status === 'uncovered')
+  const sessions = placedSessions(state.proposal)
+  const gone = new Set(unneededPauses(state.week, { sessions }, state.data))
   return {
     ...state,
+    data: gone.size ? { ...state.data, blocks: state.data.blocks.filter((b) => !gone.has(b)) } : state.data,
     week: {
-      sessions: placedSessions(state.proposal),
+      sessions,
       unplaced: uncovered.map((i) => i.session),
     },
     proposal: null,

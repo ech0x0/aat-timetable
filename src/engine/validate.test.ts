@@ -92,3 +92,22 @@ describe('validate', () => {
     expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(10), hm(11), 'a'))).toEqual(['childGap'])
   })
 })
+
+describe('weekly hours target per child', () => {
+  // A.S. has 0.5 + 1 + 0.5 + 1 + 1.5 = 4.5 hours in the demo week.
+  const withTarget = (h: number): PlannerData => ({
+    ...demoData,
+    children: demoData.children.map((c) => (c.id === 'as' ? { ...c, weeklyMinutes: h * 60 } : c)),
+  })
+  const short = (data: PlannerData) => validate(demoWeek, data).filter((v) => v.code === 'childHours')
+
+  it('warns when the week gives a child fewer hours than the target, and only then', () => {
+    expect(short(withTarget(5))).toEqual([{ code: 'childHours', sessionId: '', childId: 'as' }])
+    expect(short(withTarget(4.5))).toEqual([])
+    expect(short(demoData)).toEqual([])
+  })
+
+  it('is a warning: the generator plans the same week with or without it', () => {
+    expect(generate(demoWeek, withTarget(10))).toEqual(generate(demoWeek, demoData))
+  })
+})

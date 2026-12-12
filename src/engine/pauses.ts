@@ -1,5 +1,5 @@
 import { MAX_STRETCH, PAUSE_MINUTES, PAUSE_WINDOW, STEP } from '../model/constants'
-import type { Day, PlannerData, Session } from '../model/types'
+import type { Block, Day, PlannerData, Session, Week } from '../model/types'
 
 type Span = { start: number; end: number }
 
@@ -46,4 +46,21 @@ export function pauseOk(therapistId: string, day: Day, sessions: Session[], data
     if (runEnd - runStart >= MAX_STRETCH) return false
   }
   return runEnd - runStart < MAX_STRETCH
+}
+
+/**
+ * Fixed pauses ("pauză" blocks) the proposed week `after` no longer needs: the therapist works that day, but
+ * has no session before the pause or none after it, so it is no break. Kept: pauses on an absent day (the
+ * absence is temporary), on a day without sessions in `before` and `after` (planned ahead), and under a session.
+ */
+export function unneededPauses(before: Week, after: Week, data: PlannerData): Block[] {
+  return data.blocks.filter((b) => {
+    if (b.kind !== 'pauză') return false
+    const mine = (w: Week) => w.sessions.filter((s) => s.therapistId === b.therapistId && s.day === b.day)
+    const own = mine(after)
+    if (!own.length && !mine(before).length) return false
+    if (data.blocks.some((a) => a.kind === 'absent' && a.therapistId === b.therapistId && a.day === b.day)) return false
+    if (own.some((s) => s.start < b.end && b.start < s.end)) return false
+    return !(own.some((s) => s.end <= b.start) && own.some((s) => s.start >= b.end))
+  })
 }

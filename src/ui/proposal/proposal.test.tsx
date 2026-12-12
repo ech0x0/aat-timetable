@@ -6,6 +6,8 @@ import type { Proposal } from '../../model'
 import { applyImport } from '../../state'
 import { ResultsBar } from '../results'
 import { ProposalPanel } from '.'
+import { generate } from '../../engine'
+import { toggleAbsent } from '../../state'
 
 describe('ProposalPanel', () => {
   it('renders imported unplaced sessions whose ids name Object.prototype members', async () => {
@@ -45,7 +47,7 @@ describe('ResultsBar', () => {
   it('counts kept, moved and uncovered sessions and marks the picked one', () => {
     const [a, b, ...rest] = demoWeek.sessions
     const proposal: Proposal = [
-      { session: a, status: 'moved', from: a, reasons: [] },
+      { session: a, status: 'moved', from: { ...a, start: a.start + 60, end: a.end + 60 }, reasons: ['blocked'] },
       { session: b, status: 'uncovered', reasons: ['noFreeSlot'] },
       ...rest.map((session) => ({ session, status: 'kept' as const, reasons: [] })),
     ]
@@ -54,5 +56,31 @@ describe('ResultsBar', () => {
     expect(html).toContain(`<span class="sr-only">${rest.length}</span>`)
     expect(html).toMatch(/results__tile--moved[^"]*" aria-pressed="true"/)
     expect(html).toMatch(/results__tile--uncovered[^"]*" aria-pressed="false"/)
+  })
+})
+
+describe('ProposalPanel messages', () => {
+  it('offers a ready-to-send message for each family whose week changes', () => {
+    const data = toggleAbsent(demoData, 'l', 1)
+    const html = renderToStaticMarkup(<ProposalPanel data={data} week={demoWeek} proposal={generate(demoWeek, data)} unplacedReasons={{}} />)
+    expect(html).toMatch(/Mesaje de trimis \(\d+\)/)
+    expect(html).toContain('aria-label="Mesaj pentru A.S."')
+  })
+})
+
+describe('ProposalPanel weekly hours target', () => {
+  it('warns about a child below their weekly target, with the hours', () => {
+    const data = { ...demoData, children: demoData.children.map((c) => (c.id === 'as' ? { ...c, weeklyMinutes: 300 } : c)) }
+    const html = renderToStaticMarkup(<ProposalPanel data={data} week={demoWeek} proposal={null} unplacedReasons={{}} />)
+    expect(html).toContain('Sub ținta de ore')
+    expect(html).toContain('(4,5 h din 5 h)')
+  })
+})
+
+describe('ProposalPanel pauses', () => {
+  it('names the fixed pauses that approving the proposal removes', () => {
+    const html = renderToStaticMarkup(<ProposalPanel data={demoData} week={demoWeek} proposal={generate(demoWeek, demoData)} unplacedReasons={{}} />)
+    expect(html).toContain('Pauze care se scot (1)')
+    expect(html).toMatch(/L\., Luni 12[.:]00-13[.:]00/)
   })
 })

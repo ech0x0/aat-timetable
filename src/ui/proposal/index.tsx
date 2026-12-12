@@ -1,14 +1,15 @@
 import { DAY_NAMES, PAUSE_MINUTES, placedSessions } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
-import { validate } from '../../engine'
-import { isHard } from '../../engine/validate'
+import { unneededPauses, validate } from '../../engine'
+import { childMinutes, isHard } from '../../engine/validate'
 import { approve, hasPause, useAppState } from '../../state'
 import type { SyncStatus } from '../../state'
 import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
 import type { GridEdit, RevealRequest } from '../grid'
-import { sheetTime } from '../grid/layout'
+import { hours, sheetTime } from '../grid/layout'
 import { REASONS, REASON_TAGS } from '../reasons'
+import { changeMessages } from './messages'
 import { Toolbar } from '../toolbar'
 import { Editors } from '../editors'
 import { EmptyState } from '../empty'
@@ -141,13 +142,17 @@ export function Planner() {
     else withUndo(rec, `Pauză de ${PAUSE_MINUTES} de minute adăugată: ${when}. Generează îi alege ora, între 11:00 și 15:00.`, [{ label: 'Generează', run: generate }])
   }
 
+  // With a proposal open, the week as approving it would leave it (fixed pauses no longer needed are gone).
+  const approved = approve(app.state)
+
   return (
     <>
       <Toolbar
         data={data}
         hasProposal={!!proposal}
         generating={generating}
-        exportWeek={approve(app.state).week}
+        exportWeek={approved.week}
+        exportData={approved.data}
         onImport={(result: ImportResult) => {
           withUndo(app.importResult(result), `Import reușit: ${result.data.therapists.length} terapeuți, ${result.data.children.length} copii.`)
         }}
@@ -160,7 +165,9 @@ export function Planner() {
         onTogglePause={togglePause}
         onGenerate={generate}
         onApprove={() => {
-          withUndo(app.approve(), 'Propunerea a devenit noua săptămână de bază.')
+          const n = data.blocks.length - approved.data.blocks.length
+          const pauses = n === 1 ? ' O pauză care nu mai era necesară a fost scoasă.' : n > 1 ? ` ${n} pauze care nu mai erau necesare au fost scoase.` : ''
+          withUndo(app.approve(), `Propunerea a devenit noua săptămână de bază.${pauses}`)
         }}
         onDiscard={() => {
           withUndo(app.discard(), 'Ai renunțat la propunere.')
@@ -190,7 +197,7 @@ export function Planner() {
         <ChildFilter data={data} week={week} proposal={proposal} childId={childId} onSelect={setChildId} />
         <Legend hasProposal={!!proposal} />
         <Grid
-          data={data}
+          data={approved.data}
           week={week}
           proposal={proposal}
           edit={edit}
@@ -245,12 +252,16 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal 
       }))
   const shown: Week = proposal ? { sessions: placedSessions(proposal) } : week
   const warnings = validate(shown, data).filter((v) => !isHard(v.code))
+  const dropped = proposal ? unneededPauses(week, shown, data) : []
   if (!proposal && !missing.length && !warnings.length) return null
 
   const initials = (ids: string[]) =>
     ids.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
-  const therapist = (id: string) => data.therapists.find((t) => t.id === id)?.name ?? id
+  // A deleted therapist's sessions wait in Neplasate; they have no column to show them in.
+  const therapist = (id: string) => data.therapists.find((t) => t.id === id)?.name ?? 'terapeut șters'
   const label = proposal ? 'Neacoperite' : 'Neplasate'
+  const hoursOf = (childId: string) =>
+    `(${hours(childMinutes(shown, childId))} h din ${hours(data.children.find((c) => c.id === childId)?.weeklyMinutes ?? 0)} h)`
 
   return (
     <>
@@ -264,7 +275,7 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal 
                   <div className="uncovered__session">
                     {DAY_NAMES[s.day]} {sheetTime(s.start)}-{sheetTime(s.end)} {initials(s.childIds)} ({therapist(s.therapistId)})
                   </div>
-                  {proposal && onReveal && (
+                  {proposal && onReveal && data.therapists.some((t) => t.id === s.therapistId) && (
                     <button className="btn uncovered__show" onClick={() => onReveal(s)}>
                       Arată în orar<span className="sr-only">: {DAY_NAMES[s.day]} {sheetTime(s.start)} {initials(s.childIds)}</span>
                     </button>
@@ -299,11 +310,71 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal 
               <li key={i} className="uncovered__warning">
                 <span className="chip chip--warn">{REASON_TAGS[v.code]}</span>{' '}
                 {v.day !== undefined && DAY_NAMES[v.day]} {v.childId ? initials([v.childId]) : v.therapistId ? therapist(v.therapistId) : ''}: {REASONS[v.code]}
+                {v.code === 'childHours' && v.childId && ` ${hoursOf(v.childId)}`}
               </li>
             ))}
           </ul>
         </details>
       )}
+      {dropped.length > 0 && (
+        <details className="warnings">
+          <summary className="warnings__summary messages__summary">
+            Pauze care se scot ({dropped.length})
+            <span className="warnings__note">nu mai sunt între două ședințe; se scot la aprobare</span>
+          </summary>
+          <ul className="uncovered__warnings">
+            {dropped.map((b) => (
+              <li key={`${b.therapistId}|${b.day}|${b.start}`} className="uncovered__warning">
+                {therapist(b.therapistId)}, {DAY_NAMES[b.day]} {sheetTime(b.start)}-{sheetTime(b.end)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {proposal && <Messages data={data} before={week.sessions} after={shown.sessions} />}
     </>
+  )
+}
+
+/** Selects the text (so Ctrl+C works even if copying is refused) and copies it; plain-http pages have no clipboard API. */
+async function copy(area: HTMLTextAreaElement | null) {
+  if (!area) return
+  area.select()
+  try {
+    await navigator.clipboard.writeText(area.value)
+  } catch {
+    document.execCommand('copy')
+  }
+}
+
+/** Ready-to-send texts for each family and therapist whose week the proposal changes. */
+function Messages({ data, before, after }: { data: PlannerData; before: Session[]; after: Session[] }) {
+  const areas = useRef(new Map<string, HTMLTextAreaElement>())
+  const messages = changeMessages(data, before, after)
+  if (!messages.length) return null
+  return (
+    <details className="warnings messages">
+      <summary className="warnings__summary messages__summary">
+        Mesaje de trimis ({messages.length})
+        <span className="warnings__note">pentru familiile și terapeuții cu orar schimbat</span>
+      </summary>
+      <ul className="messages__list">
+        {messages.map((m) => (
+          <li key={m.key} className="messages__item">
+            <textarea
+              ref={(el) => void (el ? areas.current.set(m.key, el) : areas.current.delete(m.key))}
+              className="messages__text"
+              aria-label={`Mesaj pentru ${m.label}`}
+              readOnly
+              rows={m.text.split('\n').length}
+              value={m.text}
+            />
+            <button className="btn" onClick={() => void copy(areas.current.get(m.key) ?? null)}>
+              Copiază<span className="sr-only"> mesajul pentru {m.label}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
   )
 }

@@ -17,6 +17,8 @@ interface Props {
   generating: boolean
   /** The week the export writes: the open proposal if there is one, else the base week. */
   exportWeek: Week
+  /** The data the export writes: with an open proposal, without the pauses approving it removes. */
+  exportData: PlannerData
   onImport: (result: ImportResult) => void
   onResetDemo: (which: DemoName) => void
   onToggleAbsent: (therapistId: string, day: Day) => void
@@ -48,7 +50,7 @@ const today = () => {
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, generating, exportWeek, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -176,7 +178,7 @@ export function Toolbar(props: Props) {
           className="btn"
           aria-busy={busy === 'export'}
           disabled={!!busy}
-          onClick={() => download('export', () => exportXlsx(data, exportWeek), 'orar-AAT', 'xlsx', 'Exportul')}
+          onClick={() => download('export', () => exportXlsx(exportData, exportWeek), 'orar-AAT', 'xlsx', 'Exportul')}
         >
           {busy === 'export' ? 'Se exportă…' : `Exportă Excel (${weekLabel})`}
         </button>

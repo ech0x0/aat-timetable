@@ -1,5 +1,5 @@
 import type ExcelJS from 'exceljs'
-import { DAY_NAMES, formatTime } from '../model/constants'
+import { DAY_NAMES, STEP, formatTime } from '../model/constants'
 
 /** Fills used by the original workbook (see DESIGN.md). */
 export const FILL = {
@@ -63,3 +63,10 @@ export function parseTime(h: string, m: string): number | null {
   const mm = +m
   return hh < 24 && mm < 60 ? hh * 60 + mm : null
 }
+
+/**
+ * The interval widened to the 30-minute rows the timetable is drawn on, or null when it is already on them:
+ * a time such as 9:15 would push every later row of the day out of the grid.
+ */
+export const toGrid = (start: number, end: number) =>
+  start % STEP || end % STEP ? { start: Math.floor(start / STEP) * STEP, end: Math.ceil(end / STEP) * STEP } : null

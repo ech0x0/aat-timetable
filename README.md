@@ -11,14 +11,14 @@ Needs Node.js 22.13 or newer.
 ```sh
 npm install
 npm run dev        # http://localhost:5173 (this browser only, no server)
-npm run build && npm start   # http://localhost:8080 with the shared database in data/orar.db
+npm run build && npm start   # http://localhost:5173 with the shared database in data/orar.db
 ```
 
-`npm start` reads `PORT` (8080), `HOST` (0.0.0.0), `DB` (data/orar.db), `ROOT` (dist), `PASSWORD` and `ALLOWED_HOSTS`.
+`npm start` reads `PORT` (5173, the same as `npm run dev`: run one at a time or set `PORT`), `HOST` (0.0.0.0), `DB` (data/orar.db), `ROOT` (dist), `PASSWORD` and `ALLOWED_HOSTS`.
 
 ### Shared database
 
-- **With `PASSWORD` set**, the server accepts connections from anywhere and every request needs the password (the browser asks once; any user name works). After 10 wrong passwords an address is refused for 15 minutes. Over the internet, put HTTPS in front (Caddy: `orar.example.ro { reverse_proxy localhost:8080 }`), or the password travels in clear text. Behind a proxy on the same machine, the lockout uses the address the proxy puts in `X-Forwarded-For`.
+- **With `PASSWORD` set**, the server accepts connections from anywhere and every request needs the password (the browser asks once; any user name works). After 10 wrong passwords an address is refused for 15 minutes. Over the internet, put HTTPS in front (Caddy: `orar.example.ro { reverse_proxy localhost:5173 }`), or the password travels in clear text. Behind a proxy on the same machine, the lockout uses the address the proxy puts in `X-Forwarded-For`.
 - **Without `PASSWORD`**, only the local network can connect: requests from public IP addresses are refused, and so are Host names other than IPs, `localhost`, single-word names and `.local`/`.lan`/`.home.arpa` (list a domain in `ALLOWED_HOSTS` if you need one). Anyone on the network can read and change the timetable.
 - **Two people editing at once:** each save names the version it was based on. If someone else saved first, the server refuses it and the app says to reload; nothing is overwritten.
 - **History:** the last 100 saved versions are kept in the `versions` table. To restore one: `sqlite3 orar.db "select version, saved_at from versions"`, then insert the old `state` again as a new, higher version.
@@ -36,7 +36,7 @@ npm run build      # static site in dist/
 From a clone on the Pi:
 
 ```sh
-sudo ./deploy/install-void.sh          # http://<pi>:8080/ ; PORT=8081 to change (1024 or higher)
+sudo ./deploy/install-void.sh          # http://<pi>:5173/ ; PORT=8081 to change (1024 or higher)
 sudo NEW_PASSWORD=1 ./deploy/install-void.sh   # change the password
 git pull && sudo ./deploy/install-void.sh   # update
 ```
