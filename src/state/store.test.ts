@@ -134,6 +134,14 @@ describe('loadState', () => {
     expect(loadState()).toEqual(state)
   })
 
+  it('loads a proposal with a balance hand-over', () => {
+    stub(null)
+    const state = { ...initialState(), proposal: generate(demoWeek, demoData) }
+    expect(state.proposal.some((i) => i.reasons.includes('balance'))).toBe(true)
+    saveState(state)
+    expect(loadState()).toEqual(state)
+  })
+
   it('loads a pinned session', () => {
     stub(null)
     const state = { ...initialState(), week: { sessions: [{ ...demoWeek.sessions[0], pinned: true as const }] } }

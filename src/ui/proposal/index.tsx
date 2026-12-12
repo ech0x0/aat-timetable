@@ -3,6 +3,7 @@ import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } f
 import { validate } from '../../engine'
 import { isHard } from '../../engine/validate'
 import { approve, useAppState } from '../../state'
+import type { SyncStatus } from '../../state'
 import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
 import type { GridEdit, RevealRequest } from '../grid'
@@ -27,6 +28,14 @@ const DEMO_NAMES: Record<DemoName, string> = { mic: 'Demo mic (3 terapeuți, 10 
 const scrollTopSmooth = () =>
   window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 
+/** What to tell the coordinator when the shared copy on the server is out of reach. */
+const SYNC_MESSAGES: Partial<Record<SyncStatus, string>> = {
+  offline: 'Serverul nu răspunde: modificările sunt salvate doar în acest browser. Se reîncearcă la următoarea modificare.',
+  conflict:
+    'Altcineva a salvat orarul între timp, așa că modificările de aici nu au mai fost trimise. Reîncărcați pagina pentru versiunea comună (exportați întâi în Excel ce vreți să păstrați).',
+  unreadable: 'Orarul de pe server nu a putut fi citit și a rămas neatins; modificările sunt salvate doar în acest browser.',
+}
+
 /** How long "Se generează…" shows, so the click visibly does something even though generating is instant. */
 const GENERATE_BEAT_MS = 450
 
@@ -42,6 +51,10 @@ export function Planner() {
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const { toasts, show, dismiss } = useToasts()
+  useEffect(() => {
+    const text = SYNC_MESSAGES[app.sync]
+    if (text) show({ tone: 'error', text, actions: app.sync === 'conflict' ? [{ label: 'Reîncarcă', run: () => location.reload() }] : undefined })
+  }, [app.sync, show])
 
   // Set by generate(), so the effect below reacts to a fresh proposal only, not one restored by undo or reload.
   const fresh = useRef(false)

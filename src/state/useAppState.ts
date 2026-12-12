@@ -4,8 +4,10 @@ import type { Day, Minutes, PlannerData } from '../model/types'
 import { pruneWeek } from '../ui/editors/edits'
 import type { ImportResult } from '../excel'
 import {
-  addSession, applyImport, approve, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState, setBlocked, toggleAbsent, unpin,
+  addSession, applyImport, approve, checkState, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState, setBlocked, toggleAbsent, unpin,
 } from './store'
+import { fetchRemote, putRemote, remoteSaver } from './remote'
+import type { SyncStatus } from './remote'
 import type { AppState, DemoName, NewSession } from './store'
 
 /** What an undoable action changed: undo() puts `before` back only while the state is still `after`. */
@@ -29,15 +31,48 @@ export function recordingUpdater(f: (s: AppState) => AppState, rec: Partial<Undo
   }
 }
 
-/** App state plus its actions, persisted to localStorage on every change. */
+/**
+ * App state plus its actions, saved to localStorage on every change and, when the app's server is
+ * there, to the shared copy every browser loads.
+ */
 export function useAppState() {
   const [state, setState] = useState(loadState)
-  useEffect(() => saveState(state), [state])
+  const [sync, setSync] = useState<SyncStatus>('loading')
+  const [remote] = useState(() => remoteSaver(putRemote, setSync))
+  // Set once the server's copy is loaded (or seeded from this browser); until then nothing is sent.
+  const shared = useRef(false)
+  useEffect(() => {
+    saveState(state)
+    if (shared.current) remote.save(state)
+  }, [state, remote])
   // The latest rendered state, for undo buttons created by an earlier render (a toast's).
   const current = useRef(state)
   useEffect(() => {
     current.current = state
   }, [state])
+
+  // The server's copy replaces this browser's; an empty server is seeded from it.
+  // shortcut: an edit made in the moment before the server answers is replaced; fine while loading takes ms.
+  useEffect(() => {
+    let live = true
+    void fetchRemote().then((r) => {
+      if (!live) return
+      if (r === 'none' || r === 'offline') return setSync(r === 'none' ? 'local' : 'offline')
+      shared.current = true
+      if (r.state === null) return remote.save(current.current)
+      const loaded = checkState(r.state)
+      if (!loaded) {
+        shared.current = false // never overwrite a copy we cannot read
+        return setSync('unreadable')
+      }
+      remote.loaded(r.version, loaded)
+      setState(loaded)
+      setSync('synced')
+    })
+    return () => {
+      live = false
+    }
+  }, [remote])
 
   // Each undoable action returns its own record, so a toast can only take back its own action.
   // The record is filled when React runs the updater, before any toast button can be clicked.
@@ -49,6 +84,7 @@ export function useAppState() {
 
   return {
     state,
+    sync,
     // Any data edit makes the open proposal stale, so it is dropped.
     // A new absence releases that day's pins, so Generează can move those sessions off the absent day.
     toggleAbsent: (therapistId: string, day: Day) =>

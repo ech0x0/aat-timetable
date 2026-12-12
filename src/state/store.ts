@@ -39,26 +39,34 @@ const isItem = (x: unknown) => {
     (i.from === undefined || isSession(i.from)) && isCodes(i.reasons)
 }
 
+/**
+ * A saved state (from localStorage or the server) checked part by part, or null if it has the wrong shape.
+ * It may come from an older build or a manual edit; fields that older builds did not store get their defaults.
+ */
+export function checkState(x: unknown): AppState | null {
+  const s = x as Record<string, unknown> | null
+  const proposal = s?.proposal ?? null
+  const unplacedReasons = s?.unplacedReasons ?? {}
+  const importWarnings = s?.importWarnings ?? []
+  if (
+    s && typeof s === 'object' && !shapeError(s.data, s.week) &&
+    (proposal === null || (Array.isArray(proposal) && proposal.every(isItem))) &&
+    typeof unplacedReasons === 'object' && !Array.isArray(unplacedReasons) && Object.values(unplacedReasons).every(isCodes) &&
+    Array.isArray(importWarnings) && importWarnings.every((w) => typeof w === 'string')
+  ) {
+    return { data: s.data, week: s.week, proposal, unplacedReasons, importWarnings } as AppState
+  }
+  return null
+}
+
 /** Stored state, or the demo when there is none; a stored state of the wrong shape gives the demo plus a warning. */
 export function loadState(): AppState {
   let raw: string | null = null
   try {
     raw = localStorage.getItem(KEY)
     if (!raw) return initialState()
-    const s = JSON.parse(raw) as Record<string, unknown> | null
-    // Stored state comes from an older build or a manual edit, so every part is checked before use;
-    // fields that older builds did not store get their defaults.
-    const proposal = s?.proposal ?? null
-    const unplacedReasons = s?.unplacedReasons ?? {}
-    const importWarnings = s?.importWarnings ?? []
-    if (
-      s && typeof s === 'object' && !shapeError(s.data, s.week) &&
-      (proposal === null || (Array.isArray(proposal) && proposal.every(isItem))) &&
-      typeof unplacedReasons === 'object' && !Array.isArray(unplacedReasons) && Object.values(unplacedReasons).every(isCodes) &&
-      Array.isArray(importWarnings) && importWarnings.every((w) => typeof w === 'string')
-    ) {
-      return { data: s.data, week: s.week, proposal, unplacedReasons, importWarnings } as AppState
-    }
+    const s = checkState(JSON.parse(raw))
+    if (s) return s
   } catch {
     if (!raw) return initialState() // localStorage itself is unavailable
   }

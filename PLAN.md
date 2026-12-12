@@ -6,7 +6,7 @@ Demo: load the demo week (3 therapists, 10 children), mark L. absent on Tuesday,
 All UI is in Romanian (see CLAUDE.md).
 
 ## Stack
-Vite + React + TypeScript, fully client-side (no backend for now). `exceljs` for Excel import and export (it keeps cell fills, which the free SheetJS build cannot write). Vitest for the engine. Plain CSS, no component library. State lives in `localStorage`; the Excel file is how data moves between people.
+Vite + React + TypeScript, fully client-side (no backend for now). `exceljs` for Excel import and export (it keeps cell fills, which the free SheetJS build cannot write). Vitest for the engine. Plain CSS, no component library. State lives in `localStorage` and, when the app is served by `server/index.mjs` (node:http + node:sqlite, no dependencies), in a shared SQLite copy every browser on the local network loads; saves are versioned and a stale one is refused (409). The Excel file still moves data between people.
 
 ## Structure
 - `src/model/` shared types and the demo seed (demo sheet + a larger invented dataset)
@@ -73,4 +73,4 @@ Notes:
 Note: the async `importXlsx`/`exportXlsx` signatures return Promises (exceljs is async).
 
 ## Deploy target
-Local first (`npm run dev`, then `npm run build && npm run preview`). Later, the static build served from the user's Raspberry Pi behind their domain (nginx or Caddy); details at ship time.
+Local first (`npm run dev`, then `npm run build && npm start`). On the user's Raspberry Pi: `deploy/install-void.sh` runs `server/index.mjs` under runit, local network only, no password.

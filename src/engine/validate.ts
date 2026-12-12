@@ -14,6 +14,7 @@ export const CODE_ORDER: ReasonCode[] = [
   'weeklyCap',
   'childGap',
   'noFreeSlot',
+  'balance',
 ]
 
 /**

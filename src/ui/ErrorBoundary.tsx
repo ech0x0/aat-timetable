@@ -1,6 +1,6 @@
 import { Component } from 'react'
 import type { ReactNode } from 'react'
-import { clearState } from '../state'
+import { clearState, fetchRemote, initialState, putRemote } from '../state'
 
 /**
  * Last line of defence: a render error would otherwise leave a blank page on every load, because the
@@ -13,8 +13,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
     return { failed: true }
   }
 
-  reset = () => {
+  // The shared copy on the server would bring the same state back, so it is replaced too; the server keeps older versions.
+  reset = async () => {
     clearState()
+    const r = await fetchRemote()
+    if (typeof r === 'object') await putRemote(r.version, initialState())
     location.reload()
   }
 
@@ -25,10 +28,10 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
       <aside className="uncovered" role="alert">
         <h2 className="uncovered__title">A apărut o eroare și orarul nu poate fi afișat.</h2>
         <p>
-          Datele salvate în acest browser pot fi deteriorate, de exemplu după importul unui fișier neobișnuit. Resetarea
-          le șterge și încarcă orarul demonstrativ.
+          Datele salvate pot fi deteriorate, de exemplu după importul unui fișier neobișnuit. Resetarea le înlocuiește cu
+          orarul demonstrativ, pentru toți cei care folosesc aplicația; versiunile anterioare rămân păstrate pe server.
         </p>
-        <button className="btn" onClick={this.reset}>Resetează datele</button>
+        <button className="btn" onClick={() => void this.reset()}>Resetează datele</button>
       </aside>
       </main>
     )

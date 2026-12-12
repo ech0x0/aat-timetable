@@ -1,3 +1,5 @@
 export * from './store'
 export { useAppState } from './useAppState'
+export { fetchRemote, putRemote } from './remote'
+export type { SyncStatus } from './remote'
 export type { UndoRecord } from './useAppState'
