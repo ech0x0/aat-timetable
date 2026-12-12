@@ -2,14 +2,15 @@ import { DAY_NAMES, PAUSE_MINUTES, placedSessions } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
 import { unneededPauses, validate } from '../../engine'
 import { childMinutes, isHard } from '../../engine/validate'
-import { approve, hasPause, useAppState } from '../../state'
-import type { SyncStatus } from '../../state'
+import { approve, focus as weekOf, hasPause, isAbsent, useAppState, weekDiff } from '../../state'
+import type { AppState, SyncStatus, View } from '../../state'
 import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
 import type { GridEdit, RevealRequest } from '../grid'
 import { hours, sheetTime } from '../grid/layout'
 import { REASONS, REASON_TAGS } from '../reasons'
 import { changeMessages } from './messages'
+import { count } from '../editors/edits'
 import { Toolbar } from '../toolbar'
 import { Editors } from '../editors'
 import { EmptyState } from '../empty'
@@ -42,7 +43,11 @@ const GENERATE_BEAT_MS = 450
 /** App root: toolbar, the panel of unplaced sessions and warnings, and the grid (base week or proposal). */
 export function Planner() {
   const app = useAppState()
-  const { data, week, proposal } = app.state
+  // The week on screen (usual or current), in the shape every view below was written for.
+  const shown = weekOf(app.state)
+  const { data, week, proposal, view } = shown
+  // Absences always go to the current week, whichever week is on screen.
+  const thisWeek = weekOf(app.state, 'current')
   const [tab, setTab] = useState<'orar' | 'date'>('orar')
   const [childId, setChildId] = useState('')
   const [focus, setFocus] = useState<StatusFocus>(null)
@@ -123,14 +128,14 @@ export function Planner() {
 
   const toggleAbsent = (therapistId: string, day: Day) => {
     const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
-    const wasAbsent = data.blocks.some((b) => b.therapistId === therapistId && b.day === day && b.kind === 'absent')
+    const wasAbsent = isAbsent(thisWeek.data, therapistId, day)
     const rec = app.toggleAbsent(therapistId, day)
     const when = `${name}, ${DAY_NAMES[day].toLowerCase()}`
-    if (wasAbsent) withUndo(rec, `Absență anulată: ${when}.`)
+    if (wasAbsent) withUndo(rec, `Absență anulată în săptămâna curentă: ${when}.`)
     else {
-      const released = week.sessions.some((s) => s.pinned && s.therapistId === therapistId && s.day === day)
+      const released = thisWeek.week.sessions.some((s) => s.pinned && s.therapistId === therapistId && s.day === day)
       const note = released ? ' Ședințele fixate din acea zi au fost eliberate.' : ''
-      withUndo(rec, `Absență marcată: ${when}.${note}`, [{ label: 'Generează', run: () => generate() }])
+      withUndo(rec, `Absență marcată în săptămâna curentă: ${when}.${note}`, [{ label: 'Generează', run: () => generate() }])
     }
   }
 
@@ -144,13 +149,22 @@ export function Planner() {
   }
 
   // With a proposal open, the week as approving it would leave it (fixed pauses no longer needed are gone).
-  const approved = approve(app.state)
+  const approved = approve(shown)
+
+  const switchView = (to: View) => {
+    if (to === view) return
+    const rec = app.setView(to)
+    setFocus(null)
+    if (proposal) withUndo(rec, `Ai trecut la ${WEEK_NAMES[to]}; propunerea deschisă a fost închisă.`)
+  }
 
   return (
     <>
       <Toolbar
         data={data}
         hasProposal={!!proposal}
+        view={view}
+        absentData={thisWeek.data}
         generating={generating}
         exportWeek={approved.week}
         exportData={approved.data}
@@ -169,7 +183,10 @@ export function Planner() {
         onApprove={() => {
           const n = data.blocks.length - approved.data.blocks.length
           const pauses = n === 1 ? ' O pauză care nu mai era necesară a fost scoasă.' : n > 1 ? ` ${n} pauze care nu mai erau necesare au fost scoase.` : ''
-          withUndo(app.approve(), `Propunerea a devenit noua săptămână de bază.${pauses}`)
+          const text = view === 'current'
+            ? 'Propunerea a fost aprobată pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată.'
+            : 'Propunerea a devenit noua săptămână obișnuită.'
+          withUndo(app.approve(), `${text}${pauses}`)
         }}
         onDiscard={() => {
           withUndo(app.discard(), 'Ai renunțat la propunere.')
@@ -182,17 +199,25 @@ export function Planner() {
         <button className="btn" aria-pressed={tab === 'date'} onClick={() => { setReveal(null); setTab('date') }}>
           <span>Date<span className="tabs__long">: terapeuți, copii, compatibilități, grupuri</span></span>
         </button>
+        <div className="tabs__view" role="group" aria-label="Săptămâna afișată">
+          <button className="btn" aria-pressed={view === 'usual'} onClick={() => switchView('usual')}>Săptămâna obișnuită</button>
+          <button className="btn" aria-pressed={view === 'current'} onClick={() => switchView('current')}>Săptămâna curentă</button>
+        </div>
       </nav>
       {/* keyed by tab, so switching tabs replays the page's short fade-in */}
       <main className="page" key={tab}>
         {tab === 'date' ? <Editors data={data} week={week} onChange={app.editData} /> : <>
+        <WeekNote
+          state={app.state}
+          onBack={() => withUndo(app.backToUsual(), 'Săptămâna curentă a revenit la săptămâna obișnuită.')}
+        />
         <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
         {proposal && <ResultsBar proposal={proposal} focus={focus} onFocus={setFocus} />}
         <ProposalPanel
           data={data}
           week={week}
           proposal={proposal}
-          unplacedReasons={app.state.unplacedReasons}
+          unplacedReasons={shown.unplacedReasons}
           onReveal={(s: Session) => setReveal((r) => ({ sessionId: s.id, day: s.day, n: (r?.n ?? 0) + 1 }))}
         />
         <EmptyState data={data} week={week} />
@@ -211,6 +236,30 @@ export function Planner() {
       </main>
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </>
+  )
+}
+
+const WEEK_NAMES: Record<View, string> = { usual: 'săptămâna obișnuită', current: 'săptămâna curentă' }
+
+/** One line saying how the current week differs from the usual one; in the current week, with the way back. */
+export function WeekNote({ state, onBack }: { state: AppState; onBack: () => void }) {
+  const diff = weekDiff(state)
+  if (state.view === 'usual' && !diff) return null
+  if (!diff) return <p className="week-note">Săptămâna curentă este la fel ca săptămâna obișnuită.</p>
+  const name = (id: string) => state.data.therapists.find((t) => t.id === id)?.name ?? id
+  const parts = [
+    diff.absences.length > 0 &&
+      `${diff.absences.length === 1 ? 'absență' : 'absențe'}: ${diff.absences.map((a) => `${name(a.therapistId)} ${DAY_NAMES[a.day].toLowerCase()}`).join(', ')}`,
+    diff.sessions > 0 && count(diff.sessions, 'ședință schimbată', 'ședințe schimbate'),
+    diff.blocks && 'blocaje sau pauze schimbate',
+  ].filter(Boolean).join('; ')
+  return state.view === 'current' ? (
+    <p className="week-note week-note--current">
+      <span className="week-note__text">Față de săptămâna obișnuită: {parts}.</span>{' '}
+      <button className="btn" onClick={onBack}>Revino la săptămâna obișnuită</button>
+    </p>
+  ) : (
+    <p className="week-note">Săptămâna curentă are modificări ({parts}); săptămâna obișnuită rămâne așa cum este.</p>
   )
 }
 

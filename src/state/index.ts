@@ -1,4 +1,5 @@
 export * from './store'
+export { backToUsual, editShared, focus, markAbsent, onView, propose, setView, unfocus, weekDiff } from './weeks'
 export { useAppState } from './useAppState'
 export { fetchRemote, putRemote } from './remote'
 export type { SyncStatus } from './remote'
