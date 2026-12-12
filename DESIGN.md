@@ -212,7 +212,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 
 ```html
 <header class="toolbar">
-  <h1>Orar AAT</h1>
+  <h1 class="toolbar__title"><img class="toolbar__logo" src="./logo-64.png" alt="" width="64" height="64">Orar AAT</h1>
   <button class="btn toolbar__menu" popovertarget="toolbar-more">Fișier</button>
   <div class="toolbar__more" id="toolbar-more" popover="auto">
     <h2 class="toolbar__more-title">Fișier</h2>
@@ -237,6 +237,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 </header>
 ```
 
+- `.toolbar__title`: the `h1`, with the app icon (`.toolbar__logo`, `public/logo-64.png` shown at 2rem, `alt=""` since the title names the app) before "Orar AAT". The same icon is the favicon (`favicon-32.png`, `icon-192.png`) and the home-screen icon (`apple-touch-icon.png`); the browser bar takes its teal, `#06675f`.
 - `.toolbar`: gray bar across the window, at least `--toolbar-h` tall, wraps on narrow screens. Its content spans the page: the `h1` (the app title) starts on the grid's left edge and the end group stops on its right edge. On desktops it sticks to the window's top.
 - `.toolbar__menu` + `.toolbar__more`: the file and demo groups inside a native popover. On tablets and desktops the trigger is hidden and the closed popover is `display: contents`, so its groups sit in the bar like any other. On phones the bar shows only the title, Fișier and the end group on its first line and the absence group on a second; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
 - `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with equal space on both sides. Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.

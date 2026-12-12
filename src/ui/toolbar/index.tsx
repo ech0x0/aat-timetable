@@ -80,7 +80,11 @@ export function Toolbar(props: Props) {
 
   return (
     <header className="toolbar">
-      <h1>Orar AAT</h1>
+      <h1 className="toolbar__title">
+        {/* public/ file; BASE_URL keeps it working when the site is served from a subfolder */}
+        <img className="toolbar__logo" src={`${import.meta.env.BASE_URL}logo-64.png`} alt="" width={64} height={64} />
+        Orar AAT
+      </h1>
       {/* Phones fold the file and demo groups into this menu; wider screens show them inline (CSS). */}
       <button className="btn toolbar__menu" popoverTarget="toolbar-more">Fișier</button>
       <div
