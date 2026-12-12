@@ -89,6 +89,29 @@ export function dayColumn(
   return cells
 }
 
+/** Editing: every red row becomes its own cell, so a selection can start and end on any of them. */
+export const splitRed = (cells: Cell[]): Cell[] =>
+  cells.flatMap((c) => (c.kind === 'roșu' ? Array.from({ length: c.span }, (_, i) => ({ ...c, row: c.row + i, span: 1 })) : [c]))
+
+const isFree = (c: Cell | undefined) => c?.kind === 'empty' || c?.kind === 'roșu'
+
+/** The run of consecutive free (empty or red) rows around `row`, or null when `row` is not free. `cells` come from splitRed. */
+export function freeRun(cells: Cell[], row: number): { first: number; last: number } | null {
+  const at = new Map(cells.map((c) => [c.row, c]))
+  if (!isFree(at.get(row))) return null
+  let first = row
+  let last = row
+  while (isFree(at.get(first - 1))) first--
+  while (isFree(at.get(last + 1))) last++
+  return { first, last }
+}
+
+/** Rows from the anchor to the pointer's row, kept inside the free run. */
+export const extendSelection = (run: { first: number; last: number }, anchor: number, row: number) => {
+  const r = Math.min(run.last, Math.max(run.first, row))
+  return { from: Math.min(anchor, r), to: Math.max(anchor, r) }
+}
+
 /** "Ma 13.30": short day name and sheet time, for a moved session's origin or destination. */
 export const slotLabel = (s: Session) => `${DAY_NAMES[s.day].slice(0, 2)} ${sheetTime(s.start)}`
 

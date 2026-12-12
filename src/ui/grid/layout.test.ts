@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { demoData, demoWeek, hm } from '../../model'
 import type { Block, Proposal, Session } from '../../model'
-import { dayColumn, hours, pinnedProblems, ROWS, sheetTime, slotLabel } from './layout'
+import { dayColumn, extendSelection, freeRun, hours, pinnedProblems, ROWS, sheetTime, slotLabel, splitRed } from './layout'
 
 const rowsCovered = (cells: { span: number }[]) => cells.reduce((n, c) => n + c.span, 0)
 
@@ -77,5 +77,24 @@ describe('pinnedProblems', () => {
     const [first, ...rest] = demoWeek.sessions
     const week = { sessions: [{ ...first, pinned: true as const }, ...rest, broken] }
     expect(pinnedProblems(week, demoData).size).toBe(0)
+  })
+})
+
+describe('selection', () => {
+  // L. on Monday: red rows 0-3, empty 4-5, a session from row 6.
+  const cells = splitRed(dayColumn('l', 0, demoWeek, demoData))
+
+  it('splitRed gives every red row its own cell', () => {
+    expect(cells.slice(0, 4).map((c) => [c.kind, c.row, c.span])).toEqual([0, 1, 2, 3].map((r) => ['roșu', r, 1]))
+  })
+
+  it('freeRun spans empty and red rows and stops at sessions and pauses', () => {
+    expect(freeRun(cells, 1)).toEqual({ first: 0, last: 5 })
+    expect(freeRun(cells, 6)).toBeNull()
+  })
+
+  it('extendSelection clamps to the run and orders the ends', () => {
+    expect(extendSelection({ first: 0, last: 5 }, 3, 9)).toEqual({ from: 3, to: 5 })
+    expect(extendSelection({ first: 0, last: 5 }, 3, 1)).toEqual({ from: 1, to: 3 })
   })
 })

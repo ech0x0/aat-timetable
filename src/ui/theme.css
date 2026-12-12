@@ -938,16 +938,26 @@ textarea {
   outline-offset: -3px;
 }
 
-/* Paint mode: click or drag to toggle red cells */
+/* Editing: press and drag down free or red cells to select them; a session cell opens its dialog */
 .tt--paint .tt-session {
   cursor: cell;
   user-select: none;
 }
 
+.tt--paint .tt-session[role="button"] {
+  cursor: pointer;
+}
+
+/* the range being selected, like a selected range in a spreadsheet */
+.tt--paint .tt-session[data-selected] {
+  background: var(--selection);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
 /* hover frames only where there is a pointer that hovers; on touch they would stick to the last tap */
 @media (hover: hover) {
   .tt--paint .tt-session:hover {
-    box-shadow: inset 0 0 0 2px var(--block);
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
 
   .tt--paint .tt-session--blocked:hover {
@@ -1237,6 +1247,17 @@ textarea {
   border-radius: var(--radius);
   background: var(--uncovered);
   color: var(--uncovered-ink);
+}
+
+/* Grid edit dialog: the rules a new session breaks */
+.edit-dialog__reasons {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.edit-dialog__reasons > li + li {
+  margin-block-start: var(--space-1);
 }
 
 .import-dialog__actions {

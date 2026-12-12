@@ -330,7 +330,8 @@ One `<table>`, one `<tbody>` per therapist. Sessions span rows with `rowspan` (r
 
 - `.tt-wrap`: the grid's box; on tablets the scroll container that makes the sticky header and columns work. Give it `tabindex="0"` so keyboard users can scroll it.
 - `.tt`: the table. Fixed layout, as wide as the page, sheet font, tabular numbers. Only `.tt-corner`, `.tt-time` and `.tt-hours-head` set widths; the day headers take the rest.
-- `.tt--paint`: add to `.tt` while red cells can be toggled by click or drag. Session cells get the spreadsheet `cell` cursor, no text selection, and a hover frame (red on free cells, black on red cells, to show the toggle).
+- `.tt--paint`: add to `.tt` while the base week can be edited (never while a proposal is open). Free and red cells are buttons: press and drag down one therapist's day to select slots (the range is `[data-selected]`: `--selection` fill and a 2px `--accent` frame, like a selected range in a spreadsheet; it stops at the first session or pause). Release, a tap, or Enter/Space opens the edit dialog. Touch never drags, so a swipe still scrolls. Session cells are `role="button"` with a pointer cursor and open the session's dialog. Cells get the spreadsheet `cell` cursor, no text selection, and a hover frame (green on free cells, black on red cells).
+- `.edit-dialog` (with `.import-dialog`'s frame): for slots, "{Terapeut}, {Zi} {9.00}" as title, a `Copil` select (compatible children first, "— alegeți un copil —" placeholder) and a `Până la` select, then Închide, Marchează blocat or Deblochează (when the range has red), and Adaugă ședința (primary, off until a child is picked). If the new session breaks hard rules, the dialog shows "Ședința încalcă reguli" with the rules as chips (`.edit-dialog__reasons`) and Anulează (focused) / Continuă. For a session: Închide, Eliberează (pinned only) and Elimină ședința (`.btn--danger`). Every edit answers with a toast that offers Anulează.
 - `.tt-corner`: header cell over the name column, sticky in both directions.
 - `.tt-time`: the 30-minute row header (`8.00`, `8.30`, ...), styled like a spreadsheet's row numbers and pinned left. Also used for the "Ora" header and the empty cell in the totals row.
 - `.tt-day`: day header, olive, uppercase (write "Luni", CSS shows LUNI).
@@ -366,7 +367,7 @@ Up to 40rem the grid shows one day for every therapist, so a session reads at fu
 - `.tt-days`: the day switcher, phones only. Five equal buttons, Lu Ma Mi Jo Vi, drawn as the sheet's day headers (sheet face, bold, uppercase, strong lines); the open day (`aria-pressed="true"`) is olive `--day-head`. It sticks to the window's top (`--days-h` tall) and sits right on the grid, its bottom line the grid's top frame. The visible label is the short name, the accessible name the full one. It opens on today's day, or Monday at the weekend.
 - The table keeps only the time column and the open day's hours and session columns (`.tt[data-day="n"]` hides every `[data-d]` cell of the other days). The header row folds to zero height but still sets the column widths and names the columns for screen readers. The name column and `.tt-week` are hidden.
 - `.tt-head`: phones only, the first row of each block. A pink band (`--name-col`, alternating like the name column) with the name in bold, then contract, specialty and room, and the week's hours against the cap at the right (`.tt-head__week`; with `.tt-total--over` when over the cap, plus an `.sr-only` "peste limită"). It is the block's `rowgroup` header on phones and sticks under the switcher while its block scrolls by, so the current therapist is always named.
-- Then the green totals row for that day (the hours and "din 6,5 h"), then the 21 slot rows, each 44px tall so a tap on a free or red cell toggles it comfortably. Paint-mode hover frames only apply where the pointer can hover, so a tap leaves no frame behind.
+- Then the green totals row for that day (the hours and "din 6,5 h"), then the 21 slot rows, each 44px tall so a tap on a free or red cell opens the edit dialog comfortably. Hover frames only apply where the pointer can hover, so a tap leaves no frame behind.
 
 `.tt-session--highlight` is the one class that combines with the others: add it to every cell of the child picked in the filter (kept, moved, ghost or uncovered). It draws a 2px `--highlight` frame inside the cell, like a selected range, and leaves the status fill alone. On a moved cell the amber line moves just inside the blue frame; on a ghost or uncovered cell the dashed line does. Kept cells stay white: the frame is the only mark.
 
@@ -623,7 +624,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 ### Preferences
 
 - `prefers-reduced-motion`: all transitions and animations are switched off: no shimmer, the counters show their final value at once, and changed cells, panel items and the hover card appear without their staggered entrance (which would otherwise still wait out its delays).
-- `hover: hover`: the paint-mode hover frames on grid cells only apply where the pointer can hover.
+- `hover: hover`: the editing hover frames on grid cells only apply where the pointer can hover.
 - `forced-colors`: red blocks keep a solid fill in system colours; moved and conflict cells, moved entries and long waits in the child filter, and rejected editor cells get a visible outline, since high-contrast mode drops backgrounds and shadows. Highlighted cells get a 3px double outline in place of the blue frame.
 
 ## Do's and Don'ts
