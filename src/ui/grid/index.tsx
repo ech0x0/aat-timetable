@@ -6,7 +6,7 @@ import { therapistTotals } from '../../engine/totals'
 import type { StatusFocus } from '../results'
 import { HoverCard } from './HoverCard'
 import type { CardInfo } from './HoverCard'
-import { dayColumn, hours, ROWS, sheetTime, shownWeek, slotLabel } from './layout'
+import { dayColumn, hours, pinnedProblems, ROWS, sheetTime, shownWeek, slotLabel } from './layout'
 import type { Cell } from './layout'
 
 /** A request to scroll to a session's cell and flash it; `n` changes on every request so a repeat still fires. */
@@ -32,13 +32,16 @@ interface Props {
 }
 
 type Hover = (info: CardInfo | null, el?: HTMLElement) => void
+/** Hard rules each pinned session breaks, by session id. */
+type Problems = Map<string, ReasonCode[]>
 
 const canHover = () => typeof matchMedia === 'function' && matchMedia('(hover: hover)').matches
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The week as the coordinator's Excel sheet: one block of rows per therapist. */
 export function Grid(props: Props) {
-  const { data, onSlotClick, reveal } = props
+  const { data, week, proposal, onSlotClick, reveal } = props
+  const problems = pinnedProblems(shownWeek(week, proposal), data)
   // Phones show one day at a time (CSS hides the other days' cells); it opens on today, or Monday at the weekend.
   const [shown, setShown] = useState<Day>(() => {
     const today = new Date().getDay()
@@ -108,7 +111,7 @@ export function Grid(props: Props) {
             </tr>
           </thead>
           {data.therapists.map((t) => (
-            <TherapistBlock key={t.id} therapist={t} onHover={onHover} {...props} />
+            <TherapistBlock key={t.id} therapist={t} onHover={onHover} problems={problems} {...props} />
           ))}
         </table>
       </div>
@@ -126,7 +129,8 @@ function TherapistBlock({
   highlightChildId,
   focus,
   onHover,
-}: { therapist: Therapist; onHover: Hover } & Props) {
+  problems,
+}: { therapist: Therapist; onHover: Hover; problems: Problems } & Props) {
   const tot = therapistTotals(shownWeek(week, proposal), t)
   const over = ', peste limită'
   // For each day, the cell that starts at each row (rows under a rowspan have none).
@@ -173,7 +177,8 @@ function TherapistBlock({
 
   // Dimming (status focus), the staggered entrance of changed cells, and the hover card.
   const statusProps = (status: CardInfo['status'], s: Session, info: CardInfo) => {
-    const matches = status === 'ghost' ? 'moved' : status
+    // A pinned session is a kept one as far as the status focus goes.
+    const matches = status === 'ghost' ? 'moved' : status === 'pinned' ? 'kept' : status
     const dim = focus && status && matches !== focus ? ' tt-session--dim' : ''
     const i = status && status !== 'kept' ? order.get(s.id) : undefined
     return {
@@ -211,20 +216,29 @@ function TherapistBlock({
         const s = cell.session
         hoursText = hours(s.end - s.start)
         const from = cell.from && slotText('din', cell.from, s)
-        const status = proposal ? (cell.from ? 'moved' : 'kept') : undefined
-        const sp = statusProps(status, s, cardFor(s, status, cell.from ? [['Mutată din', where(cell.from)]] : []))
+        const status = s.pinned ? 'pinned' : proposal ? (cell.from ? 'moved' : 'kept') : undefined
+        const broken = problems.get(s.id)
+        const sp = statusProps(status, s, cardFor(s, status, cell.from ? [['Mutată din', where(cell.from)]] : [], broken))
+        const kind = from ? ' tt-session--moved' : s.pinned ? ' tt-session--pinned' : ''
         session = (
           <td
             key={key('s')}
             data-d={day}
             data-sid={s.id}
-            className={(from ? 'tt-session tt-session--moved' : 'tt-session') + lit(s) + sp.extra}
+            className={'tt-session' + kind + lit(s) + sp.extra}
             style={sp.style}
             rowSpan={span}
             onMouseEnter={sp.onMouseEnter}
             onMouseLeave={sp.onMouseLeave}
           >
             {text(s)}
+            {s.pinned && <span className="sr-only">, fixată</span>}
+            {broken && (
+              <>
+                <span className="tt-session__warn" aria-hidden="true">!</span>
+                <span className="sr-only">, încalcă reguli</span>
+              </>
+            )}
             {from && (
               <>
                 <span className="sr-only">, mutată</span>

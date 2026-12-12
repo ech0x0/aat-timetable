@@ -1,5 +1,6 @@
 import { DAY_END, DAY_NAMES, DAY_START, STEP } from '../../model'
 import type { Block, Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../../model'
+import { CODE_ORDER, isHard, validate } from '../../engine/validate'
 
 export const ROWS = (DAY_END - DAY_START) / STEP // 21 rows: 08:00 to 18:00 starts
 
@@ -14,6 +15,17 @@ export type Cell =
 /** The week the grid shows: the proposal's placed sessions when there is one, else the base week. */
 export const shownWeek = (week: Week, proposal?: Proposal | null): Week =>
   proposal ? { sessions: proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session) } : week
+
+/** For each pinned session in `week` that breaks a hard rule, those rules in display order. */
+export function pinnedProblems(week: Week, data: PlannerData): Map<string, ReasonCode[]> {
+  const pinned = new Set(week.sessions.filter((s) => s.pinned).map((s) => s.id))
+  const codes = new Map<string, Set<ReasonCode>>()
+  for (const v of validate(week, data)) {
+    if (!pinned.has(v.sessionId) || !isHard(v.code)) continue
+    codes.set(v.sessionId, (codes.get(v.sessionId) ?? new Set()).add(v.code))
+  }
+  return new Map([...codes].map(([id, set]) => [id, CODE_ORDER.filter((c) => set.has(c))]))
+}
 
 type Marker = { kind: 'ghost' | 'uncovered'; at: Session; item: ProposalItem }
 

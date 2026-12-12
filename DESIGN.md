@@ -131,6 +131,7 @@ Restrained, with the sheet's fills as the only colour. New colours come from the
 
 - **Sheet fills** (from the workbook): `--day-head` olive for day headers, `--hours-col` light yellow for hours columns, `--totals` green for the totals row, `--name-col` / `--name-col-alt` pinks for the name column (alternating per therapist block), `--block` pure red for blocked time.
 - **Proposal status**: kept is `--kept` (plain white, nothing to look at). Moved is `--moved` amber with a `--moved-line` border; its original slot is `--moved-ghost`, dashed and faint. Uncovered is `--uncovered` pale red with `--uncovered-line` and `--uncovered-ink` text.
+- **Pinned** (placed by hand, never moved by Generează): `--pinned` light purple `#d9d2e9` with a `--pinned-line` `#674ea7` border, in the base week and in a proposal. Purple, because blue is the child filter's frame.
 - **Child highlight**: `--highlight` blue, the selected-range frame of Google Sheets. Only for the cells of the child picked in the filter, and the picker that drives them. It keeps 3.6:1 against the amber moved fill, so the frame shows on every status.
 - **Warning text**: `--warn-ink` dark amber, for headings of soft warnings. The lighter `--moved-line` is a line colour only; as text it fails AA on the pale fills (3.1:1 on `--uncovered`).
 - **Over the cap**: `--over-cap-ink` dark red. The sheet writes red text on the green totals row, but pure red there fails contrast (2.7:1), so this darker red (6:1) replaces it.
@@ -355,6 +356,7 @@ Session modifiers (one per cell):
 | `.tt-session--moved` | proposal: moved session at its new slot | amber with a dark amber border; add `.tt-session__from` and an `.sr-only` "mutată" |
 | `.tt-session--ghost` | proposal: the old slot of a moved session | faint peach, dashed amber outline, italic muted text |
 | `.tt-session--uncovered` | proposal: the old slot of a session that could not be placed | pale red, dashed red outline; its reasons go in the `.uncovered` panel |
+| `.tt-session--pinned` | a session placed by hand (`pinned`) | light purple with a purple border; add an `.sr-only` ", fixată". If it breaks a hard rule, a `.tt-session__warn` red "!" disc after the text (`aria-hidden`) plus an `.sr-only` ", încalcă reguli"; the rules are listed in its hover card |
 | `.tt-session--conflict` | base week: a session that breaks a rule (`validate`) | pale red, solid 2px red border, bold |
 
 #### Phones
@@ -437,7 +439,7 @@ Shown only while a proposal is open, first on the page, above the uncovered pane
 </section>
 ```
 
-One line right above the grid, small UI text. Each swatch draws the fill and line of the grid cell it explains: `--kept`, `--moved`, `--ghost` (Locul vechi), `--uncovered` (dashed), `--blocked` (Blocat sau absent). The four proposal swatches show only while a proposal is open.
+One line right above the grid, small UI text. Each swatch draws the fill and line of the grid cell it explains: `--kept`, `--moved`, `--ghost` (Locul vechi), `--uncovered` (dashed), `--pinned` (Fixată manual), `--blocked` (Blocat sau absent). The four proposal swatches show only while a proposal is open; Fixată manual and Blocat sau absent always show.
 
 ### Hover card
 
