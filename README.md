@@ -14,11 +14,11 @@ npm run dev        # http://localhost:5173 (this browser only, no server)
 npm run build && npm start   # http://localhost:5173 with the shared database in data/orar.db
 ```
 
-`npm start` reads `PORT` (5173, the same as `npm run dev`: run one at a time or set `PORT`), `HOST` (0.0.0.0), `DB` (data/orar.db), `ROOT` (dist), `PASSWORD` and `ALLOWED_HOSTS`.
+`npm start` reads `PORT` (5173, the same as `npm run dev`: run one at a time or set `PORT`), `HOST` (0.0.0.0), `DB` (data/orar.db), `ROOT` (dist), `PASSWORD`, `ALLOWED_HOSTS` and `TRUST_PROXY` (set to 1 only behind a reverse proxy on the same machine).
 
 ### Shared database
 
-- **With `PASSWORD` set**, the server accepts connections from anywhere and every request needs the password (the browser asks once; any user name works). After 10 wrong passwords an address is refused for 15 minutes, and after 100 wrong passwords from all addresses together everyone is refused for 15 minutes. Over the internet, put HTTPS in front (Caddy: `orar.example.ro { reverse_proxy localhost:5173 }`, with `TRUST_PROXY=1` for the server), or the password travels in clear text.
+- **With `PASSWORD` set**, the server accepts connections from anywhere and every request needs the password (the browser asks once; any user name works). After 10 wrong passwords an address is refused for 15 minutes. Over the internet, put HTTPS in front (Caddy: `orar.example.ro { reverse_proxy localhost:5173 }`, with `TRUST_PROXY=1` for the server), or the password travels in clear text.
 - **`TRUST_PROXY=1`** says a reverse proxy on the same machine (Caddy, nginx, a tunnel) sets `X-Forwarded-For`: the server then uses the last address in it for the lockout and the local-network check. Set it only when such a proxy is the sole way in, since a client that reaches the server directly over loopback can write that header itself. Without it the header is ignored (the lockout uses the connecting address), and with no `PASSWORD` any request carrying `X-Forwarded-For` or `Forwarded` is refused, so a proxy cannot make internet visitors look local.
 - **Without `PASSWORD`**, only the local network can connect: requests from public IP addresses are refused, and so are Host names other than IPs, `localhost`, single-word names and `.local`/`.lan`/`.home.arpa` (list a domain in `ALLOWED_HOSTS` if you need one). Anyone on the network can read and change the timetable.
 - **Two people editing at once:** each save names the version it was based on. If someone else saved first, the server refuses it and the app says to reload; nothing is overwritten.

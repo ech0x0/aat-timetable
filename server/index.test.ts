@@ -116,10 +116,9 @@ describe('server with a password behind a trusted proxy', () => {
         expect((await from('203.0.113.9', 'parolă lungă')).status).toBe(200)
     })
 
-    it('refuses everyone for 15 minutes after 100 wrong passwords from many addresses', async () => {
-        for (let a = 0; a < 10; a++) for (let i = 0; i < 10; i++) expect((await from(`198.51.100.${a}`, 'greșit')).status).toBe(401)
-        expect((await from('203.0.113.50', 'parolă lungă')).status).toBe(429)
-        clock += 15 * 60 * 1000 + 1
+    it('still lets the right password in after many wrong ones from other addresses', async () => {
+        for (let a = 0; a < 20; a++) for (let i = 0; i < 10; i++) expect((await from(`198.51.100.${a}`, 'greșit')).status).toBe(401)
+        expect((await from('198.51.100.0', 'parolă lungă')).status).toBe(429)
         expect((await from('203.0.113.50', 'parolă lungă')).status).toBe(200)
     })
 })

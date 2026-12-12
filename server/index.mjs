@@ -17,8 +17,8 @@ const MAX_BODY = 10 * 1024 * 1024
 /** Wrong passwords allowed per address before it is refused for LOCKOUT_MS. */
 const MAX_FAILURES = 10
 const LOCKOUT_MS = 15 * 60 * 1000
-/** Wrong passwords allowed from all addresses together in LOCKOUT_MS; past it everyone waits (bounds the map too). */
-const MAX_TOTAL_FAILURES = 100
+/** Addresses with recent wrong passwords kept at most; past it the oldest is forgotten (no global lockout: it would shut out the coordinator too). */
+const MAX_TRACKED = 10_000
 
 const TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -179,12 +179,8 @@ export function createApp({ db, root, allowedHosts = [], password = '', trustPro
             return false
         }
         const ip = client ?? req.socket.remoteAddress ?? ''
-        let total = 0
-        for (const [key, f] of failures) {
-            if (now() - f.since > LOCKOUT_MS) failures.delete(key)
-            else total += f.count
-        }
-        if ((failures.get(ip)?.count ?? 0) >= MAX_FAILURES || total >= MAX_TOTAL_FAILURES) {
+        for (const [key, f] of failures) if (now() - f.since > LOCKOUT_MS) failures.delete(key)
+        if ((failures.get(ip)?.count ?? 0) >= MAX_FAILURES) {
             send(res, 429, 'Prea multe parole greșite. Încercați din nou peste 15 minute.', 'text/plain; charset=utf-8')
             return false
         }
@@ -195,6 +191,7 @@ export function createApp({ db, root, allowedHosts = [], password = '', trustPro
             const count = (failures.get(ip)?.count ?? 0) + 1
             // The lockout runs for LOCKOUT_MS from the last allowed guess, not from the first one.
             failures.set(ip, { count, since: count >= MAX_FAILURES ? now() : (failures.get(ip)?.since ?? now()) })
+            if (failures.size > MAX_TRACKED) failures.delete(failures.keys().next().value)
         }
         res.setHeader('WWW-Authenticate', 'Basic realm="Orar AAT", charset="UTF-8"')
         send(res, 401, 'Este nevoie de parola orarului.', 'text/plain; charset=utf-8')
