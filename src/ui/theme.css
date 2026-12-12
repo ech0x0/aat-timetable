@@ -422,6 +422,13 @@ textarea {
   font-weight: 700;
 }
 
+.export-formats__person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+}
+
 .export-formats__hint {
   color: var(--ink-muted);
   font-weight: 400;

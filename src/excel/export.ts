@@ -24,6 +24,7 @@ export const HEAD = {
   blocks: ['ID terapeut', 'Zi', 'Început', 'Sfârșit', 'Tip'],
   sessions: ['ID', 'Zi', 'Început', 'Sfârșit', 'ID terapeut', 'Copii (ID)', 'Notă', 'Fixată'],
   childTimetable: ['Zi', 'Început', 'Sfârșit', 'Terapeut', 'Sală', 'Notă'],
+  therapistTimetable: ['Zi', 'Început', 'Sfârșit', 'Copii', 'Notă'],
 }
 
 const ROWS = (DAY_END - DAY_START) / STEP // 21 rows: 08:00 ... 18:00 starts
@@ -117,43 +118,61 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
   })
 }
 
-/** A child's sessions in the week, in day and time order. */
-export function childSessions(week: Week, childId: string): Session[] {
-  return week.sessions
-    .filter((s) => s.childIds.includes(childId))
+export type Person = { kind: 'child' | 'therapist'; id: string }
+export interface Timetable { title: string; head: string[]; rows: string[][] }
+
+/** One child's or therapist's week as a table, one row per session in day and time order. */
+export function personTimetable(data: PlannerData, week: Week, who: Person): Timetable {
+  const sessions = week.sessions
+    .filter((s) => (who.kind === 'child' ? s.childIds.includes(who.id) : s.therapistId === who.id))
     .sort((a, b) => a.day - b.day || a.start - b.start || a.end - b.end)
+  const time = (s: Session) => [dayName(s.day), formatTime(s.start), formatTime(s.end)]
+  if (who.kind === 'child') {
+    const therapists = new Map(data.therapists.map((t) => [t.id, t]))
+    const child = data.children.find((c) => c.id === who.id)
+    return {
+      title: `Orarul lui ${child?.initials ?? who.id}`,
+      head: HEAD.childTimetable,
+      rows: sessions.map((s) => {
+        const t = therapists.get(s.therapistId)
+        return [...time(s), t?.name ?? s.therapistId, t?.room ?? '', s.note ?? '']
+      }),
+    }
+  }
+  const initials = new Map(data.children.map((c) => [c.id, c.initials]))
+  const t = data.therapists.find((t) => t.id === who.id)
+  return {
+    title: `Orar – ${t?.name ?? who.id}${t?.room ? ` (${t.room})` : ''}`,
+    head: HEAD.therapistTimetable,
+    rows: sessions.map((s) => [...time(s), s.childIds.map((id) => initials.get(id) ?? id).join(' + '), s.note ?? '']),
+  }
 }
 
 /** All children's timetables as one CSV, one row per session; the BOM makes Excel read the diacritics. */
 export function buildChildTimetablesCsv(data: PlannerData, week: Week): string {
-  const therapists = new Map(data.therapists.map((t) => [t.id, t]))
   const escape = (value: string) => `"${value.replaceAll('"', '""')}"`
   const rows = [['Copil', ...HEAD.childTimetable]]
   data.children.forEach((child) => {
-    childSessions(week, child.id).forEach((s) => {
-      const t = therapists.get(s.therapistId)
-      rows.push([child.initials, dayName(s.day), formatTime(s.start), formatTime(s.end), t?.name ?? s.therapistId, t?.room ?? '', s.note ?? ''])
-    })
+    personTimetable(data, week, { kind: 'child', id: child.id }).rows.forEach((r) => rows.push([child.initials, ...r]))
   })
   return `\uFEFF${rows.map((row) => row.map(escape).join(',')).join('\r\n')}`
 }
 
+/** A sheet with the table's title, header and rows. */
+export function writeTimetableSheet(wb: ExcelJS.Workbook, name: string, table: Timetable) {
+  const ws = wb.addWorksheet(name)
+  ws.addRow([table.title]).font = { bold: true }
+  ws.addRow(table.head).font = { bold: true }
+  table.rows.forEach((r) => ws.addRow(r))
+  table.head.forEach((_, c) => (ws.getColumn(c + 1).width = c === table.head.length - 1 ? 24 : 16))
+}
+
 /** One sheet per child: that child's sessions in the week, in day and time order. */
 export function writeChildTimetables(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
-  const therapists = new Map(data.therapists.map((t) => [t.id, t]))
-
   data.children.forEach((child, i) => {
     // Excel sheet names: max 31 chars, none of \ / * ? : [ ]; ids are unique, so only truncation can clash.
     const base = `${child.initials} – ${child.id}`.replace(/[\\/*?:[\]]/g, ' ').trim().slice(0, 31) || `Copil ${i + 1}`
     const name = wb.getWorksheet(base) ? `${base.slice(0, 26)} ${i + 1}` : base
-
-    const ws = wb.addWorksheet(name)
-    ws.addRow([`Orarul lui ${child.initials}`]).font = { bold: true }
-    ws.addRow(HEAD.childTimetable).font = { bold: true }
-    childSessions(week, child.id).forEach((s) => {
-      const t = therapists.get(s.therapistId)
-      ws.addRow([dayName(s.day), formatTime(s.start), formatTime(s.end), t?.name ?? s.therapistId, t?.room ?? '', s.note ?? ''])
-    })
-    ;[14, 16, 16, 18, 16, 24].forEach((w, c) => (ws.getColumn(c + 1).width = w))
+    writeTimetableSheet(wb, name, personTimetable(data, week, { kind: 'child', id: child.id }))
   })
 }

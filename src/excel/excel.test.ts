@@ -6,7 +6,7 @@ import { hm } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
 import type { Block, Compat, PlannerData, Week } from '../model/types'
 import { AAT_NOTES } from './aat'
-import { exportChildTimetables, exportChildTimetablesCsv, exportXlsx, importXlsx, mergeOrar } from './index'
+import { exportChildTimetables, exportChildTimetablesCsv, exportPersonTimetable, exportXlsx, importXlsx, mergeOrar, personTimetable } from './index'
 import { SHEETS } from './export'
 import { shapeError } from './shape'
 
@@ -119,6 +119,23 @@ describe('exportXlsx', () => {
     const sheet = wb.worksheets.find((item) => item.name.includes(firstChild.initials))
     const matching = demoWeek.sessions.filter((session) => session.childIds.includes(firstChild.id))
     expect(sheet?.rowCount).toBe(matching.length + 2)
+  })
+
+  it('exports one therapist or one child alone, sorted by day and time', async () => {
+    const t = demoData.therapists[0]
+    const mine = demoWeek.sessions.filter((s) => s.therapistId === t.id)
+    const table = personTimetable(demoData, demoWeek, { kind: 'therapist', id: t.id })
+    expect(table.head).toEqual(['Zi', 'Început', 'Sfârșit', 'Copii', 'Notă'])
+    expect(table.rows).toHaveLength(mine.length)
+    const first = [...mine].sort((a, b) => a.day - b.day || a.start - b.start)[0]
+    expect(table.rows[0][1]).toBe(`${String(Math.floor(first.start / 60)).padStart(2, '0')}:${String(first.start % 60).padStart(2, '0')}`)
+
+    const child = demoData.children[0]
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportPersonTimetable(demoData, demoWeek, { kind: 'child', id: child.id })).arrayBuffer())
+    expect(wb.worksheets).toHaveLength(1)
+    expect(wb.worksheets[0].getCell(1, 1).value).toBe(`Orarul lui ${child.initials}`)
+    expect(wb.worksheets[0].rowCount).toBe(demoWeek.sessions.filter((s) => s.childIds.includes(child.id)).length + 2)
   })
 
   it('exports child timetables as CSV', async () => {

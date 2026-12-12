@@ -31,6 +31,7 @@ Times are minutes since midnight in 30-minute steps. Days are 0–4 (Luni–Vine
 - `importXlsx(file): { data, week, warnings[] }` reads either the original AAT layout ("Demo 10 copii" style: therapist blocks, pairs of day columns, `HH.MM-HH.MM Initials` text) or our export. From the AAT layout, compatibility is derived from the pairs seen in the week, and red cells with an explicit time become blocks; anything ambiguous goes into `warnings`.
 - `exportXlsx(data, week): Blob` writes an "Orar" sheet in the AAT visual layout (red fills for blocks), plus data sheets (Terapeuți, Copii, Compatibilități, Grupuri, Blocaje) for a lossless round trip.
 - `exportChildTimetables(data, week): Blob` writes one sheet per child (day, start, end, therapist, room, note), sorted by day and time. Export only; it is not read back.
+- `exportPersonTimetable(data, week, { kind, id }): Blob` writes one child's or one therapist's timetable on a single sheet, to send to that person alone. Export only.
 - Reason codes map to Romanian strings in the UI.
 
 ## Look and feel

@@ -1,11 +1,13 @@
 import ExcelJS from 'exceljs'
 import type { PlannerData, Week } from '../model/types'
 import { importAat } from './aat'
-import { buildChildTimetablesCsv, writeChildTimetables, writeWorkbook } from './export'
+import { buildChildTimetablesCsv, personTimetable, writeChildTimetables, writeTimetableSheet, writeWorkbook } from './export'
+import type { Person } from './export'
 import { importOwn, isOwnExport } from './own'
 import { shapeError } from './shape'
 
-export { childSessions } from './export'
+export { personTimetable } from './export'
+export type { Person, Timetable } from './export'
 export { mergeOrar } from './own'
 
 export interface ImportResult {
@@ -44,6 +46,13 @@ export async function exportXlsx(data: PlannerData, week: Week): Promise<Blob> {
 export async function exportChildTimetables(data: PlannerData, week: Week): Promise<Blob> {
   const wb = new ExcelJS.Workbook()
   writeChildTimetables(wb, data, week)
+  return toBlob(wb)
+}
+
+/** One child's or therapist's timetable, to send to that person alone. */
+export async function exportPersonTimetable(data: PlannerData, week: Week, who: Person): Promise<Blob> {
+  const wb = new ExcelJS.Workbook()
+  writeTimetableSheet(wb, 'Orar', personTimetable(data, week, who))
   return toBlob(wb)
 }
 

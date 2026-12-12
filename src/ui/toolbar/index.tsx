@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { childSessions, exportChildTimetables, exportChildTimetablesCsv, exportXlsx } from '../../excel'
+import { exportChildTimetables, exportChildTimetablesCsv, exportPersonTimetable, exportXlsx, personTimetable } from '../../excel'
 import type { ShowToast } from '../toast'
-import type { ImportResult } from '../../excel'
-import { DAY_NAMES, DAYS, formatTime } from '../../model'
+import type { ImportResult, Person, Timetable } from '../../excel'
+import { DAY_NAMES, DAYS } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
 import { isAbsent } from '../../state'
 import type { DemoName } from '../../state'
@@ -49,8 +49,8 @@ export function Toolbar(props: Props) {
   const { data, hasProposal, generating, exportWeek, onImport, onResetDemo, onToggleAbsent, onGenerate, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  // The child timetable formats, listed inside the menu under "Exportă orarele copiilor".
-  const [formatsOpen, setFormatsOpen] = useState(false)
+  // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
+  const [openSub, setOpenSub] = useState<'children' | 'person' | null>(null)
 
   // Above phone width the "Fișier" popover drops down under its button; phones show it as a bottom sheet (CSS).
   useEffect(() => {
@@ -59,7 +59,7 @@ export function Toolbar(props: Props) {
     const place = (e: Event) => {
       const open = (e as ToggleEvent).newState === 'open'
       triggerRef.current?.setAttribute('aria-expanded', String(open))
-      if (!open) setFormatsOpen(false) // the menu always opens folded
+      if (!open) setOpenSub(null) // the menu always opens folded
       if (!open || matchMedia('(max-width: 40rem)').matches) return menu.style.removeProperty('inset')
       const r = triggerRef.current!.getBoundingClientRect()
       menu.style.inset = `${r.bottom + 4}px auto auto ${r.left}px`
@@ -70,11 +70,22 @@ export function Toolbar(props: Props) {
   const [picked, setTherapistId] = useState(data.therapists[0]?.id ?? '')
   // After an import or reset the picked therapist may be gone.
   const therapistId = data.therapists.some((t) => t.id === picked) ? picked : (data.therapists[0]?.id ?? '')
+  // One person's timetable, to send to them alone; the value is "child:<id>" or "therapist:<id>".
+  const [pickedPerson, setPerson] = useState('')
+  const people = [
+    ...data.children.map((c) => ({ value: `child:${c.id}`, label: c.initials })),
+    ...data.therapists.map((t) => ({ value: `therapist:${t.id}`, label: t.name })),
+  ]
+  const person = people.find((p) => p.value === pickedPerson) ?? people[0]
+  const who = (): Person => {
+    const at = person.value.indexOf(':')
+    return { kind: person.value.slice(0, at) as Person['kind'], id: person.value.slice(at + 1) }
+  }
   const [day, setDay] = useState<Day>(0)
   const absent = isAbsent(data, therapistId, day)
   const fileRef = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
-  const [busy, setBusy] = useState<'import' | 'export' | 'children' | null>(null)
+  const [busy, setBusy] = useState<'import' | 'export' | 'children' | 'person' | null>(null)
 
   async function readFile(file: File | undefined) {
     if (!file) return
@@ -89,7 +100,7 @@ export function Toolbar(props: Props) {
   }
 
   // Both exports write the open proposal if there is one, else the base week.
-  async function download(kind: 'export' | 'children', make: () => Promise<Blob>, fileName: string, ext: string, what: string) {
+  async function download(kind: 'export' | 'children' | 'person', make: () => Promise<Blob>, fileName: string, ext: string, what: string) {
     setBusy(kind)
     try {
       const url = URL.createObjectURL(await make())
@@ -107,23 +118,23 @@ export function Toolbar(props: Props) {
   }
   const weekLabel = hasProposal ? 'propunerea' : 'săptămâna de bază'
 
-  // PDF: a print-ready page in a new window; the browser's print dialog saves it as PDF.
-  function printChildren() {
-    const therapists = new Map(data.therapists.map((t) => [t.id, t]))
-    const sections = data.children.map((child) => {
-      const rows = childSessions(exportWeek, child.id).map((s) => {
-        const t = therapists.get(s.therapistId)
-        return `<tr><td>${DAY_NAMES[s.day]}</td><td>${formatTime(s.start)}–${formatTime(s.end)}</td><td>${escapeHtml(t?.name ?? s.therapistId)}</td><td>${escapeHtml(t?.room ?? '')}</td><td>${escapeHtml(s.note ?? '')}</td></tr>`
-      }).join('')
-      return `<section><h2>${escapeHtml(child.initials)}</h2><table><thead><tr><th>Zi</th><th>Interval</th><th>Terapeut</th><th>Sală</th><th>Notă</th></tr></thead><tbody>${rows || '<tr><td colspan="5">Nu există ședințe în această săptămână.</td></tr>'}</tbody></table></section>`
+  // PDF: a print-ready page in a new window; the browser's print dialog saves it as PDF, named after the title.
+  function printTimetables(title: string, tables: Timetable[]) {
+    const sections = tables.map((t) => {
+      const cells = (row: string[], tag: string) => row.map((v) => `<${tag}>${escapeHtml(v)}</${tag}>`).join('')
+      const rows = t.rows.map((r) => `<tr>${cells(r, 'td')}</tr>`).join('')
+      const empty = `<tr><td colspan="${t.head.length}">Nu există ședințe în această săptămână.</td></tr>`
+      return `<section>${tables.length > 1 ? `<h2>${escapeHtml(t.title)}</h2>` : ''}<table><thead><tr>${cells(t.head, 'th')}</tr></thead><tbody>${rows || empty}</tbody></table></section>`
     }).join('')
     const w = window.open('', '_blank')
     if (!w) return onNotify({ tone: 'error', text: 'Fereastra de imprimare a fost blocată. Permiteți ferestrele pop-up pentru acest site.' })
-    w.document.write(`<!doctype html><html lang="ro"><head><meta charset="utf-8"><title>Orarele copiilor</title><style>@page{size:A4;margin:12mm}body{font-family:Calibri,Arial,sans-serif;color:#000;margin:0}section{break-after:page}section:last-child{break-after:auto}h1{font-size:18pt}h2{font-size:14pt}table{border-collapse:collapse;width:100%;font-size:10pt}th,td{border:1px solid #777;padding:6px;text-align:left}th{background:#eee}@media print{button{display:none}}</style></head><body><h1>Orarele copiilor</h1>${sections}<button onclick="window.print()">Imprimă / Salvează ca PDF</button></body></html>`)
+    w.document.write(`<!doctype html><html lang="ro"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>@page{size:A4;margin:12mm}body{font-family:Calibri,Arial,sans-serif;color:#000;margin:0}section{break-after:page}section:last-child{break-after:auto}h1{font-size:18pt}h2{font-size:14pt}table{border-collapse:collapse;width:100%;font-size:10pt}th,td{border:1px solid #777;padding:6px;text-align:left}th{background:#eee}@media print{button{display:none}}</style></head><body><h1>${escapeHtml(title)}</h1>${sections}<button onclick="window.print()">Imprimă / Salvează ca PDF</button></body></html>`)
     w.document.close()
     w.focus()
-    onNotify({ text: 'Orarele s-au deschis într-o fereastră nouă: alegeți „Salvează ca PDF” în dialogul de imprimare.' })
+    onNotify({ text: 'Orarul s-a deschis într-o fereastră nouă: alegeți „Salvează ca PDF” în dialogul de imprimare.' })
   }
+  const printChildren = () =>
+    printTimetables('Orarele copiilor', data.children.map((c) => personTimetable(data, exportWeek, { kind: 'child', id: c.id })))
 
   return (
     <header className="toolbar">
@@ -170,11 +181,11 @@ export function Toolbar(props: Props) {
         {/* A disclosure, not a second popover: the formats open in place, inside the menu or the phone sheet. */}
         <button
           className="btn toolbar__sub"
-          aria-expanded={formatsOpen}
+          aria-expanded={openSub === 'children'}
           aria-controls="export-children-formats"
           aria-busy={busy === 'children'}
           disabled={!!busy}
-          onClick={() => setFormatsOpen((o) => !o)}
+          onClick={() => setOpenSub((o) => (o === 'children' ? null : 'children'))}
         >
           {busy === 'children' ? 'Se exportă…' : `Exportă orarele copiilor (${weekLabel})`}
         </button>
@@ -183,7 +194,7 @@ export function Toolbar(props: Props) {
           id="export-children-formats"
           role="group"
           aria-label="Formatul orarelor copiilor"
-          hidden={!formatsOpen}
+          hidden={openSub !== 'children'}
         >
           <button
             className="btn"
@@ -208,6 +219,48 @@ export function Toolbar(props: Props) {
           >
             CSV <span className="export-formats__hint">un tabel cu toți copiii</span>
           </button>
+        </div>
+        <button
+          className="btn toolbar__sub"
+          aria-expanded={openSub === 'person'}
+          aria-controls="export-person"
+          aria-busy={busy === 'person'}
+          disabled={!!busy || !person}
+          onClick={() => setOpenSub((o) => (o === 'person' ? null : 'person'))}
+        >
+          {busy === 'person' ? 'Se exportă…' : `Exportă un orar individual (${weekLabel})`}
+        </button>
+        <div className="export-formats" id="export-person" role="group" aria-label="Orar individual" hidden={openSub !== 'person' || !person}>
+          {person && (
+            <>
+              <label className="export-formats__person">
+                <span className="export-formats__hint">Pentru</span>
+                <select value={person.value} onChange={(e) => setPerson(e.target.value)}>
+                  <optgroup label="Copii">
+                    {data.children.map((c) => <option key={c.id} value={`child:${c.id}`}>{c.initials}</option>)}
+                  </optgroup>
+                  <optgroup label="Terapeuți">
+                    {data.therapists.map((t) => <option key={t.id} value={`therapist:${t.id}`}>{t.name}</option>)}
+                  </optgroup>
+                </select>
+              </label>
+              <button
+                className="btn"
+                onClick={() => download('person', () => exportPersonTimetable(data, exportWeek, who()), `orar-${person.label}`, 'xlsx', 'Exportul orarului')}
+              >
+                Excel <span className="export-formats__hint">un fișier de trimis</span>
+              </button>
+              <button
+                className="btn"
+                onClick={() => {
+                  const table = personTimetable(data, exportWeek, who())
+                  printTimetables(table.title, [table])
+                }}
+              >
+                PDF <span className="export-formats__hint">o pagină de imprimat</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
       <div className="toolbar__group" role="group" aria-labelledby="menu-demo">
