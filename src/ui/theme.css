@@ -1631,3 +1631,25 @@ select.ed-cell {
     outline-offset: -2px;
   }
 }
+
+.export-formats {
+  display: none;
+  gap: var(--space-2);
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius);
+  background: var(--sheet-bg);
+  color: var(--ink);
+  padding: var(--space-3);
+}
+
+.export-formats:popover-open {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(7rem, 1fr));
+}
+
+.export-formats h2 {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--space-1);
+}
+
+.toolbar__more-title {

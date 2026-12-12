@@ -78,7 +78,6 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
 
     // Green totals row: per-day hours and the week total, as in the original.
     for (let c = 1; c <= 11; c++) setFill(ws.getCell(top, c), FILL.totals)
-    ws.getCell(top, 1).value = { formula: `SUM(B${top}:K${top})` }
     DAYS.forEach((d) => {
       const col = letter(2 + 2 * d)
       ws.getCell(top, 2 + 2 * d).value = { formula: `SUM(${col}${first}:${col}${last})` }
@@ -116,6 +115,32 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
       hours.value = (typeof hours.value === 'number' ? hours.value : 0) + (s.end - s.start) / 60
     }
   })
+}
+
+export function buildChildTimetablesCsv(data: PlannerData, week: Week): string {
+  const therapists = new Map(data.therapists.map((t) => [t.id, t]))
+  const escape = (value: string | number) => `"${String(value).replaceAll('"', '""')}"`
+  const rows: (string | number)[][] = [['Copil', 'Zi', 'Început', 'Sfârșit', 'Terapeut', 'Sală', 'Notă']]
+
+  data.children.forEach((child) => {
+    week.sessions
+      .filter((session) => session.childIds.includes(child.id))
+      .sort((a, b) => a.day - b.day || a.start - b.start || a.end - b.end)
+      .forEach((session) => {
+        const therapist = therapists.get(session.therapistId)
+        rows.push([
+          child.initials,
+          DAY_NAMES[session.day],
+          formatTime(session.start),
+          formatTime(session.end),
+          therapist?.name ?? session.therapistId,
+          therapist?.room ?? '',
+          session.note ?? '',
+        ])
+      })
+  })
+
+  return `\uFEFF${rows.map((row) => row.map(escape).join(',')).join('\r\n')}`
 }
 
 export function writeChildTimetables(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {

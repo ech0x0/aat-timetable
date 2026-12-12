@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
-import { exportChildTimetables, exportXlsx } from '../../excel'
+import { exportChildTimetables, exportChildTimetablesCsv, exportXlsx } from '../../excel'
 import type { ImportResult } from '../../excel'
-import { DAY_NAMES, DAYS } from '../../model'
+import { DAY_NAMES, DAYS, formatTime } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
 import { isAbsent } from '../../state'
 import type { DemoName } from '../../state'
@@ -76,21 +76,58 @@ export function Toolbar(props: Props) {
     }
   }
 
-  async function exportChildren() {
+  async function exportChildren(format: 'excel' | 'pdf' | 'csv') {
     setBusy('children')
     try {
-      const url = URL.createObjectURL(await exportChildTimetables(data, exportWeek))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `orare-copii-AAT-${today()}.xlsx`
-      a.click()
-      URL.revokeObjectURL(url)
+      if (format === 'pdf') {
+        const therapists = new Map(data.therapists.map((t) => [t.id, t]))
+        const sections = data.children.map((child) => {
+          const rows = weekRows(exportWeek, child.id).map((session) => {
+            const therapist = therapists.get(session.therapistId)
+            return `<tr><td>${DAY_NAMES[session.day]}</td><td>${formatTime(session.start)}–${formatTime(session.end)}</td><td>${escapeHtml(therapist?.name ?? session.therapistId)}</td><td>${escapeHtml(therapist?.room ?? '')}</td><td>${escapeHtml(session.note ?? '')}</td></tr>`
+          }).join('')
+          return `<section><h2>${escapeHtml(child.initials)}</h2><table><thead><tr><th>Zi</th><th>Interval</th><th>Terapeut</th><th>Sală</th><th>Notă</th></tr></thead><tbody>${rows || '<tr><td colspan="5">Nu există ședințe în această săptămână.</td></tr>'}</tbody></table></section>`
+        }).join('')
+        const printWindow = window.open('', '_blank')
+        if (!printWindow) throw new Error('Fereastra de imprimare a fost blocată. Permiteți ferestrele pop-up.')
+        printWindow.document.write(`<!doctype html><html lang="ro"><head><meta charset="utf-8"><title>Orarele copiilor</title><style>@page{size:A4;margin:12mm}body{font-family:Calibri,Arial,sans-serif;color:#000;margin:0}section{break-after:page}section:last-child{break-after:auto}h1{font-size:18pt}h2{font-size:14pt}table{border-collapse:collapse;width:100%;font-size:10pt}th,td{border:1px solid #777;padding:6px;text-align:left}th{background:#eee}@media print{button{display:none}}</style></head><body><h1>Orarele copiilor</h1>${sections}<button onclick="window.print()">Imprimă / Salvează ca PDF</button></body></html>`)
+        printWindow.document.close()
+        printWindow.focus()
+      } else if (format === 'csv') {
+        const csv = await exportChildTimetablesCsv(data, exportWeek)
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+        downloadUrl(url, `orare-copii-AAT-${today()}.csv`)
+      } else {
+        const url = URL.createObjectURL(await exportChildTimetables(data, exportWeek))
+        downloadUrl(url, `orare-copii-AAT-${today()}.xlsx`)
+      }
     } catch (e) {
       alert(`Descărcarea orarelor copiilor nu a reușit: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setBusy(null)
     }
   }
+
+  function downloadUrl(url: string, filename: string) {
+    const a = document.createElement('a')
+    a.href = url
+    a.download = filename
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function weekRows(week: Week, childId: string) {
+    return week.sessions
+      .filter((session) => session.childIds.includes(childId))
+      .sort((a, b) => a.day - b.day || a.start - b.start || a.end - b.end)
+  }
+
+  const escapeHtml = (value: string) => value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#039;')
 
   return (
     <header className="toolbar">
@@ -121,9 +158,15 @@ export function Toolbar(props: Props) {
         <button className="btn" aria-busy={busy === 'export'} disabled={!!busy} onClick={exportFile}>
           {busy === 'export' ? 'Se exportă…' : hasProposal ? 'Exportă Excel (propunerea)' : 'Exportă Excel (săptămâna de bază)'}
         </button>
-        <button className="btn" aria-busy={busy === 'children'} disabled={!!busy} onClick={exportChildren}>
+        <button className="btn" popoverTarget="export-children-formats" aria-busy={busy === 'children'} disabled={!!busy}>
           {busy === 'children' ? 'Se descarcă…' : 'Descarcă orarele copiilor'}
         </button>
+        <div className="export-formats" id="export-children-formats" popover="auto">
+          <h2>Alegeți formatul</h2>
+          <button className="btn" disabled={!!busy} onClick={() => void exportChildren('excel')}>Excel (.xlsx)</button>
+          <button className="btn" disabled={!!busy} onClick={() => void exportChildren('pdf')}>PDF pentru imprimare</button>
+          <button className="btn" disabled={!!busy} onClick={() => void exportChildren('csv')}>CSV (.csv)</button>
+        </div>
       </div>
       <div className="toolbar__group">
         {DEMOS.map(([which, label, full]) => (
