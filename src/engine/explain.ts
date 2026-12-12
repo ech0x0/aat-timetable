@@ -80,10 +80,13 @@ export function explainUncovered(session: Session, week: Session[], data: Planne
   }
   const compatible = data.therapists.filter((t) => isCompatible({ therapistId: t.id, childIds: session.childIds }, ctx))
 
+  // Slots inside the child's availability come first, so the reason shown is what blocks inside that window;
+  // "childUnavailable" is the reason only when no slot that day fits the child at all.
+  const outside = (x: Scored) => (x.codes.includes('childUnavailable') ? 1 : 0)
   const therapists = compatible.flatMap((t) => {
     const best = slots(t.id, session.day).sort((a, b) =>
-      cmp([a.hard, a.codes.length, a.over, Math.abs(a.s.start - session.start), a.s.start],
-        [b.hard, b.codes.length, b.over, Math.abs(b.s.start - session.start), b.s.start]))[0]
+      cmp([outside(a), a.hard, a.codes.length, a.over, Math.abs(a.s.start - session.start), a.s.start],
+        [outside(b), b.hard, b.codes.length, b.over, Math.abs(b.s.start - session.start), b.s.start]))[0]
     return best ? [{ therapistId: t.id, reasons: best.codes, slot: best.s }] : []
   })
 

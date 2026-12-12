@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_END, DAY_START, DAYS, demoData, hm } from '../../model'
+import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm, placedSessions } from '../../model'
 import type { Day, PlannerData, Session } from '../../model'
-import { explainUncovered } from '../../engine'
+import { explainUncovered, generate } from '../../engine'
 import { whyNot } from './whyNot'
 
 const absent = (d: PlannerData, therapistId: string, day: Day): PlannerData => ({
@@ -36,5 +36,24 @@ describe('whyNot', () => {
     expect(lines[0]).toMatch(/^A\.A\.: ocupat 08:00–13:00/)
     const none = { ...data, compat: data.compat.filter((c) => c.childId !== 'db') }
     expect(whyNot(s, week, none, explainUncovered(s, week, none)).lines).toEqual(['Niciun terapeut nu este compatibil cu D.B.'])
+  })
+
+  it('names what blocks inside the child\'s window, not the window itself', () => {
+    // A.S. only with A.A., only Tuesday and Friday 14:00-16:00; A.A. fills that window with A.S.'s other sessions.
+    const data: PlannerData = {
+      ...demoData,
+      compat: demoData.compat.filter((c) => c.childId !== 'as' || c.therapistId === 'aa'),
+      children: demoData.children.map((c) =>
+        c.id === 'as' ? { ...c, availability: ([1, 4] as Day[]).map((day) => ({ day, start: hm(14), end: hm(16) })) } : c),
+    }
+    const p = generate(demoWeek, data)
+    const week = placedSessions(p)
+    const uncovered = p.filter((i) => i.status === 'uncovered')
+    expect(uncovered.length).toBeGreaterThan(0)
+    for (const i of uncovered) {
+      const [line] = whyNot(i.session, week, data, explainUncovered(i.session, week, data)).lines
+      expect(line).toMatch(/^A\.A\.: ocupat \d\d:\d\d–\d\d:\d\d; A\.S\. are altă ședință/)
+      expect(line).not.toMatch(/vine doar/)
+    }
   })
 })
