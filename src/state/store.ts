@@ -180,6 +180,28 @@ export function releaseDay(week: Week, therapistId: string, day: Day): Week {
 }
 
 /**
+ * "Plasează oricum": the uncovered or unplaced session `id` goes to `at` (a slot from explainUncovered that
+ * may bend a cap or a child's wait), pinned, under its own id. An open proposal shows it as kept; it is
+ * patched rather than regenerated, so an Optimizează proposal keeps its improvements and the bent cap
+ * does not push another session off that day.
+ */
+export function placeAnyway(state: AppState, id: string, at: Session): AppState {
+  const placed: Session = { ...at, id, pinned: true }
+  const inWeek = state.week.sessions.some((s) => s.id === id)
+  return {
+    ...state,
+    week: {
+      ...state.week,
+      sessions: inWeek ? state.week.sessions.map((s) => (s.id === id ? placed : s)) : [...state.week.sessions, placed],
+      ...(state.week.unplaced && { unplaced: state.week.unplaced.filter((s) => s.id !== id) }),
+    },
+    unplacedReasons: Object.fromEntries(Object.entries(state.unplacedReasons).filter(([k]) => k !== id)),
+    proposal: state.proposal?.map((i) =>
+      i.status === 'uncovered' && i.session.id === id ? { session: placed, status: 'kept' as const, reasons: [] } : i) ?? null,
+  }
+}
+
+/**
  * The proposal becomes the base week. Uncovered sessions are kept in `week.unplaced` at their
  * original slot, with their reasons, so the next generate() retries them. Fixed pauses the new week
  * no longer needs (see unneededPauses) are removed.

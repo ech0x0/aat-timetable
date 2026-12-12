@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Day, Minutes, PlannerData } from '../model/types'
+import type { Day, Minutes, PlannerData, Session } from '../model/types'
 import type { ImportResult } from '../excel'
 import {
-  addSession, applyImport, approve, checkState, loadState, removeSession, resetDemo, saveState, setBlocked, togglePause, unpin,
+  addSession, applyImport, approve, checkState, loadState, placeAnyway, removeSession, resetDemo, saveState, setBlocked, togglePause, unpin,
 } from './store'
 import { backToUsual, editShared, markAbsent, onView, propose, setView } from './weeks'
 import { fetchRemote, putRemote, remoteSaver } from './remote'
@@ -95,6 +95,8 @@ export function useAppState() {
     addSession: (n: NewSession) => onScreen((s) => ({ ...s, week: addSession(s.week, n).week, proposal: null })),
     removeSession: (id: string) => onScreen((s) => ({ ...s, week: removeSession(s.week, id), proposal: null })),
     unpin: (id: string) => onScreen((s) => ({ ...s, week: unpin(s.week, id), proposal: null })),
+    // Keeps the open proposal: it is patched to show the placed session as kept.
+    placeAnyway: (id: string, at: Session) => onScreen((s) => placeAnyway(s, id, at)),
     editData: (data: PlannerData) => setState((s) => editShared(s, data)),
     // Generează repairs only what broke; Optimizează may improve the whole week.
     generate: () => setState((s) => propose(s)),
