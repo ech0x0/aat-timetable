@@ -1,6 +1,6 @@
 # Manual sessions: place by hand, pin, release
 
-Date: 2026-12-12. Status: awaiting approval.
+Date: 2026-12-12. Status: approved 2026-12-12; updated after PR #2 (toasts with undo).
 
 ## Intent
 
@@ -34,7 +34,6 @@ generated session that should not be there.
   mean reworking the table layout.) *Builder-check call.*
 - Removing sessions from the Neplasate panel: they are not in the grid and are not generated placements.
   *Builder-check call.*
-- Undo.
 
 ## Anti-goals
 
@@ -91,8 +90,12 @@ grid shows them on the cell itself: a small warning mark in the pinned cell, and
 - **Warning:** before adding, run the existing hard-rule check of the new session against the week. If any
   hard code fires, show a modal listing each rule with the existing `REASON_TAGS`/`REASONS` texts, buttons
   **Anulează** (focused) and **Continuă**. Soft codes (child gap) do not warn.
-- **Popover for a session:** session text and therapist; **Elimină ședința** (asks for confirmation in place:
-  "Eliminați ședința?" **Anulează** / **Elimină**); for a pinned one also **Eliberează**.
+- **Popover for a session:** session text and therapist; **Elimină ședința**; for a pinned one also
+  **Eliberează**.
+- **Feedback:** every one of these edits (add, remove, release, block, unblock) answers with a toast that
+  offers **Anulează**, through the existing `useToasts` + `undoable` pattern (DESIGN.md, Toasts), instead of
+  an inline confirmation. The rule warning stays a modal, because the user asked to choose before the
+  session is added.
 - Any of these edits drops an open proposal, like every other edit today (in practice none is open, since the
   grid is read-only then).
 
