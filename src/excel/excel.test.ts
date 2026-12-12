@@ -6,7 +6,7 @@ import { hm } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
 import type { Block, Compat, PlannerData, Week } from '../model/types'
 import { AAT_NOTES } from './aat'
-import { exportXlsx, importXlsx } from './index'
+import { exportChildTimetables, exportXlsx, importXlsx } from './index'
 import { shapeError } from './shape'
 
 const docs = () => {
@@ -82,6 +82,18 @@ describe('exportXlsx', () => {
     expect(week.sessions).toEqual(demoWeek.sessions)
     expect(sortBlocks(back.blocks)).toEqual(sortBlocks(data.blocks))
     expect(warnings.filter((w) => !AAT_NOTES.includes(w))).toEqual([])
+  })
+
+  it('exports one timetable sheet for every child', async () => {
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportChildTimetables(demoData, demoWeek)).arrayBuffer())
+
+    expect(wb.worksheets).toHaveLength(demoData.children.length)
+
+    const firstChild = demoData.children[0]
+    const sheet = wb.worksheets.find((item) => item.name.includes(firstChild.initials))
+    const matching = demoWeek.sessions.filter((session) => session.childIds.includes(firstChild.id))
+    expect(sheet?.rowCount).toBe(matching.length + 2)
   })
 })
 

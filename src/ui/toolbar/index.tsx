@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { exportXlsx } from '../../excel'
+import { exportChildTimetables, exportXlsx } from '../../excel'
 import type { ImportResult } from '../../excel'
 import { DAY_NAMES, DAYS } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
@@ -46,7 +46,7 @@ export function Toolbar(props: Props) {
   const absent = isAbsent(data, therapistId, day)
   const fileRef = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
-  const [busy, setBusy] = useState<'import' | 'export' | null>(null)
+  const [busy, setBusy] = useState<'import' | 'export' | 'children' | null>(null)
 
   async function readFile(file: File | undefined) {
     if (!file) return
@@ -71,6 +71,22 @@ export function Toolbar(props: Props) {
       URL.revokeObjectURL(url)
     } catch (e) {
       alert(`Exportul nu a reușit: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function exportChildren() {
+    setBusy('children')
+    try {
+      const url = URL.createObjectURL(await exportChildTimetables(data, exportWeek))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `orare-copii-AAT-${today()}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      alert(`Descărcarea orarelor copiilor nu a reușit: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setBusy(null)
     }
@@ -104,6 +120,9 @@ export function Toolbar(props: Props) {
         </button>
         <button className="btn" aria-busy={busy === 'export'} disabled={!!busy} onClick={exportFile}>
           {busy === 'export' ? 'Se exportă…' : hasProposal ? 'Exportă Excel (propunerea)' : 'Exportă Excel (săptămâna de bază)'}
+        </button>
+        <button className="btn" aria-busy={busy === 'children'} disabled={!!busy} onClick={exportChildren}>
+          {busy === 'children' ? 'Se descarcă…' : 'Descarcă orarele copiilor'}
         </button>
       </div>
       <div className="toolbar__group">

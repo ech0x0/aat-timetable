@@ -83,6 +83,7 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
       const col = letter(2 + 2 * d)
       ws.getCell(top, 2 + 2 * d).value = { formula: `SUM(${col}${first}:${col}${last})` }
     })
+    ws.getCell(top, 1).value = { formula: `SUM(B${top}:K${top})` }
     for (let r = first; r <= last; r++) {
       setFill(ws.getCell(r, 1), i % 2 ? FILL.nameAlt : FILL.name)
       DAYS.forEach((d) => setFill(ws.getCell(r, 2 + 2 * d), FILL.hours))
@@ -114,5 +115,42 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
       const hours = ws.getCell(at(s.start), 2 + 2 * s.day)
       hours.value = (typeof hours.value === 'number' ? hours.value : 0) + (s.end - s.start) / 60
     }
+  })
+}
+
+export function writeChildTimetables(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
+  const therapists = new Map(data.therapists.map((t) => [t.id, t]))
+
+  data.children.forEach((child, index) => {
+    const baseName = `${child.initials} – ${child.id}`
+    let name = baseName.replace(/[\\/*?:\[\]]/g, ' ').trim().slice(0, 31) || `Copil ${index + 1}`
+    if (wb.getWorksheet(name)) {
+      name = `${name.slice(0, 28)} ${index + 1}`
+    }
+
+    const ws = wb.addWorksheet(name)
+    ws.addRow([`Orarul lui ${child.initials}`]).font = { bold: true }
+    ws.addRow(['Zi', 'Început', 'Sfârșit', 'Terapeut', 'Sală', 'Notă'])
+
+    week.sessions
+      .filter((session) => session.childIds.includes(child.id))
+      .sort((a, b) => a.day - b.day || a.start - b.start || a.end - b.end)
+      .forEach((session) => {
+        const therapist = therapists.get(session.therapistId)
+        ws.addRow([
+          DAY_NAMES[session.day],
+          formatTime(session.start),
+          formatTime(session.end),
+          therapist?.name ?? session.therapistId,
+          therapist?.room ?? '',
+          session.note ?? '',
+        ])
+      })
+
+    ws.columns.forEach((column) => {
+      column.width = 18
+    })
+    ws.getColumn(1).width = 14
+    ws.getColumn(6).width = 24
   })
 }
