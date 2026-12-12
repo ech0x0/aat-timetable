@@ -6,7 +6,7 @@ import { hm } from '../model/constants'
 import { demoData, demoWeek } from '../model/demo'
 import type { Block, Compat, PlannerData, Week } from '../model/types'
 import { AAT_NOTES } from './aat'
-import { exportChildTimetables, exportXlsx, importXlsx } from './index'
+import { exportChildTimetables, exportChildTimetablesCsv, exportXlsx, importXlsx } from './index'
 import { shapeError } from './shape'
 
 const docs = () => {
@@ -94,6 +94,13 @@ describe('exportXlsx', () => {
     const sheet = wb.worksheets.find((item) => item.name.includes(firstChild.initials))
     const matching = demoWeek.sessions.filter((session) => session.childIds.includes(firstChild.id))
     expect(sheet?.rowCount).toBe(matching.length + 2)
+  })
+
+  it('exports child timetables as CSV', async () => {
+    const csv = await exportChildTimetablesCsv(demoData, demoWeek)
+    expect(csv.startsWith('\uFEFF"Copil"')).toBe(true)
+    expect(csv).toContain('"Zi"')
+    expect(csv).toContain('"Terapeut"')
   })
 })
 

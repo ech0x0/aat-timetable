@@ -1,10 +1,11 @@
 import ExcelJS from 'exceljs'
 import type { PlannerData, Week } from '../model/types'
 import { importAat } from './aat'
-import { writeChildTimetables, writeWorkbook } from './export'
+import { buildChildTimetablesCsv, writeChildTimetables, writeWorkbook } from './export'
 import { importOwn, isOwnExport } from './own'
 import { shapeError } from './shape'
 
+export { childSessions } from './export'
 export { mergeOrar } from './own'
 
 export interface ImportResult {
@@ -48,4 +49,9 @@ export async function exportChildTimetables(data: PlannerData, week: Week): Prom
 
 async function toBlob(wb: ExcelJS.Workbook): Promise<Blob> {
   return new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+}
+
+/** Builds the CSV export for individual timetables. */
+export async function exportChildTimetablesCsv(data: PlannerData, week: Week): Promise<string> {
+  return buildChildTimetablesCsv(data, week)
 }
