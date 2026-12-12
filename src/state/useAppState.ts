@@ -4,7 +4,8 @@ import type { Day, Minutes, PlannerData } from '../model/types'
 import { pruneWeek } from '../ui/editors/edits'
 import type { ImportResult } from '../excel'
 import {
-  addSession, applyImport, approve, checkState, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState, setBlocked, toggleAbsent, unpin,
+  addSession, applyImport, approve, checkState, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState, setBlocked, toggleAbsent, togglePause,
+  unpin,
 } from './store'
 import { fetchRemote, putRemote, remoteSaver } from './remote'
 import type { SyncStatus } from './remote'
@@ -94,8 +95,10 @@ export function useAppState() {
         week: isAbsent(s.data, therapistId, day) ? s.week : releaseDay(s.week, therapistId, day),
         proposal: null,
       })),
-    setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean) =>
-      undoable((s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked), proposal: null })),
+    setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind?: 'roșu' | 'pauză') =>
+      undoable((s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked, kind), proposal: null })),
+    togglePause: (therapistId: string, day: Day) =>
+      undoable((s) => ({ ...s, data: togglePause(s.data, therapistId, day), proposal: null })),
     addSession: (n: NewSession) => undoable((s) => ({ ...s, week: addSession(s.week, n).week, proposal: null })),
     removeSession: (id: string) => undoable((s) => ({ ...s, week: removeSession(s.week, id), proposal: null })),
     unpin: (id: string) => undoable((s) => ({ ...s, week: unpin(s.week, id), proposal: null })),

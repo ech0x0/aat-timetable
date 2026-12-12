@@ -9,6 +9,8 @@ export const REASONS: Record<ReasonCode, string> = {
   incompatible: 'Niciun terapeut liber nu este compatibil cu copilul.',
   dailyCap: 'S-ar depăși limita zilnică de ore a terapeutului.',
   weeklyCap: 'S-ar depăși limita săptămânală de ore a terapeutului.',
+  noPause:
+    'Pauza terapeutului: fie lucrează 5 ore sau mai mult fără o pauză de 30 de minute, fie nu are loc între 11:00 și 15:00 pentru pauza din acea zi. Generează o mută ședința doar dacă asta nu lasă ședințe neacoperite și nu lungește pauzele copiilor (avertisment, nu blochează).',
   forbiddenGroup: 'Copiii din grup nu au voie să lucreze împreună.',
   childGap: 'Copilul are o pauză de peste 30 de minute între ședințe (avertisment, nu blochează).',
   noFreeSlot: 'Nu există niciun interval liber potrivit în săptămână.',
@@ -25,6 +27,7 @@ export const REASON_TAGS: Record<ReasonCode, string> = {
   incompatible: 'Niciun terapeut compatibil',
   dailyCap: 'Limită zilnică',
   weeklyCap: 'Limită săptămânală',
+  noPause: 'Fără pauză',
   forbiddenGroup: 'Grup interzis',
   childGap: 'Pauză lungă',
   noFreeSlot: 'Niciun interval liber',

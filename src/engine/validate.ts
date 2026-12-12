@@ -1,5 +1,6 @@
 import { STEP } from '../model/constants'
 import type { Child, PlannerData, ReasonCode, Session, Therapist, Violation, Week } from '../model/types'
+import { pauseOk } from './pauses'
 import { therapistTotals } from './totals'
 
 /** Display and tie-break order of reason codes. */
@@ -12,6 +13,7 @@ export const CODE_ORDER: ReasonCode[] = [
   'forbiddenGroup',
   'dailyCap',
   'weeklyCap',
+  'noPause',
   'childGap',
   'noFreeSlot',
   'balance',
@@ -19,10 +21,11 @@ export const CODE_ORDER: ReasonCode[] = [
 ]
 
 /**
- * Soft codes are reported by validate but never make the generator move or reject a session.
+ * Soft codes are reported by validate but never make the generator reject a session: it only moves
+ * sessions to fix them when nothing else gets worse (closeGaps, makePauses).
  * The source sheet omits sessions with other therapists, so gaps in a base week are expected.
  */
-export const isHard = (code: ReasonCode) => code !== 'childGap'
+export const isHard = (code: ReasonCode) => code !== 'childGap' && code !== 'noPause'
 
 export interface Ctx {
   data: PlannerData
@@ -102,13 +105,16 @@ export function capCodes(s: Session, others: Session[], ctx: Ctx): ReasonCode[] 
 
 /** Unique hard reason codes, in CODE_ORDER, that stop `s` from joining `others`. */
 export function hardCodes(s: Session, others: Session[], ctx: Ctx, allowGroups = true): ReasonCode[] {
-  const codes = new Set<ReasonCode>([...sessionViolations(s, others, ctx, allowGroups).map((v) => v.code), ...capCodes(s, others, ctx)])
+  const codes = new Set<ReasonCode>([
+    ...sessionViolations(s, others, ctx, allowGroups).map((v) => v.code),
+    ...capCodes(s, others, ctx),
+  ])
   return CODE_ORDER.filter((c) => codes.has(c) && isHard(c))
 }
 
 /**
  * Checks a week against every constraint: blocked time, therapist overlap, child overlap,
- * child availability, compatibility, daily/weekly caps, forbidden groups and child gaps over 30 minutes.
+ * child availability, compatibility, daily/weekly caps, therapist pauses, forbidden groups and child gaps over 30 minutes.
  * An empty result means the week is valid.
  */
 export function validate(week: Week, data: PlannerData): Violation[] {
@@ -126,6 +132,11 @@ export function validate(week: Week, data: PlannerData): Violation[] {
       if (over) out.push({ code: 'dailyCap', sessionId: last(daySessions).id, therapistId: t.id, day: daySessions[0].day })
     })
     if (totals.weekOver) out.push({ code: 'weeklyCap', sessionId: last(own).id, therapistId: t.id })
+    // Pauses: one violation per day without room for one, on its last session (like the caps).
+    for (const day of new Set(own.map((s) => s.day))) {
+      const daySessions = own.filter((s) => s.day === day)
+      if (!pauseOk(t.id, day, daySessions, data)) out.push({ code: 'noPause', sessionId: last(daySessions).id, therapistId: t.id, day })
+    }
   }
 
   // Gaps: a child waiting more than 30 minutes between two sessions on the same day.

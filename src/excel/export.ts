@@ -14,6 +14,7 @@ export const SHEETS = {
   blocks: 'Blocaje',
   sessions: 'Ședințe',
   unplaced: 'Neplasate',
+  pauses: 'Pauze',
 } as const
 
 export const HEAD = {
@@ -22,6 +23,7 @@ export const HEAD = {
   compat: ['ID copil', 'ID terapeut'],
   groups: ['Tip', 'Copii (ID)'],
   blocks: ['ID terapeut', 'Zi', 'Început', 'Sfârșit', 'Tip'],
+  pauses: ['ID terapeut', 'Zi', 'Minute'],
   sessions: ['ID', 'Zi', 'Început', 'Sfârșit', 'ID terapeut', 'Copii (ID)', 'Notă', 'Fixată'],
   childTimetable: ['Zi', 'Început', 'Sfârșit', 'Terapeut', 'Sală', 'Notă'],
   therapistTimetable: ['Zi', 'Început', 'Sfârșit', 'Copii', 'Notă'],
@@ -53,6 +55,8 @@ export function writeWorkbook(wb: ExcelJS.Workbook, data: PlannerData, week: Wee
     ...data.groups.forbidden.map((g) => ['interzis', g.join(', ')]),
   ])
   table(SHEETS.blocks, HEAD.blocks, data.blocks.map((b) => [b.therapistId, dayName(b.day), formatTime(b.start), formatTime(b.end), b.kind]))
+  // Flexible pauses have no time, so they live only here, not on the Orar sheet; written only when present, to round-trip.
+  if (data.pauses) table(SHEETS.pauses, HEAD.pauses, data.pauses.map((p) => [p.therapistId, dayName(p.day), p.minutes]))
   table(SHEETS.sessions, HEAD.sessions, week.sessions.map(sessionRow))
   // Written only when the week has the field, so `unplaced: []` and a missing field both round-trip.
   if (week.unplaced) table(SHEETS.unplaced, HEAD.sessions, week.unplaced.map(sessionRow))

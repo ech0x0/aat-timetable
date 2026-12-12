@@ -39,7 +39,8 @@ export interface GridEdit {
   addSession: (s: NewSession) => void
   removeSession: (s: Session) => void
   unpin: (s: Session) => void
-  setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean) => void
+  /** Sets or clears red time (`roșu`) or a fixed pause (`pauză`) over the range. */
+  setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind?: 'roșu' | 'pauză') => void
 }
 
 /** A selection being dragged: rows `from..to` of one therapist's day, inside the free run it started in. */
@@ -380,7 +381,12 @@ function TherapistBlock({
         )
         break
       case 'pauză':
-        session = <td key={key('s')} data-d={day} className="tt-session tt-session--pause" rowSpan={span}>pauză</td>
+        session = (
+          <td key={key('s')} data-d={day} className="tt-session tt-session--pause" rowSpan={span} {...paint(day, cell.row)}>
+            {!cell.cont && 'pauză'}
+            {slotButton(day, cell.row, 'Pauză')}
+          </td>
+        )
         break
       case 'absent':
         session = <td key={key('s')} data-d={day} className="tt-session tt-session--absent" rowSpan={span}>Absent</td>

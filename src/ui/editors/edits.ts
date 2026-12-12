@@ -83,12 +83,13 @@ export const updateTherapist = (data: PlannerData, id: string, patch: Partial<Om
   therapists: data.therapists.map((t) => (t.id === id ? { ...t, ...patch } : t)),
 })
 
-/** Drops the therapist with its compatibilities and blocks. Its sessions are pruneWeek's job. */
+/** Drops the therapist with its compatibilities, blocks and pauses. Its sessions are pruneWeek's job. */
 export const removeTherapist = (data: PlannerData, id: string): PlannerData => ({
   ...data,
   therapists: data.therapists.filter((t) => t.id !== id),
   compat: data.compat.filter((c) => c.therapistId !== id),
   blocks: data.blocks.filter((b) => b.therapistId !== id),
+  ...(data.pauses && { pauses: data.pauses.filter((p) => p.therapistId !== id) }),
 })
 
 /** A new child, available Monday to Friday for the whole day. */

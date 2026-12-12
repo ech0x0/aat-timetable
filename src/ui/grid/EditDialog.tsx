@@ -21,7 +21,7 @@ interface Props {
 
 /**
  * The grid's edit dialog. For slots: put a child there (pinned), with a warning listing the broken
- * rules before it is added anyway, or block / unblock the range. For a session: remove it, or
+ * rules before it is added anyway, block / unblock the range, or mark / clear a fixed pause. For a session: remove it, or
  * release its pin.
  */
 export function EditDialog({ data, week, target, edit, onClose }: Props) {
@@ -63,7 +63,10 @@ function SlotsView({ data, week, target, edit, close, therapist }: ViewProps & {
   // Compatible children first, each group in data order.
   const children = [...data.children].sort((a, b) => Number(compatible(b.id)) - Number(compatible(a.id)))
   const ends = Array.from({ length: (maxEnd - start) / STEP }, (_, i) => start + (i + 1) * STEP)
-  const hasRed = data.blocks.some((b) => b.therapistId === therapistId && b.day === day && b.kind === 'roșu' && b.start < end && start < b.end)
+  const has = (kind: 'roșu' | 'pauză') =>
+    data.blocks.some((b) => b.therapistId === therapistId && b.day === day && b.kind === kind && b.start < end && start < b.end)
+  const hasRed = has('roșu')
+  const hasPause = has('pauză')
   const session = { therapistId, day, start, end, childIds: [childId] }
 
   const add = () => {
@@ -126,6 +129,15 @@ function SlotsView({ data, week, target, edit, close, therapist }: ViewProps & {
           }}
         >
           {hasRed ? 'Deblochează' : 'Marchează blocat'}
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            edit.setBlocked(therapistId, day, start, end, !hasPause, 'pauză')
+            close()
+          }}
+        >
+          {hasPause ? 'Șterge pauza' : 'Marchează pauză'}
         </button>
         <button className="btn btn--primary" disabled={!childId} onClick={tryAdd}>Adaugă ședința</button>
       </div>

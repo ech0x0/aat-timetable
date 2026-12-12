@@ -29,7 +29,8 @@ describe('importXlsx: original AAT layout', () => {
     expect(sortCompat(data.compat)).toEqual(sortCompat(demoData.compat))
     expect(data.therapists).toEqual(demoData.therapists)
     expect(data.children).toEqual(demoData.children)
-    // Pauses with no inferable time (A.A. Joi, L. Marți, Ș. Luni/Marți/Vineri) are reported, not guessed.
+    // Pauses with no inferable time (A.A. Joi, L. Marți, Ș. Luni/Marți/Vineri) become flexible pauses, and are reported.
+    expect(data.pauses).toEqual(demoData.pauses)
     expect(warnings.filter((w) => w.includes('„pauză”'))).toHaveLength(5)
     expect(warnings.some((w) => w.startsWith('A.A. – Joi: celule roșii fără oră'))).toBe(true)
   })
@@ -86,7 +87,7 @@ describe('exportXlsx', () => {
   it('writes an Orar sheet that re-imports on its own as the AAT layout', async () => {
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await (await exportXlsx(demoData, demoWeek)).arrayBuffer())
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Orar', 'Terapeuți', 'Copii', 'Compatibilități', 'Grupuri', 'Blocaje', 'Ședințe'])
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Orar', 'Terapeuți', 'Copii', 'Compatibilități', 'Grupuri', 'Blocaje', 'Pauze', 'Ședințe'])
     const { data, week } = await importXlsx(await (await exportXlsx(demoData, demoWeek)).arrayBuffer(), 'Orar')
     expect(week.sessions).toEqual(demoWeek.sessions)
     expect(sortBlocks(data.blocks)).toEqual(sortBlocks(demoData.blocks))
@@ -162,6 +163,9 @@ describe('import hardening', () => {
 
   it('reports the first shape problem in Romanian', () => {
     expect(shapeError(demoData, demoWeek)).toBeNull()
+    expect(shapeError({ ...demoData, pauses: undefined }, demoWeek)).toBeNull()
+    expect(shapeError({ ...demoData, pauses: [{ therapistId: 'l', day: 1, minutes: 0 }] }, demoWeek)).toBe('Lista de pauze nu este validă.')
+    expect(shapeError({ ...demoData, pauses: [{ therapistId: 'l', day: 5, minutes: 30 }] }, demoWeek)).toBe('Lista de pauze nu este validă.')
     expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], day: 7 }] })).toBe('Lista de ședințe nu este validă.')
     expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], start: '9' }] })).toBe('Lista de ședințe nu este validă.')
     expect(shapeError({ ...demoData, therapists: {} }, demoWeek)).toBe('Lista de terapeuți nu este validă.')

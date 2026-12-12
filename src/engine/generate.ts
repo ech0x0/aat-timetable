@@ -1,6 +1,7 @@
 import { DAY_END, DAY_START, DAYS, STEP } from '../model/constants'
-import type { PlannerData, Proposal, ProposalItem, ReasonCode, Session, Therapist, Week } from '../model/types'
+import type { Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Therapist, Week } from '../model/types'
 import { unpinned } from '../model/session'
+import { pauseOk } from './pauses'
 import { therapistTotals } from './totals'
 import { CODE_ORDER, context, hardCodes, isCompatible, overlaps, type Ctx } from './validate'
 
@@ -59,6 +60,18 @@ function waitCost(child: string, day: number, sessions: Session[]): number {
   return cost
 }
 
+/** How many of the given therapist-days (deduplicated) lack the pause they need in `week` (see pauseOk). */
+function missingPauses(week: Session[], days: [string, Day][], ctx: Ctx): number {
+  const seen = new Set<string>()
+  let n = 0
+  for (const [t, d] of days) {
+    if (seen.has(`${t}|${d}`)) continue
+    seen.add(`${t}|${d}`)
+    if (!pauseOk(t, d, week.filter((s) => s.therapistId === t && s.day === d), ctx.data)) n++
+  }
+  return n
+}
+
 /** A session sharing its therapist's time with another one: an approved group, moved only as a whole (never here). */
 const inGroup = (s: Session, week: Session[]) =>
   week.some((o) => o !== s && o.therapistId === s.therapistId && o.day === s.day && overlaps(o, s))
@@ -96,8 +109,12 @@ function closeGaps(placed: Session[], ctx: Ctx): Session[] {
           // Therapists in preference order: the first one free at this time is the best for it.
           const t = therapists.find((t) => !hardCodes({ ...at, therapistId: t.id }, others, ctx, false).length)
           if (!t) continue
-          const key = [delta, day === s.day ? 0 : 1, Math.abs(start - s.start), rank(t.id)]
-          if (!best || cmp(key, best.key) < 0) best = { s: { ...at, therapistId: t.id }, key }
+          const moved = { ...at, therapistId: t.id }
+          // Among equally short waits, the move that leaves therapists their pauses.
+          const days: [string, Day][] = [[s.therapistId, s.day], [t.id, day]]
+          const pauses = missingPauses([...others, moved], days, ctx) - missingPauses(week, days, ctx)
+          const key = [delta, pauses, day === s.day ? 0 : 1, Math.abs(start - s.start), rank(t.id)]
+          if (!best || cmp(key, best.key) < 0) best = { s: moved, key }
         }
       }
       if (best) [week[i], changed] = [best.s, true]
@@ -107,6 +124,55 @@ function closeGaps(placed: Session[], ctx: Ctx): Session[] {
 }
 
 const cmp = (a: number[], b: number[]) => a.reduce((r, x, i) => r || x - b[i], 0)
+
+/**
+ * Last, the therapists' pauses (see pauseOk): for each day still missing one, moves one of its sessions,
+ * to another therapist at the same time first, else to another time, so the pause fits. A move counts
+ * only if no child waits longer and no other therapist-day loses its pause; rules stay unbroken and
+ * nothing is uncovered, since only placed sessions move. Pinned sessions and groups stay. Days where no
+ * such move exists keep the noPause warning. Returns a copy of `placed`, index for index.
+ */
+function makePauses(placed: Session[], ctx: Ctx): Session[] {
+  const week = [...placed]
+  const rank = (s: Session, id: string) => (id === s.therapistId ? -1 : ctx.data.therapists.findIndex((t) => t.id === id))
+  // Each accepted move lowers the number of days missing a pause, so the loop ends.
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const th of ctx.data.therapists)
+      for (const day of DAYS) {
+        if (!missingPauses(week, [[th.id, day]], ctx)) continue
+        let best: { i: number; s: Session; key: number[] } | undefined
+        week.forEach((s, i) => {
+          if (s.therapistId !== th.id || s.day !== day || s.pinned || inGroup(s, week)) return
+          const others = week.filter((_, j) => j !== i)
+          const dur = s.end - s.start
+          for (const d of DAYS) {
+            // Another day only where every child of the session already comes, as in closeGaps.
+            if (d !== day && !s.childIds.every((c) => others.some((o) => o.day === d && o.childIds.includes(c)))) continue
+            const wait = (list: Session[]) => s.childIds.reduce((a, c) => a + waitCost(c, day, list) + (d !== day ? waitCost(c, d, list) : 0), 0)
+            const waitBefore = wait(week)
+            for (let start = DAY_START; start + dur <= DAY_END; start += STEP)
+              for (const t of ctx.data.therapists) {
+                if (t.id === s.therapistId && d === day && start === s.start) continue
+                if (!isCompatible({ therapistId: t.id, childIds: s.childIds }, ctx)) continue
+                const moved = { ...s, therapistId: t.id, day: d, start, end: start + dur }
+                const after = [...others, moved]
+                const days: [string, Day][] = [[th.id, day], [t.id, d]]
+                if (missingPauses(after, days, ctx) >= missingPauses(week, days, ctx)) continue
+                const waitDelta = wait(after) - waitBefore
+                if (waitDelta > 0) continue
+                const key = [waitDelta, d === day ? 0 : 1, Math.abs(start - s.start), rank(s, t.id)]
+                if (best && cmp(key, best.key) >= 0) continue
+                if (hardCodes(moved, others, ctx, false).length) continue
+                best = { i, s: moved, key }
+              }
+          }
+        })
+        if (best) [week[best.i], changed] = [best.s, true]
+      }
+  }
+  return week
+}
 
 /**
  * Load cost of one therapist: minutes squared over the cap, for the week and for each day. Summed over
@@ -140,6 +206,9 @@ function rebalance(placed: Session[], ctx: Ctx): Session[] {
         if (t.id === s.therapistId) continue
         const moved = { ...s, therapistId: t.id }
         if (hardCodes(moved, others, ctx, false).length) continue
+        // Balance never costs a therapist their pause.
+        const days: [string, Day][] = [[s.therapistId, s.day], [t.id, s.day]]
+        if (missingPauses([...others, moved], days, ctx) > missingPauses(week, days, ctx)) continue
         const before = cost(s.therapistId) + cost(t.id)
         week[i] = moved
         const delta = cost(s.therapistId) + cost(t.id) - before
@@ -157,8 +226,9 @@ function rebalance(placed: Session[], ctx: Ctx): Session[] {
  * still fits next to them; re-places the rest (same day first,
  * then other days, groups only as a last resort). Whatever cannot be placed is returned as
  * 'uncovered' with the reasons that blocked it. `base.unplaced` is retried too and its items follow
- * the base sessions' items, so nothing is dropped. Then shortens the children's gaps (see closeGaps) and
- * balances the therapists' load (see rebalance).
+ * the base sessions' items, so nothing is dropped. Then shortens the children's gaps (see closeGaps),
+ * balances the therapists' load (see rebalance) and, last, makes room for their pauses where that costs
+ * nothing else (see makePauses).
  * Deterministic.
  */
 export function generate(base: Week, data: PlannerData): Proposal {
@@ -212,15 +282,17 @@ export function generate(base: Week, data: PlannerData): Proposal {
 
   const gapless = closeGaps(placed, ctx)
   const balanced = rebalance(gapless, ctx)
+  const paused = makePauses(balanced, ctx)
   // A session can end up back where it was after others moved around it; that is no change.
   const same = (a: Session, b: Session) => a.day === b.day && a.start === b.start && a.therapistId === b.therapistId
   for (const [s, item] of items) {
     const i = placed.indexOf(item.session)
-    if (i < 0 || same(balanced[i], placed[i])) continue
+    if (i < 0 || same(paused[i], placed[i])) continue
     const why: ReasonCode[] = []
     if (!same(gapless[i], placed[i])) why.push('shortenGap')
     if (!same(balanced[i], gapless[i])) why.push('balance')
-    items.set(s, item.status === 'kept' ? { session: balanced[i], status: 'moved', from: s, reasons: why } : { ...item, session: balanced[i], reasons: [...item.reasons, ...why] })
+    if (!same(paused[i], balanced[i])) why.push('noPause')
+    items.set(s, item.status === 'kept' ? { session: paused[i], status: 'moved', from: s, reasons: why } : { ...item, session: paused[i], reasons: [...item.reasons, ...why] })
   }
 
   return [...base.sessions, ...unplaced].map((s) => items.get(s)!)

@@ -10,8 +10,8 @@ const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData =
   blocks: [...data.blocks, { therapistId, day, start: DAY_START, end: DAY_END, kind: 'absent' }],
 })
 
-/** Reasons for moving a session that breaks no rule: shorter waits for the child, a fairer load. */
-const COMFORT = ['shortenGap', 'balance']
+/** Reasons for moving a session that breaks no rule: shorter waits for the child, a fairer load, a therapist's pause. */
+const COMFORT = ['shortenGap', 'balance', 'noPause']
 const comfortOnly = (item: Proposal[number]) => item.reasons.every((r) => COMFORT.includes(r))
 
 const weekOf = (p: Proposal): Week => ({ sessions: p.filter((i) => i.status !== 'uncovered').map((i) => i.session) })

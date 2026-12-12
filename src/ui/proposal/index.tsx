@@ -1,8 +1,8 @@
-import { DAY_NAMES } from '../../model'
+import { DAY_NAMES, PAUSE_MINUTES } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
 import { validate } from '../../engine'
 import { isHard } from '../../engine/validate'
-import { approve, useAppState } from '../../state'
+import { approve, hasPause, useAppState } from '../../state'
 import type { SyncStatus } from '../../state'
 import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
@@ -108,11 +108,14 @@ export function Planner() {
         unpin: (s) => {
           withUndo(app.unpin(s.id), `Ședință eliberată: ${slot(s)}. Generează o poate muta.`)
         },
-        setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean) => {
-          const rec = app.setBlocked(therapistId, day, start, end, blocked)
+        setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind: 'roșu' | 'pauză' = 'roșu') => {
+          const rec = app.setBlocked(therapistId, day, start, end, blocked, kind)
           const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
           const when = `${name}, ${DAY_NAMES[day].toLowerCase()} ${sheetTime(start)}-${sheetTime(end)}`
-          withUndo(rec, blocked ? `Interval blocat: ${when}.` : `Interval deblocat: ${when}.`)
+          const text = kind === 'pauză'
+            ? (blocked ? `Pauză fixă adăugată: ${when}.` : `Pauză ștearsă: ${when}.`)
+            : (blocked ? `Interval blocat: ${when}.` : `Interval deblocat: ${when}.`)
+          withUndo(rec, text)
         },
       }
 
@@ -127,6 +130,15 @@ export function Planner() {
       const note = released ? ' Ședințele fixate din acea zi au fost eliberate.' : ''
       withUndo(rec, `Absență marcată: ${when}.${note}`, [{ label: 'Generează', run: generate }])
     }
+  }
+
+  const togglePause = (therapistId: string, day: Day) => {
+    const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
+    const had = hasPause(data, therapistId, day)
+    const rec = app.togglePause(therapistId, day)
+    const when = `${name}, ${DAY_NAMES[day].toLowerCase()}`
+    if (had) withUndo(rec, `Pauză scoasă: ${when}.`)
+    else withUndo(rec, `Pauză de ${PAUSE_MINUTES} de minute adăugată: ${when}. Generează îi alege ora, între 11:00 și 15:00.`, [{ label: 'Generează', run: generate }])
   }
 
   return (
@@ -145,6 +157,7 @@ export function Planner() {
           withUndo(rec, `S-a încărcat ${DEMO_NAMES[which]}.`)
         }}
         onToggleAbsent={toggleAbsent}
+        onTogglePause={togglePause}
         onGenerate={generate}
         onApprove={() => {
           withUndo(app.approve(), 'Propunerea a devenit noua săptămână de bază.')
@@ -285,7 +298,7 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal 
             {warnings.map((v, i) => (
               <li key={i} className="uncovered__warning">
                 <span className="chip chip--warn">{REASON_TAGS[v.code]}</span>{' '}
-                {v.day !== undefined && DAY_NAMES[v.day]} {initials(v.childId ? [v.childId] : [])}: {REASONS[v.code]}
+                {v.day !== undefined && DAY_NAMES[v.day]} {v.childId ? initials([v.childId]) : v.therapistId ? therapist(v.therapistId) : ''}: {REASONS[v.code]}
               </li>
             ))}
           </ul>

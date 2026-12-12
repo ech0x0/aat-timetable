@@ -5,7 +5,7 @@ import type { PlannerData, Session } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import {
   CORRUPT_WARNING, addSession, applyImport, approve, initialState, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState,
-  setBlocked, toggleAbsent, unpin,
+  setBlocked, toggleAbsent, togglePause, unpin,
 } from './store'
 
 describe('store actions', () => {
@@ -13,6 +13,17 @@ describe('store actions', () => {
     const on = toggleAbsent(demoData, 'l', 1)
     expect(isAbsent(on, 'l', 1)).toBe(true)
     expect(isAbsent(toggleAbsent(on, 'l', 1), 'l', 1)).toBe(false)
+  })
+
+  it('adds and removes a flexible pause, and a fixed one without touching red time', () => {
+    const on = togglePause(demoData, 'aa', 0)
+    expect(on.pauses).toContainEqual({ therapistId: 'aa', day: 0, minutes: 30 })
+    expect(togglePause(on, 'aa', 0).pauses).toEqual(demoData.pauses)
+    const fixed = setBlocked(demoData, 'aa', 0, hm(12), hm(13), true, 'pauză')
+    expect(fixed.blocks).toContainEqual({ therapistId: 'aa', day: 0, start: hm(12), end: hm(13), kind: 'pauză' })
+    expect(setBlocked(fixed, 'aa', 0, hm(12), hm(13), false, 'pauză').blocks).toEqual(demoData.blocks)
+    // Clearing a pause over red time leaves the red time.
+    expect(setBlocked(demoData, 'l', 0, DAY_START, hm(10), false, 'pauză').blocks).toEqual(demoData.blocks)
   })
 
   it('setBlocked splits red blocks to clear a range and adds one block to set it', () => {

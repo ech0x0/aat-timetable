@@ -1,6 +1,6 @@
 // Reader for our own export: the data sheets are the source of truth, the "Orar" sheet is only visual.
 import type ExcelJS from 'exceljs'
-import type { Block, BlockKind, ContractHours, Day, Session, TimeWindow } from '../model/types'
+import type { Block, BlockKind, ContractHours, Day, Pause, Session, TimeWindow } from '../model/types'
 import type { ImportResult } from './index'
 import { SHEETS } from './export'
 import { AAT_NOTES } from './aat'
@@ -86,7 +86,17 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
     })
 
   const week = { sessions: sessions(SHEETS.sessions), ...(wb.getWorksheet(SHEETS.unplaced) ? { unplaced: sessions(SHEETS.unplaced) } : {}) }
-  return { data: { therapists, children, compat, groups, blocks }, week, warnings }
+  // Exports made before pauses existed have no Pauze sheet: that is not a missing sheet.
+  const pauses = wb.getWorksheet(SHEETS.pauses)
+    ? rows(SHEETS.pauses).flatMap(({ v: [therapistId, d, m], warn }): Pause[] => {
+        const p = { therapistId, day: day(d), minutes: Number(m) }
+        if (!therapistId || p.day === null || !Number.isInteger(p.minutes) || p.minutes <= 0 || p.minutes > 24 * 60) {
+          return warn('terapeut, zi sau durată invalidă'), []
+        }
+        return [p as Pause]
+      })
+    : undefined
+  return { data: { therapists, children, compat, groups, blocks, ...(pauses && { pauses }) }, week, warnings }
 }
 
 /**

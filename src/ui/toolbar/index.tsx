@@ -4,7 +4,7 @@ import type { ShowToast } from '../toast'
 import type { ImportResult, Person, Timetable } from '../../excel'
 import { DAY_NAMES, DAYS } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
-import { isAbsent } from '../../state'
+import { hasPause, isAbsent } from '../../state'
 import type { DemoName } from '../../state'
 import { ImportDialog } from './ImportDialog'
 import { planImport } from './importPlan'
@@ -20,6 +20,8 @@ interface Props {
   onImport: (result: ImportResult) => void
   onResetDemo: (which: DemoName) => void
   onToggleAbsent: (therapistId: string, day: Day) => void
+  /** Adds or removes the therapist's flexible pause that day. */
+  onTogglePause: (therapistId: string, day: Day) => void
   onGenerate: () => void
   onApprove: () => void
   onDiscard: () => void
@@ -46,7 +48,7 @@ const today = () => {
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, generating, exportWeek, onImport, onResetDemo, onToggleAbsent, onGenerate, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, generating, exportWeek, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -274,7 +276,7 @@ export function Toolbar(props: Props) {
       </div>
       </div>
       <div className="toolbar__group" role="group" aria-labelledby="absence-label">
-        <span className="toolbar__label" id="absence-label">Absență</span>
+        <span className="toolbar__label" id="absence-label">Absență și pauză</span>
         <label>
           <span className="sr-only">Terapeut</span>
           <select value={therapistId} onChange={(e) => setTherapistId(e.target.value)}>
@@ -293,6 +295,14 @@ export function Toolbar(props: Props) {
         </label>
         <button className="btn" disabled={!therapistId} onClick={() => onToggleAbsent(therapistId, day)}>
           {absent ? 'Anulează absența' : 'Marchează absent'}
+        </button>
+        <button
+          className="btn"
+          disabled={!therapistId}
+          title="Generează alege ora pauzei, între 11:00 și 15:00"
+          onClick={() => onTogglePause(therapistId, day)}
+        >
+          {hasPause(data, therapistId, day) ? 'Scoate pauza' : 'Adaugă pauză'}
         </button>
       </div>
       <div className="toolbar__group toolbar__group--end">

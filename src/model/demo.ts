@@ -1,6 +1,6 @@
 // Seed transcribed from docs/Date Demo Hackaton AAT.xlsx, sheets "Demo 10 copii" and "Reguli demo".
-import { DAY_END, DAY_START, DAYS, hm } from './constants'
-import type { Block, Child, Compat, Day, PlannerData, Session, Therapist, Week } from './types'
+import { DAY_END, DAY_START, DAYS, PAUSE_MINUTES, hm } from './constants'
+import type { Block, Child, Compat, Day, Pause, PlannerData, Session, Therapist, Week } from './types'
 
 const [LUNI, MARTI, MIERCURI, JOI, VINERI] = [0, 1, 2, 3, 4] as const
 
@@ -96,9 +96,9 @@ const block = (therapistId: string, day: Day, start: number, end: number, kind: 
 // Blocks. The sheet draws red cells without a time; the times below are inferred from the shift
 // window written in each therapist's totals row (e.g. L. Luni "10.00-16.00": red from 16:00 on,
 // and nothing before 10:00). Red cells with no window (A.A. Joi) start at the previous session's end.
-// "pauză" cells are kept only where the surrounding sessions leave exactly that gap: L. Luni 12:00-13:00
+// "pauză" cells become fixed pauses where the surrounding sessions leave exactly that gap: L. Luni 12:00-13:00
 // and Ș. Miercuri 12:30-13:00. The others (A.A. Joi, L. Marți, Ș. Luni/Marți/Vineri) have no
-// inferable time and are left out.
+// inferable time: they are flexible 30-minute pauses (`pauses` below) whose time the generator picks.
 const blocks: Block[] = [
   block('aa', JOI, hm(16), DAY_END, 'roșu'),
   // L. windows: Luni 10-16, Marți 9-15, Miercuri 9-15, Joi 9-15, Vineri 10-16.
@@ -120,5 +120,13 @@ const blocks: Block[] = [
   block('s', MIERCURI, hm(12, 30), hm(13), 'pauză'),
 ]
 
-export const demoData: PlannerData = { therapists, children, compat, groups, blocks }
+const pauses: Pause[] = [
+  { therapistId: 'aa', day: JOI, minutes: PAUSE_MINUTES },
+  { therapistId: 'l', day: MARTI, minutes: PAUSE_MINUTES },
+  { therapistId: 's', day: LUNI, minutes: PAUSE_MINUTES },
+  { therapistId: 's', day: MARTI, minutes: PAUSE_MINUTES },
+  { therapistId: 's', day: VINERI, minutes: PAUSE_MINUTES },
+]
+
+export const demoData: PlannerData = { therapists, children, compat, groups, blocks, pauses }
 export const demoWeek: Week = { sessions }

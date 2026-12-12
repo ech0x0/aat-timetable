@@ -1,8 +1,8 @@
 // Reader for the original AAT layout ("Demo 10 copii" style): therapist blocks under a green
 // =SUM totals row, the name/contract/room in column A, and a (hours, session) column pair per day.
 import type ExcelJS from 'exceljs'
-import { DAY_END, DAY_START, DAYS } from '../model/constants'
-import type { Block, Child, Compat, ContractHours, Day, Session, Therapist } from '../model/types'
+import { DAY_END, DAY_START, DAYS, PAUSE_MINUTES } from '../model/constants'
+import type { Block, Child, Compat, ContractHours, Day, Pause, Session, Therapist } from '../model/types'
 import type { ImportResult } from './index'
 import { DAY_KEYS, FILL, dayName, fillOf, isRed, norm, parseTime, slug, span, text, uniqueId } from './util'
 
@@ -75,6 +75,7 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
   const therapists: Therapist[] = []
   const sessions: Session[] = []
   const blocks: Block[] = []
+  const flexible: Pause[] = []
   const childByInitials = new Map<string, Child>()
   const groupKeys = new Map<string, string[]>()
   const therapistIds = new Set<string>()
@@ -209,8 +210,10 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
         const gap = prev && next ? next.start - prev.end : 0
         if (prev && next && gap > 0 && gap <= MAX_PAUSE) {
           blocks.push({ therapistId: t.id, day, start: prev.end, end: next.start, kind: 'pauză' })
-        } else {
-          warnings.push(`${where(day)}: „pauză” fără oră care nu poate fi dedusă din ședințele vecine; nu a fost importată.`)
+        } else if (!flexible.some((p) => p.therapistId === t.id && p.day === day)) {
+          // No time to infer: the generator picks one, like a pause added by hand.
+          flexible.push({ therapistId: t.id, day, minutes: PAUSE_MINUTES })
+          warnings.push(`${where(day)}: „pauză” fără oră; a devenit o pauză de ${PAUSE_MINUTES} de minute căreia Generează îi alege ora, între 11:00 și 15:00.`)
         }
       }
     })
@@ -226,7 +229,7 @@ export function importAat(wb: ExcelJS.Workbook, sheetName?: string): ImportResul
   warnings.push(...AAT_NOTES)
 
   return {
-    data: { therapists, children, compat, groups: { allowed: [...groupKeys.values()], forbidden: [] }, blocks },
+    data: { therapists, children, compat, groups: { allowed: [...groupKeys.values()], forbidden: [] }, blocks, pauses: flexible },
     week: { sessions },
     warnings,
   }

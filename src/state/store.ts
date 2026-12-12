@@ -1,4 +1,4 @@
-import { DAY_END, DAY_START } from '../model/constants'
+import { DAY_END, DAY_START, PAUSE_MINUTES } from '../model/constants'
 import { unpinned } from '../model/session'
 import { demoData, demoWeek } from '../model/demo'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
@@ -93,17 +93,33 @@ export function toggleAbsent(data: PlannerData, therapistId: string, day: Day): 
 }
 
 /**
- * Clears `start..end` from the therapist's red blocks that day (splitting a longer block), then, when
- * `blocked`, adds one red block over the range. Pauses and absences are left alone.
+ * Clears `start..end` from the therapist's blocks of `kind` that day (red time or fixed pauses, splitting a
+ * longer block), then, when `blocked`, adds one block of that kind over the range. Other kinds are left alone.
  */
-export function setBlocked(data: PlannerData, therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean): PlannerData {
+export function setBlocked(
+  data: PlannerData, therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind: 'roșu' | 'pauză' = 'roșu',
+): PlannerData {
   const hit = (b: PlannerData['blocks'][number]) =>
-    b.therapistId === therapistId && b.day === day && b.kind === 'roșu' && b.start < end && start < b.end
+    b.therapistId === therapistId && b.day === day && b.kind === kind && b.start < end && start < b.end
   const blocks = data.blocks.flatMap((b) =>
     hit(b) ? [{ ...b, end: start }, { ...b, start: end }].filter((x) => x.end > x.start) : [b],
   )
-  if (blocked) blocks.push({ therapistId, day, start, end, kind: 'roșu' })
+  if (blocked) blocks.push({ therapistId, day, start, end, kind })
   return { ...data, blocks }
+}
+
+export const hasPause = (data: PlannerData, therapistId: string, day: Day) =>
+  (data.pauses ?? []).some((p) => p.therapistId === therapistId && p.day === day)
+
+/** Adds a flexible PAUSE_MINUTES pause for the therapist that day (the generator picks its time), or removes it. */
+export function togglePause(data: PlannerData, therapistId: string, day: Day): PlannerData {
+  const pauses = data.pauses ?? []
+  return {
+    ...data,
+    pauses: hasPause(data, therapistId, day)
+      ? pauses.filter((p) => !(p.therapistId === therapistId && p.day === day))
+      : [...pauses, { therapistId, day, minutes: PAUSE_MINUTES }],
+  }
 }
 
 /** What the coordinator picks for a session placed by hand. */

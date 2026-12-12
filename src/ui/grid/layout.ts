@@ -2,6 +2,7 @@ import { DAY_END, DAY_NAMES, DAY_START, STEP } from '../../model'
 import type { Block, Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../../model'
 import { CODE_ORDER, isHard, validate } from '../../engine/validate'
 import { therapistTotals } from '../../engine/totals'
+import { pauseSlot } from '../../engine/pauses'
 
 export const ROWS = (DAY_END - DAY_START) / STEP // 21 rows: 08:00 to 18:00 starts
 
@@ -11,7 +12,8 @@ export type Cell =
   /** Proposal: the old slot of a moved session (`to` is where it went) or of an uncovered one. */
   | { row: number; span: number; kind: 'ghost'; session: Session; to: Session }
   | { row: number; span: number; kind: 'uncovered'; session: Session; reasons: ReasonCode[] }
-  | { row: number; span: number; kind: Block['kind'] }
+  /** `cont`: a later row of a block split for editing (splitRed), so its label shows once. */
+  | { row: number; span: number; kind: Block['kind']; cont?: boolean }
 
 /** The week the grid shows: the proposal's placed sessions when there is one, else the base week. */
 export const shownWeek = (week: Week, proposal?: Proposal | null): Week =>
@@ -57,9 +59,11 @@ export function dayColumn(
   proposal?: Proposal | null,
 ): Cell[] {
   const here = (s: { therapistId: string; day: Day }) => s.therapistId === therapistId && s.day === day
-  const blocks = data.blocks.filter(here)
   const items = proposal?.filter((i) => here(i.session)) ?? []
   const sessions = proposal ? items.filter((i) => i.status !== 'uncovered').map((i) => i.session) : week.sessions.filter(here)
+  // A flexible pause shows where it currently fits, as a pause block.
+  const flexible = pauseSlot(therapistId, day, sessions, data)
+  const blocks = [...data.blocks.filter(here), ...(flexible ? [{ therapistId, day, ...flexible, kind: 'pauză' as const }] : [])]
   const markers: Marker[] = (proposal ?? []).flatMap((item): Marker[] => {
     if (item.status === 'moved' && item.from && here(item.from)) return [{ kind: 'ghost', at: item.from, item }]
     if (item.status === 'uncovered' && here(item.session)) return [{ kind: 'uncovered', at: item.session, item }]
@@ -102,13 +106,15 @@ export function dayColumn(
   return cells
 }
 
-/** Editing: every red row becomes its own cell, so a selection can start and end on any of them. */
+/** Editing: every red or pause row becomes its own cell, so a selection can start and end on any of them. */
 export const splitRed = (cells: Cell[]): Cell[] =>
-  cells.flatMap((c) => (c.kind === 'roșu' ? Array.from({ length: c.span }, (_, i) => ({ ...c, row: c.row + i, span: 1 })) : [c]))
+  cells.flatMap((c) =>
+    c.kind === 'roșu' || c.kind === 'pauză' ? Array.from({ length: c.span }, (_, i) => ({ ...c, row: c.row + i, span: 1, ...(i > 0 && { cont: true }) })) : [c],
+  )
 
-const isFree = (c: Cell | undefined) => c?.kind === 'empty' || c?.kind === 'roșu'
+const isFree = (c: Cell | undefined) => c?.kind === 'empty' || c?.kind === 'roșu' || c?.kind === 'pauză'
 
-/** The run of consecutive free (empty or red) rows around `row`, or null when `row` is not free. `cells` come from splitRed. */
+/** The run of consecutive free (empty, red or pause) rows around `row`, or null when `row` is not free. `cells` come from splitRed. */
 export function freeRun(cells: Cell[], row: number): { first: number; last: number } | null {
   const at = new Map(cells.map((c) => [c.row, c]))
   if (!isFree(at.get(row))) return null

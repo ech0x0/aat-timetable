@@ -39,8 +39,8 @@ describe('validate', () => {
   it('reports only child gaps on the demo week (the sheet omits sessions with other therapists)', () => {
     const codes = new Set(validate(demoWeek, demoData).map((v) => v.code))
     expect([...codes]).toEqual(['childGap'])
-    // Nothing breaks a rule, so the only changes shorten the children's gaps or even out the therapists' load.
-    const comfort = ['shortenGap', 'balance']
+    // Nothing breaks a rule, so the only changes shorten the children's gaps, even out the load or make room for pauses.
+    const comfort = ['shortenGap', 'balance', 'noPause']
     expect(generate(demoWeek, demoData).every((i) => i.status === 'kept' || i.reasons.every((r) => comfort.includes(r)))).toBe(true)
   })
 
@@ -84,9 +84,10 @@ describe('validate', () => {
     expect(codes(s('t1', 1, hm(9), hm(10), 'b', 'c'))).toEqual(['forbiddenGroup'])
   })
 
-  it('flags caps and child gaps over 30 minutes', () => {
-    expect(codes(s('t1', 1, hm(8), hm(13, 30), 'a'))).toEqual(['dailyCap'])
-    expect(codes(...DAYS.map((d) => s('t2', d, hm(8), hm(15), 'b')))).toEqual([...DAYS.map(() => 'dailyCap'), 'weeklyCap'])
+  it('flags caps, missing pauses and child gaps over 30 minutes', () => {
+    // 5 or more hours of sessions without a 30-minute break is also a missing pause (a warning).
+    expect(codes(s('t1', 1, hm(8), hm(13, 30), 'a'))).toEqual(['dailyCap', 'noPause'])
+    expect(codes(...DAYS.map((d) => s('t2', d, hm(8), hm(15), 'b')))).toEqual([...DAYS.map(() => 'dailyCap'), ...DAYS.map(() => 'noPause'), 'weeklyCap'])
     expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(9, 30), hm(10), 'a'))).toEqual([])
     expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(10), hm(11), 'a'))).toEqual(['childGap'])
   })
