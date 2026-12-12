@@ -80,6 +80,23 @@ describe('pinnedProblems', () => {
   })
 })
 
+describe('pinnedProblems: daily limit', () => {
+  // L. may work 5 h a day and has 4 h on Monday; 8.00-10.00 is red, 17.30-18.00 too.
+  const child = demoData.children[0].id
+  const at = (start: number, end: number, pinned?: true): Session => ({ id: `x${start}`, day: 0, start, end, therapistId: 'l', childIds: [child], ...(pinned && { pinned }) })
+
+  it('marks the pinned session that takes the day over the limit, even when it is not the last one', () => {
+    const pin = at(hm(8), hm(10), true)
+    expect(pinnedProblems({ sessions: [...demoWeek.sessions, pin] }, demoData).get(pin.id)).toContain('dailyCap')
+  })
+
+  it('does not mark a last pinned session when the day was already over without it', () => {
+    const pin = at(hm(17, 30), hm(18), true)
+    const week = { sessions: [...demoWeek.sessions, at(hm(8), hm(10)), pin] }
+    expect(pinnedProblems(week, demoData).get(pin.id) ?? []).not.toContain('dailyCap')
+  })
+})
+
 describe('selection', () => {
   // L. on Monday: red rows 0-3, empty 4-5, a session from row 6.
   const cells = splitRed(dayColumn('l', 0, demoWeek, demoData))

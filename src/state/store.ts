@@ -1,4 +1,5 @@
 import { DAY_END, DAY_START } from '../model/constants'
+import { unpinned } from '../model/session'
 import { demoData, demoWeek } from '../model/demo'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import type { Day, Minutes, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../model/types'
@@ -113,18 +114,16 @@ export const removeSession = (week: Week, id: string): Week => ({
   ...(week.unplaced && { unplaced: week.unplaced.filter((s) => s.id !== id) }),
 })
 
-const withoutPin = ({ pinned: _, ...s }: Session): Session => s
-
 /** The session stays where it is but the generator may move it again. */
 export const unpin = (week: Week, id: string): Week => ({
   ...week,
-  sessions: week.sessions.map((s) => (s.id === id ? withoutPin(s) : s)),
+  sessions: week.sessions.map((s) => (s.id === id ? unpinned(s) : s)),
 })
 
 /** Releases the therapist's pinned sessions on a day (used when the day becomes an absence). */
 export function releaseDay(week: Week, therapistId: string, day: Day): Week {
   const hit = (s: Session) => s.pinned && s.therapistId === therapistId && s.day === day
-  return week.sessions.some(hit) ? { ...week, sessions: week.sessions.map((s) => (hit(s) ? withoutPin(s) : s)) } : week
+  return week.sessions.some(hit) ? { ...week, sessions: week.sessions.map((s) => (hit(s) ? unpinned(s) : s)) } : week
 }
 
 /**

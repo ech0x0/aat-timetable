@@ -34,13 +34,17 @@ describe('Grid: pinned sessions', () => {
 const noop: GridEdit = { addSession: () => {}, removeSession: () => {}, unpin: () => {}, setBlocked: () => {} }
 
 describe('Grid: editing', () => {
-  it('makes free cells focusable only when editing is on', () => {
+  it('puts a real button in each editable cell, keeping the cells table cells', () => {
     const on = renderToStaticMarkup(<Grid data={demoData} week={demoWeek} edit={noop} />)
     const off = renderToStaticMarkup(<Grid data={demoData} week={demoWeek} />)
-    expect(on).toContain('liber')
-    expect(on).toMatch(/<td[^>]*tabindex="0"/)
-    expect(off).not.toContain('liber')
-    expect(off).not.toMatch(/<td[^>]*tabindex="0"/)
+    const buttons = on.match(/<button type="button" class="tt-cell-btn" aria-haspopup="dialog">/g) ?? []
+    // every free or red slot row and every session has one
+    expect(buttons.length).toBeGreaterThan(demoWeek.sessions.length)
+    expect(on).toContain('Liber, luni 10.00')
+    expect(on).toContain('Blocat, luni 8.00')
+    expect(on).toContain('Modifică ședința')
+    expect(on).not.toMatch(/<td[^>]*(tabindex|role=)/)
+    expect(off).not.toContain('tt-cell-btn')
   })
 
   it('offers Eliberează only for a pinned session', () => {

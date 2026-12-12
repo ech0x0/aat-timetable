@@ -180,6 +180,15 @@ describe('pinned sessions', () => {
     expect(generate(base, demoData)).toEqual(p)
   })
 
+  it('places a pinned session from unplaced as an ordinary one', () => {
+    // A pin has no slot to keep once unplaced (e.g. "Fixată: da" typed on a Neplasate row in Excel).
+    const [first, ...rest] = demoWeek.sessions
+    const p = generate({ sessions: rest, unplaced: [{ ...first, pinned: true }] }, demoData)
+    const item = p.at(-1)!
+    expect(item.status).toBe('moved')
+    expect('pinned' in item.session).toBe(false)
+  })
+
   it('keeps two pinned sessions that overlap each other and places nothing generated over them', () => {
     // A.A. is red on Thursday from 16.00; both pins sit inside that block and on each other.
     const [c0, c1] = demoData.children.map((c) => c.id)

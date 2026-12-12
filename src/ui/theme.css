@@ -944,8 +944,29 @@ textarea {
   user-select: none;
 }
 
-.tt--paint .tt-session[role="button"] {
+.tt--paint .tt-session {
+  position: relative;
+}
+
+.tt--paint .tt-session[data-sid] {
   cursor: pointer;
+}
+
+/* the button inside an editable cell: invisible, covering the cell, so the cell stays a table cell */
+.tt-cell-btn {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: inherit;
+}
+
+.tt-cell-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 3px var(--focus-halo);
 }
 
 /* the range being selected, like a selected range in a spreadsheet */

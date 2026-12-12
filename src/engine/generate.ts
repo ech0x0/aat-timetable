@@ -1,5 +1,6 @@
 import { DAY_END, DAY_START, DAYS, STEP } from '../model/constants'
 import type { PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../model/types'
+import { unpinned } from '../model/session'
 import { CODE_ORDER, context, hardCodes, isCompatible, type Ctx } from './validate'
 
 const MAX_GAP = 30
@@ -28,7 +29,8 @@ function candidates(orig: Session, placed: Session[], ctx: Ctx) {
     if (!isCompatible({ therapistId: t.id, childIds: orig.childIds }, ctx)) continue
     for (const day of DAYS)
       for (let start = DAY_START; start + dur <= DAY_END; start += STEP) {
-        const s: Session = { ...orig, therapistId: t.id, day, start, end: start + dur }
+        // A placed copy is the generator's choice, never pinned (a pin can only come from unplaced here).
+        const s: Session = { ...unpinned(orig), therapistId: t.id, day, start, end: start + dur }
         const gaps = orig.childIds.map((c) => gapTo(c, s, placed))
         const near = gaps.every((g) => g === null || g <= MAX_GAP)
         const tier = day === orig.day && near ? 0 : near && gaps.some((g) => g !== null) ? 1 : 2

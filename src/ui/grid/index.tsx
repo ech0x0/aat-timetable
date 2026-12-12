@@ -1,6 +1,6 @@
 import { DAY_NAMES, DAY_START, DAYS, STEP } from '../../model'
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent } from 'react'
+import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Therapist, Week } from '../../model'
 import { therapistTotals } from '../../engine/totals'
 import type { StatusFocus } from '../results'
@@ -97,16 +97,16 @@ export function Grid(props: Props) {
       const run = freeRun(cells, row)
       if (e.button !== 0 || !run) return
       setSelection({ therapistId, day, anchor: row, run, from: row, to: row })
+      // Ends on release; a cancel (the browser taking over, e.g. a touch swipe that scrolls) or the
+      // window losing focus mid-drag (no pointerup will come) drops it without a dialog.
+      const kinds = ['pointerup', 'pointercancel', 'blur'] as const
       const end = (ev: Event) => {
-        window.removeEventListener('pointerup', end)
-        window.removeEventListener('pointercancel', end)
+        kinds.forEach((k) => window.removeEventListener(k, end))
         const s = selectionRef.current
         setSelection(null)
-        // A cancel is the browser taking over (a touch swipe scrolls): no dialog.
         if (s && ev.type === 'pointerup') setTarget(slotsTarget(s))
       }
-      window.addEventListener('pointerup', end)
-      window.addEventListener('pointercancel', end)
+      kinds.forEach((k) => window.addEventListener(k, end))
     },
     enter: (e, therapistId, day, row) => {
       const s = selectionRef.current
@@ -264,27 +264,31 @@ function TherapistBlock({
   const slotText = (word: string, slot: Session, here: Session) =>
     `${word} ${slotLabel(slot)}${slot.therapistId === here.therapistId ? '' : ` (${data.therapists.find((x) => x.id === slot.therapistId)?.name ?? slot.therapistId})`}`
   // Enter or Space acts like a click, for cells that are buttons while editing.
-  const onKey = (fire: () => void) => (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' && e.key !== ' ') return
-    e.preventDefault()
-    fire()
-  }
-  // Free and red cells: press and drag to select, or Enter/Space for one slot.
+  // Free and red cells: press and drag to select (on the cell, so the gesture spans cells).
   const paint = (day: Day, row: number) => {
     if (!editing) return {}
     const sel = editing.selection
     const selected = sel && sel.therapistId === t.id && sel.day === day && row >= sel.from && row <= sel.to
     return {
-      tabIndex: 0,
       'data-selected': selected || undefined,
       onPointerDown: (e: PointerEvent) => editing.press(e, t.id, day, row, cellLists[day]),
       onPointerEnter: (e: PointerEvent) => editing.enter(e, t.id, day, row),
-      onKeyDown: onKey(() => editing.openRow(t.id, day, row, cellLists[day])),
     }
   }
-  // Session cells open the session's dialog while editing.
-  const sessionEdit = (s: Session) =>
-    editing ? { tabIndex: 0, role: 'button', onClick: () => editing.open({ kind: 'session', session: s }), onKeyDown: onKey(() => editing.open({ kind: 'session', session: s })) } : {}
+  // While editing, every free, red and session cell holds a button covering it, so it is announced and
+  // reached as a button while the cell stays a table cell. Pointer clicks on free and red cells are the
+  // drag gesture's; the button's own click (detail 0) is the keyboard's Enter or Space.
+  const cellButton = (label: string, open: (keyboard: boolean) => void) =>
+    editing && (
+      <button type="button" className="tt-cell-btn" aria-haspopup="dialog" onClick={(e: MouseEvent) => open(e.detail === 0)}>
+        <span className="sr-only">{label}</span>
+      </button>
+    )
+  const slotButton = (day: Day, row: number, word: string) =>
+    cellButton(`${word}, ${DAY_NAMES[day].toLowerCase()} ${sheetTime(DAY_START + row * STEP)}`, (keyboard) => {
+      if (keyboard) editing?.openRow(t.id, day, row, cellLists[day])
+    })
+  const sessionButton = (s: Session) => cellButton('Modifică ședința', () => editing?.open({ kind: 'session', session: s }))
 
   const renderCell = (cell: Cell, day: Day) => {
     const span = cell.span > 1 ? cell.span : undefined
@@ -310,10 +314,10 @@ function TherapistBlock({
             rowSpan={span}
             onMouseEnter={sp.onMouseEnter}
             onMouseLeave={sp.onMouseLeave}
-            {...sessionEdit(s)}
           >
             {text(s)}
             {s.pinned && <span className="sr-only">, fixată</span>}
+            {sessionButton(s)}
             {broken && (
               <>
                 <span className="tt-session__warn" aria-hidden="true">!</span>
@@ -371,7 +375,7 @@ function TherapistBlock({
       case 'roșu':
         session = (
           <td key={key('s')} data-d={day} className="tt-session tt-session--blocked" rowSpan={span} {...paint(day, cell.row)}>
-            <span className="sr-only">blocat</span>
+            {slotButton(day, cell.row, 'Blocat') || <span className="sr-only">blocat</span>}
           </td>
         )
         break
@@ -384,7 +388,7 @@ function TherapistBlock({
       default:
         session = (
           <td key={key('s')} data-d={day} className="tt-session" {...paint(day, cell.row)}>
-            {editing && <span className="sr-only">liber</span>}
+            {slotButton(day, cell.row, 'Liber')}
           </td>
         )
     }

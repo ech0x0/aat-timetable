@@ -14,6 +14,21 @@ export interface UndoRecord {
   after: AppState
 }
 
+/**
+ * The state updater of an undoable action, filling `rec` as it runs. React runs updaters on the
+ * latest queued state (which may be newer than the last render) and, in StrictMode, twice: it
+ * recomputes only for a different input, so `rec` always names the states React stores.
+ */
+export function recordingUpdater(f: (s: AppState) => AppState, rec: Partial<UndoRecord>) {
+  return (s: AppState): AppState => {
+    if (rec.before !== s || !rec.after) {
+      rec.before = s
+      rec.after = f(s)
+    }
+    return rec.after
+  }
+}
+
 /** App state plus its actions, persisted to localStorage on every change. */
 export function useAppState() {
   const [state, setState] = useState(loadState)
@@ -25,14 +40,11 @@ export function useAppState() {
   }, [state])
 
   // Each undoable action returns its own record, so a toast can only take back its own action.
-  // Computed outside a state updater: StrictMode runs updaters twice and keeps one result, so a record
-  // made inside one could name a state that was never stored, and undo would always refuse.
+  // The record is filled when React runs the updater, before any toast button can be clicked.
   const undoable = (f: (s: AppState) => AppState): UndoRecord => {
-    const before = current.current
-    const after = f(before)
-    current.current = after // a second action before the next render builds on this one
-    setState(after)
-    return { before, after }
+    const rec: Partial<UndoRecord> = {}
+    setState(recordingUpdater(f, rec))
+    return rec as UndoRecord
   }
 
   return {
@@ -61,8 +73,7 @@ export function useAppState() {
     dismissImportWarnings: () => setState((s) => ({ ...s, importWarnings: [] })),
     /** Reverts the action that made `rec` if nothing has changed since; returns whether it did. */
     undo: (rec: UndoRecord) => {
-      if (current.current !== rec.after) return false
-      current.current = rec.before
+      if (!rec.after || current.current !== rec.after) return false
       setState(rec.before)
       return true
     },

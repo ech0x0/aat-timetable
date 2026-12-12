@@ -1,6 +1,7 @@
 import { DAY_END, DAY_NAMES, DAY_START, STEP } from '../../model'
 import type { Block, Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../../model'
 import { CODE_ORDER, isHard, validate } from '../../engine/validate'
+import { therapistTotals } from '../../engine/totals'
 
 export const ROWS = (DAY_END - DAY_START) / STEP // 21 rows: 08:00 to 18:00 starts
 
@@ -16,15 +17,27 @@ export type Cell =
 export const shownWeek = (week: Week, proposal?: Proposal | null): Week =>
   proposal ? { sessions: proposal.filter((i) => i.status !== 'uncovered').map((i) => i.session) } : week
 
-/** For each pinned session in `week` that breaks a hard rule, those rules in display order. */
+const CAPS: ReasonCode[] = ['dailyCap', 'weeklyCap']
+
+/**
+ * For each pinned session in `week` that breaks a hard rule, those rules in display order. A cap
+ * counts against a pinned session when the day or week is over the limit with it and within it
+ * without it (validate() puts cap violations on the last session, whoever caused them).
+ */
 export function pinnedProblems(week: Week, data: PlannerData): Map<string, ReasonCode[]> {
-  const pinned = new Set(week.sessions.filter((s) => s.pinned).map((s) => s.id))
-  const codes = new Map<string, Set<ReasonCode>>()
-  for (const v of validate(week, data)) {
-    if (!pinned.has(v.sessionId) || !isHard(v.code)) continue
-    codes.set(v.sessionId, (codes.get(v.sessionId) ?? new Set()).add(v.code))
+  const pinned = week.sessions.filter((s) => s.pinned)
+  const codes = new Map<string, Set<ReasonCode>>(pinned.map((s) => [s.id, new Set()]))
+  for (const v of validate(week, data)) if (isHard(v.code) && !CAPS.includes(v.code)) codes.get(v.sessionId)?.add(v.code)
+  for (const s of pinned) {
+    const t = data.therapists.find((x) => x.id === s.therapistId)
+    if (!t) continue
+    const own = week.sessions.filter((o) => o.therapistId === t.id)
+    const withIt = therapistTotals({ sessions: own }, t)
+    const without = therapistTotals({ sessions: own.filter((o) => o !== s) }, t)
+    if (withIt.dayOver[s.day] && !without.dayOver[s.day]) codes.get(s.id)!.add('dailyCap')
+    if (withIt.weekOver && !without.weekOver) codes.get(s.id)!.add('weeklyCap')
   }
-  return new Map([...codes].map(([id, set]) => [id, CODE_ORDER.filter((c) => set.has(c))]))
+  return new Map([...codes].filter(([, set]) => set.size).map(([id, set]) => [id, CODE_ORDER.filter((c) => set.has(c))]))
 }
 
 type Marker = { kind: 'ghost' | 'uncovered'; at: Session; item: ProposalItem }
