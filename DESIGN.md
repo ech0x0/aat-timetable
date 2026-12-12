@@ -75,7 +75,8 @@ spacing:
   col-session: "11rem"
   toolbar-h: "3rem"
   tabs-h: "2.5rem"
-  gutter: "1.5rem"
+  days-h: "3.25rem"
+  gutter: "1rem"
 components:
   button:
     backgroundColor: "{colors.sheet-bg}"
@@ -146,18 +147,26 @@ Every text pair passes WCAG AA; the totals row reaches 14:1 and red cells 5.3:1 
 
 ## Layout
 
-The page is one column exactly as wide as the timetable, set in from the window's left edge, the way a sheet sits in a workbook. Everything lines up on that column: the toolbar's content, the tabs, the panels, the child filter, the grid and the editors.
+The page fills the window, `--gutter` (1rem) in from each edge, the way a sheet fills Excel's window. Everything starts and ends on those two edges: the toolbar's content, the tabs, the panels, the child filter, the grid and the editors' rules. The page itself never scrolls sideways; only the grid (on tablets) and the editors' wide tables do, inside their own boxes.
 
-- `--sheet-w` is the timetable's width: `--col-name` + `--col-time` + five pairs of `--col-hours` + `--col-session`, plus the 1px frame (1289px at the default sizes). `.tt` takes exactly this width.
-- `--gutter` (1.5rem) is the margin on the left of the page column. The column is left-aligned; on wide screens the free space stays on the right, like Excel's empty columns.
+**Scaling.** Every size is in rem, and the root font size is fluid: `clamp(100%, 75% + 0.3125vw, 125%)`, rounded to whole pixels. It is 16px up to a 1280px window and grows 1px per 320px of width to 20px at 2560px (17px at 1440, 18px at 1920). Type, row height, the fixed columns, spacing and the gutter all grow together; lines stay 1px. `--row-h` is rounded to whole pixels too (22, 23, 25 and 28px at those widths) so the grid's lines stay crisp. Breakpoints are in rem of the browser's default size, so they do not move with the scaling.
+
+**Columns.** `.tt` is as wide as the page. The name (`--col-name`), time (`--col-time`) and hours (`--col-hours`) columns keep their widths; the five session columns share the rest equally, so each day pair is one fifth of what the name and time columns leave. On tablets `.tt` stops shrinking at `--sheet-min` (day columns of 10rem, 1209px at 16px) and scrolls.
+
+Three layouts, by window width:
+
+- **Desktop, 80rem (1280px) and up.** The grid fits the width, so `.tt-wrap` does not scroll: the page does. The toolbar sticks to the window's top and the grid's header row sticks under it (`--sticky-top`, the toolbar's height); each therapist's name stays in view under the header while their block scrolls. The child filter's day columns stand exactly over the grid's day pairs.
+- **Tablet, 40–80rem.** The toolbar wraps. `.tt-wrap` scrolls both ways inside the page with the header row and the name and time columns pinned; its height is capped at `100dvh` minus the toolbar, the tab strip and the page padding, so with no panel above it the grid fills the window.
+- **Phone, up to 40rem (640px).** A different layout, not a shrunk sheet: a compact toolbar with a "Fișier" menu, a day switcher and one day of the timetable at a time (see Timetable grid, Phones). Rows, buttons and fields are 2.75rem (44px) tall so every slot and control is a touch target. The page scrolls; the day switcher sticks to the top and each therapist's head row sticks under it.
+
+On any touch screen (`pointer: coarse`) buttons, fields and editor rows are 44px tall as well, and `--toolbar-h` grows to 3.5rem to hold them.
+
 - From top to bottom: the gray toolbar (`--toolbar-h`), the white tab strip (`--tabs-h`), then `main.page`: `--space-4` above, `--space-4` between blocks, `--space-6` below.
-- The toolbar and tab strip run the full window width, but their content starts at the gutter; the toolbar's right-hand actions (Generează, or Renunță and Aprobă) end at the sheet's right edge, not the window's.
-- Below 86rem (about 1376px, where the full sheet plus scrollbars stops fitting) the page tightens: `--gutter` 1rem, `--col-hours` 2.5rem, `--col-session` 10.25rem. The sheet is then 1209px, which fits a 1280px window with classic scrollbars and keeps a two-child cell such as `9.00-10.00 A.B. + A.D.` on one line, framed or not.
-- `.tt-wrap` is as wide as the table plus its own scrollbar and never wider than the page; on a narrower window it scrolls sideways inside the page (the page itself never does) while the name and time columns stay pinned left and the header row stays pinned on top. Its height is capped at `100dvh` minus the toolbar, the tab strip and the page's top and bottom padding, so with no panel above it the grid fills the window.
-- Panels (uncovered sessions, import warnings) and the child filter sit above the grid in the same column. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
-- One grid row is 30 minutes, `--row-h` (22px), from 08:00 to 18:00 starts: 21 rows per therapist.
+- Panels (uncovered sessions, import warnings) and the child filter sit above the grid. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
+- One grid row is 30 minutes, `--row-h` (22px at 1280), from 08:00 to 18:00 starts: 21 rows per therapist.
 - Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6` (0.25, 0.5, 0.75, 1, 1.5rem).
-- Editor sheets use taller rows, `--ed-row` (2rem), so every cell is a comfortable input.
+- Editor sheets use taller rows, `--ed-row` (2rem, 2.75rem on touch), so every cell is a comfortable input.
+- A scroll box that holds tables (`.tt-wrap`, `.ed-scroll`) is `position: relative`, so the cells' absolutely placed `.sr-only` labels stay inside it instead of widening the page.
 
 ## Elevation & Depth
 
@@ -187,20 +196,24 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 </main>
 ```
 
-- `.page`: the page column (see Layout). A flex column with `--space-4` between its children; each child is at most `--sheet-w` wide. Children need no margins of their own.
+- `.page`: the page (see Layout). A flex column with `--space-4` between its children, each as wide as the page. Children need no margins of their own.
 
 ### Toolbar
 
 ```html
 <header class="toolbar">
   <h1>Orar AAT</h1>
-  <div class="toolbar__group">
-    <button class="btn">Importă Excel</button>
-    <button class="btn">Exportă Excel (săptămâna de bază)</button>
-  </div>
-  <div class="toolbar__group">
-    <button class="btn" title="Demo mic (3 terapeuți, 10 copii)">Demo mic</button>
-    <button class="btn" title="Demo mare (6 terapeuți, 20 copii)">Demo mare</button>
+  <button class="btn toolbar__menu" popovertarget="toolbar-more">Fișier</button>
+  <div class="toolbar__more" id="toolbar-more" popover="auto">
+    <h2 class="toolbar__more-title">Fișier</h2>
+    <div class="toolbar__group">
+      <button class="btn">Importă Excel</button>
+      <button class="btn">Exportă Excel (săptămâna de bază)</button>
+    </div>
+    <div class="toolbar__group">
+      <button class="btn" title="Demo mic (3 terapeuți, 10 copii)">Demo mic</button>
+      <button class="btn" title="Demo mare (6 terapeuți, 20 copii)">Demo mare</button>
+    </div>
   </div>
   <div class="toolbar__group" role="group" aria-labelledby="absence-label">
     <span class="toolbar__label" id="absence-label">Absență</span>
@@ -214,7 +227,8 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 </header>
 ```
 
-- `.toolbar`: gray bar across the window, at least `--toolbar-h` tall, wraps on narrow screens. Its content spans the page column: the `h1` (the app title) starts at the gutter and the end group stops at the sheet's right edge.
+- `.toolbar`: gray bar across the window, at least `--toolbar-h` tall, wraps on narrow screens. Its content spans the page: the `h1` (the app title) starts on the grid's left edge and the end group stops on its right edge. On desktops it sticks to the window's top.
+- `.toolbar__menu` + `.toolbar__more`: the file and demo groups inside a native popover. On tablets and desktops the trigger is hidden and the closed popover is `display: contents`, so its groups sit in the bar like any other. On phones the bar shows only the title, Fișier and the end group on its first line and the absence group on a second; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
 - `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with equal space on both sides. Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.
 - `.toolbar__label`: a short visible name for a group of controls ("Absență"), in `--ink-muted`. Name the group with it (`role="group"` + `aria-labelledby`); the controls keep their own `.sr-only` labels.
 - `.toolbar__group--end`: pushed to the right end, no divider. Put the primary actions here.
@@ -228,35 +242,49 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 ```html
 <nav class="tabs" aria-label="Secțiuni">
   <button class="btn" aria-pressed="true">Orar</button>
-  <button class="btn" aria-pressed="false">Date: terapeuți, copii, compatibilități, grupuri</button>
+  <button class="btn" aria-pressed="false"><span>Date<span class="tabs__long">: terapeuți, copii, compatibilități, grupuri</span></span></button>
 </nav>
 ```
 
 - `.tabs`: a white strip `--tabs-h` tall under the toolbar, with a `--control-line` rule along its bottom; the tabs start at the gutter and sit on that rule, like a workbook's sheet tabs.
 - `.tabs .btn`: a tab, square at the bottom, gray. The open tab (`aria-pressed="true"`) is white with a bold label and no bottom line, so it runs into the page below.
+- `.tabs__long`: the part of a tab label phones drop ("Date" stays). Wrap the whole label in one `span` so the button's flex gap does not split it.
 
 ### Timetable grid
 
-One `<table>`, one `<tbody>` per therapist. Sessions span rows with `rowspan` (rows = duration / 30 min); the hours cell beside a session gets the same `rowspan`.
+One `<table>`, one `<tbody>` per therapist. Sessions span rows with `rowspan` (rows = duration / 30 min); the hours cell beside a session gets the same `rowspan`. Every cell that belongs to a day carries `data-d` (0–4), and the table carries `data-day`, the day phones show.
 
 ```html
+<div class="tt-days" role="group" aria-label="Ziua afișată">
+  <button class="btn" aria-pressed="true"><span aria-hidden="true">Lu</span><span class="sr-only">Luni</span></button>
+  <!-- … Ma, Mi, Jo, Vi -->
+</div>
 <div class="tt-wrap" tabindex="0">
-  <table class="tt">
+  <table class="tt" data-day="0">
     <thead>
       <tr>
         <th class="tt-corner" scope="col">Terapeut</th>
         <th class="tt-time" scope="col">Ora</th>
-        <th class="tt-hours-head" scope="col"><span class="sr-only">Ore luni</span></th>
-        <th class="tt-day" scope="col">Luni</th>
+        <th class="tt-hours-head" scope="col" data-d="0"><span class="sr-only">Ore luni</span></th>
+        <th class="tt-day" scope="col" data-d="0">Luni</th>
         <!-- … same pair for Marți, Miercuri, Joi, Vineri -->
       </tr>
     </thead>
     <tbody class="tt-block">
+      <tr class="tt-head">
+        <th colspan="3" scope="rowgroup">
+          <div class="tt-head__inner">
+            <span class="tt-head__name">A.A.</span>
+            <span>8 h · sala 206</span>
+            <span class="tt-head__week">14 / 32,5 h pe săptămână</span>
+          </div>
+        </th>
+      </tr>
       <tr class="tt-totals">
         <th class="tt-week" scope="row">14 / 32,5</th>
         <td class="tt-time"></td>
-        <td class="tt-total">2,5</td>
-        <td class="tt-total-note">din 6,5 h</td>
+        <td class="tt-total" data-d="0">2,5</td>
+        <td class="tt-total-note" data-d="0">din 6,5 h</td>
         <!-- … one pair per day -->
       </tr>
       <tr>
@@ -270,8 +298,8 @@ One `<table>`, one `<tbody>` per therapist. Sessions span rows with `rowspan` (r
       </tr>
       <tr>
         <th class="tt-time" scope="row">8.30</th>
-        <td class="tt-hours" rowspan="2">1</td>
-        <td class="tt-session" rowspan="2">8.30-9.30 D.B.</td>
+        <td class="tt-hours" rowspan="2" data-d="0">1</td>
+        <td class="tt-session" rowspan="2" data-d="0">8.30-9.30 D.B.</td>
         <!-- … -->
       </tr>
     </tbody>
@@ -279,8 +307,8 @@ One `<table>`, one `<tbody>` per therapist. Sessions span rows with `rowspan` (r
 </div>
 ```
 
-- `.tt-wrap`: the scroll container; it makes the sticky header and columns work. Give it `tabindex="0"` so keyboard users can scroll it.
-- `.tt`: the table. Fixed layout, sheet font, tabular numbers.
+- `.tt-wrap`: the grid's box; on tablets the scroll container that makes the sticky header and columns work. Give it `tabindex="0"` so keyboard users can scroll it.
+- `.tt`: the table. Fixed layout, as wide as the page, sheet font, tabular numbers. Only `.tt-corner`, `.tt-time` and `.tt-hours-head` set widths; the day headers take the rest.
 - `.tt--paint`: add to `.tt` while red cells can be toggled by click or drag. Session cells get the spreadsheet `cell` cursor, no text selection, and a hover frame (red on free cells, black on red cells, to show the toggle).
 - `.tt-corner`: header cell over the name column, sticky in both directions.
 - `.tt-time`: the 30-minute row header (`8.00`, `8.30`, ...), styled like a spreadsheet's row numbers and pinned left. Also used for the "Ora" header and the empty cell in the totals row.
@@ -305,6 +333,15 @@ Session modifiers (one per cell):
 | `.tt-session--ghost` | proposal: the old slot of a moved session | faint peach, dashed amber outline, italic muted text |
 | `.tt-session--uncovered` | proposal: the old slot of a session that could not be placed | pale red, dashed red outline; its reasons go in the `.uncovered` panel |
 | `.tt-session--conflict` | base week: a session that breaks a rule (`validate`) | pale red, solid 2px red border, bold |
+
+#### Phones
+
+Up to 40rem the grid shows one day for every therapist, so a session reads at full width instead of in a sliver of a five-day sheet.
+
+- `.tt-days`: the day switcher, phones only. Five equal buttons, Lu Ma Mi Jo Vi, drawn as the sheet's day headers (sheet face, bold, uppercase, strong lines); the open day (`aria-pressed="true"`) is olive `--day-head`. It sticks to the window's top (`--days-h` tall) and sits right on the grid, its bottom line the grid's top frame. The visible label is the short name, the accessible name the full one. It opens on today's day, or Monday at the weekend.
+- The table keeps only the time column and the open day's hours and session columns (`.tt[data-day="n"]` hides every `[data-d]` cell of the other days). The header row folds to zero height but still sets the column widths and names the columns for screen readers. The name column and `.tt-week` are hidden.
+- `.tt-head`: phones only, the first row of each block. A pink band (`--name-col`, alternating like the name column) with the name in bold, then contract, specialty and room, and the week's hours against the cap at the right (`.tt-head__week`; with `.tt-total--over` when over the cap, plus an `.sr-only` "peste limită"). It is the block's `rowgroup` header on phones and sticks under the switcher while its block scrolls by, so the current therapist is always named.
+- Then the green totals row for that day (the hours and "din 6,5 h"), then the 21 slot rows, each 44px tall so a tap on a free or red cell toggles it comfortably. Paint-mode hover frames only apply where the pointer can hover, so a tap leaves no frame behind.
 
 `.tt-session--highlight` is the one class that combines with the others: add it to every cell of the child picked in the filter (kept, moved, ghost or uncovered). It draws a 2px `--highlight` frame inside the cell, like a selected range, and leaves the status fill alone. On a moved cell the amber line moves just inside the blue frame; on a ghost or uncovered cell the dashed line does. Kept cells stay white: the frame is the only mark.
 
@@ -361,11 +398,12 @@ Session modifiers (one per cell):
 - `.import-dialog`: a native modal `<dialog>` opened with `showModal()`, drawn like a spreadsheet dialog: square frame in `--grid-line-strong`, the first `h2` as a gray title bar, white body, the page dimmed behind it with `--backdrop`. Its only modal, because the import replaces all data and must not be half-done.
 - Inside it: a `fieldset` (thin gray frame, bold legend) of radio `label`s with the radio aligned to the first line of long text; or a direct child `label` with its `select` on one line. Plain `p` for the consequence. `p[role="alert"]` shows a failed read in pale red with a red frame.
 - `.import-dialog__actions`: the buttons, right-aligned at the bottom: Anulează (plain) first, then Importă (`.btn--primary`).
+- On phones the dialog is a full-width sheet on the bottom edge of the screen, square, framed only on top; the two buttons share its width.
 - `.import-warnings`: the messages of the last import, on the neutral `.uncovered--empty` panel with the amber `.uncovered__warnings` list, which caps at 7.5rem and scrolls like every warning list; the Închide button sits under it.
 
 ### Child filter
 
-Sits between the panels and the grid, in the page column. With no child picked it is a plain row of controls on the page: heading, label, select. With a child picked it becomes a small framed sheet, `--space-4` above the grid: a gray lead column as wide as the grid's name and time columns, then the child's five days in columns as wide as a day pair, so each day stands over the same day of the timetable below (when the window is at least as wide as the grid). The sheet has the table's strong frame on the top, left and bottom; the last day's line closes the right.
+Sits between the panels and the grid, as wide as the page. With no child picked it is a plain row of controls on the page: heading, label, select. With a child picked it becomes a small framed sheet, `--space-4` above the grid: a gray lead column as wide as the grid's name and time columns, then the child's five days sharing the rest equally, the same way the grid's day pairs do, so on desktops each day stands exactly over the same day of the timetable below. The sheet has the table's strong frame on the top, left and bottom; the last day's line closes the right. On phones the sheet stacks: the lead runs full width, then one row per day, the olive day name on the left (6.5rem) and the day's entries beside it.
 
 ```html
 <section class="child-filter" aria-labelledby="child-filter-title">
@@ -393,7 +431,7 @@ Sits between the panels and the grid, in the page column. With no child picked i
 - `.child-filter`: the section. The layout switches on whether `.child-filter__days` is present; nothing else to add. The lead column is 1px narrower than name plus time, because the section's own left line stands where the table's does.
 - `.child-filter__pick`: the label and its select. With a child picked, the select fills the lead column and takes the `--highlight` blue border, tying it to the framed cells in the grid.
 - `.child-filter__total`: the child's weekly hours on the totals-row green, bold, in the lead column.
-- `.child-filter__days`: the five day columns, white, with the grid's strong line after each day. They narrow to 8rem each before scrolling sideways.
+- `.child-filter__days`: the five day columns (`repeat(5, minmax(8rem, 1fr))`), white, with the grid's strong line after each day. On tablets they narrow to 8rem each, then scroll sideways inside the sheet.
 - `.child-filter__day`: one day; its `h3` is the olive uppercase day header of the timetable.
 - `.child-filter__list`: the day's entries, each one a sheet cell at least a grid row tall, in the sheet face; long text wraps inside the column.
 - `.child-filter__session`: a session, kept look (white). `--moved`: amber fill and line, as in the grid. `--uncovered`: pale red with a dashed red line and dark red text. The entry text also says "mutată" or "neacoperită".
@@ -413,7 +451,7 @@ Sits between the panels and the grid, in the page column. With no child picked i
 
 ### Constraint editors
 
-The editors are more sheets: the same thin grid lines, strong frame, Times New Roman cells and sheet fills as the timetable, with every cell an input. They live in `src/ui/editors/` and fit both a full-width tab and a narrow side drawer: each wide table scrolls sideways inside `.ed-scroll` with its first column pinned.
+The editors are more sheets: the same thin grid lines, strong frame, Times New Roman cells and sheet fills as the timetable, with every cell an input. They live in `src/ui/editors/` and fit both a full-width tab and a narrow side drawer: each wide table keeps its natural width and scrolls sideways inside `.ed-scroll` with its first column pinned, on a phone too. On touch screens every row is 44px tall.
 
 ```html
 <div class="ed">
@@ -474,6 +512,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 ### Preferences
 
 - `prefers-reduced-motion`: all transitions (only `--dur` 120ms colour fades exist) are switched off.
+- `hover: hover`: the paint-mode hover frames on grid cells only apply where the pointer can hover.
 - `forced-colors`: red blocks keep a solid fill in system colours; moved and conflict cells, moved entries and long waits in the child filter, and rejected editor cells get a visible outline, since high-contrast mode drops backgrounds and shadows. Highlighted cells get a 3px double outline in place of the blue frame.
 
 ## Do's and Don'ts

@@ -72,9 +72,13 @@
   --ed-row: 2rem;
   --toolbar-h: 3rem;
   --tabs-h: 2.5rem;
-  /* the timetable's width: name, time, then five day pairs; the whole page lines up on it */
-  --sheet-w: calc(var(--col-name) + var(--col-time) + 5 * (var(--col-hours) + var(--col-session)) + 1px);
-  --gutter: 1.5rem;
+  /* the narrowest the timetable gets before it scrolls sideways: day columns of 10rem */
+  --sheet-min: calc(var(--col-name) + var(--col-time) + 5 * (var(--col-hours) + 10rem) + 1px);
+  /* phones: height of the sticky day switcher */
+  --days-h: 3.25rem;
+  /* how far below the window's top the grid's header row sticks (the toolbar's height on desktops) */
+  --sticky-top: 0px;
+  --gutter: 1rem;
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -87,14 +91,36 @@
 }
 
 /*
- * Under ~1370px the full sheet plus its scrollbar no longer fits: narrower margins, hours and session
- * columns. At 1280px the sheet (1209px) still fits beside two classic scrollbars.
+ * Everything is sized in rem, so this one clamp scales type, rows, columns and spacing together:
+ * 16px up to a 1280px window, then 1px more per 320px, up to 20px at 2560px. Rounded to whole
+ * pixels so the grid's 1px lines stay crisp.
  */
-@media (max-width: 86rem) {
+html {
+  font-size: clamp(100%, 75% + 0.3125vw, 125%);
+}
+
+@supports (font-size: round(1px, 1px)) {
+  html {
+    font-size: round(clamp(100%, 75% + 0.3125vw, 125%), 1px);
+  }
+
   :root {
-    --gutter: 1rem;
-    --col-hours: 2.5rem;
-    --col-session: 10.25rem;
+    --row-h: round(1.375rem, 1px);
+  }
+}
+
+/* Phones: 44px rows and controls, so every slot and button is a comfortable touch target */
+@media (max-width: 40rem) {
+  :root {
+    --row-h: 2.75rem;
+    --col-time: 3rem;
+  }
+}
+
+/* Desktops: the page scrolls, the toolbar stays on top and the grid's header row sticks under it */
+@media (min-width: 80rem) {
+  :root {
+    --sticky-top: var(--toolbar-h);
   }
 }
 
@@ -194,7 +220,7 @@ textarea {
 
 /* ---------- Page frame ---------- */
 
-/* One column as wide as the timetable, a gutter in from the window's left edge */
+/* The whole window, a gutter in from each edge; toolbar, tabs, panels and grid share these edges */
 .page {
   display: flex;
   flex-direction: column;
@@ -202,22 +228,26 @@ textarea {
   padding: var(--space-4) var(--gutter) var(--space-6);
 }
 
-.page > * {
-  max-inline-size: var(--sheet-w);
-}
-
 /* ---------- Toolbar ---------- */
 
-/* Full-width gray bar; its content spans the same columns as the page below */
+/* Full-width gray bar; its content starts and ends on the page's edges */
 .toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-block-size: var(--toolbar-h);
-  padding: var(--space-1) max(var(--gutter), calc(100% - var(--sheet-w) - var(--gutter))) var(--space-1) var(--gutter);
+  padding: var(--space-1) var(--gutter);
   background: var(--chrome);
   border-block-end: 1px solid var(--chrome-line);
+}
+
+@media (min-width: 80rem) {
+  .toolbar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 4;
+  }
 }
 
 .toolbar h1 {
@@ -231,14 +261,16 @@ textarea {
   gap: var(--space-1);
 }
 
-.toolbar__group + .toolbar__group {
+.toolbar__group + .toolbar__group,
+.toolbar__more + .toolbar__group {
   margin-inline-start: var(--space-1);
   padding-inline-start: var(--space-3);
   border-inline-start: 1px solid var(--chrome-line);
 }
 
 .toolbar__group--end,
-.toolbar__group + .toolbar__group--end {
+.toolbar__group + .toolbar__group--end,
+.toolbar__more + .toolbar__group--end {
   margin-inline-start: auto;
   padding-inline-start: 0;
   border-inline-start: 0;
@@ -249,13 +281,117 @@ textarea {
   color: var(--ink-muted);
 }
 
+/*
+ * The "Fișier" menu (file and demo groups) is a popover on phones. Elsewhere its trigger is hidden
+ * and the closed popover lets its groups sit in the bar as if it were not there.
+ */
+.toolbar > .toolbar__menu,
+.toolbar__more-title {
+  display: none;
+}
+
+.toolbar__more:not(:popover-open) {
+  display: contents;
+}
+
+@media (max-width: 40rem) {
+  .toolbar {
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+  }
+
+  /* first line: title, then Fișier and the primary actions at the right */
+  .toolbar h1 {
+    flex: 1;
+    margin: 0;
+  }
+
+  .toolbar > .toolbar__menu {
+    display: inline-flex;
+  }
+
+  .toolbar__group--end {
+    order: 1;
+  }
+
+  /* second line: the absence controls, the selects sharing what the button leaves */
+  .toolbar > .toolbar__group:not(.toolbar__group--end) {
+    order: 2;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .toolbar > .toolbar__group:not(.toolbar__group--end) > label {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+
+  .toolbar > .toolbar__group:not(.toolbar__group--end) select {
+    inline-size: 100%;
+  }
+
+  .toolbar__more:not(:popover-open) {
+    display: none;
+  }
+
+  /* open: a sheet along the bottom of the screen, in reach of the thumb */
+  .toolbar__more:popover-open {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    inset: auto 0 0;
+    inline-size: 100%;
+    max-inline-size: none;
+    max-block-size: 85dvh;
+    margin: 0;
+    padding: 0 var(--gutter) max(var(--space-4), env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border: 0;
+    border-block-start: 1px solid var(--grid-line-strong);
+    background: var(--sheet-bg);
+    color: var(--ink);
+  }
+
+  .toolbar__more::backdrop {
+    background: var(--backdrop, rgb(0 0 0 / 0.3));
+  }
+
+  .toolbar__more:popover-open > .toolbar__more-title {
+    display: block;
+    margin-inline: calc(-1 * var(--gutter));
+    padding: var(--space-3) var(--gutter);
+    border-block-end: 1px solid var(--chrome-line);
+    background: var(--chrome);
+  }
+
+  .toolbar__more .toolbar__group {
+    flex-direction: column;
+    align-items: stretch;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .toolbar__more .toolbar__group + .toolbar__group {
+    padding-block-start: var(--space-3);
+    border-block-start: 1px solid var(--chrome-line);
+  }
+
+  .toolbar__more .btn {
+    justify-content: flex-start;
+  }
+}
+
 /* Once the bar wraps, a divider would start a line: groups are told apart by a wider gap instead */
 @media (max-width: 72rem) {
   .toolbar {
     column-gap: var(--space-4);
   }
 
-  .toolbar__group + .toolbar__group:not(.toolbar__group--end) {
+  :is(.toolbar__group, .toolbar__more) + .toolbar__group:not(.toolbar__group--end) {
     margin-inline-start: 0;
     padding-inline-start: 0;
     border-inline-start: 0;
@@ -325,6 +461,19 @@ textarea {
   cursor: not-allowed;
 }
 
+/* Touch: buttons and fields at least 44px tall; the toolbar grows to hold them */
+@media (max-width: 40rem), (pointer: coarse) {
+  :root {
+    --toolbar-h: 3.5rem;
+    --ed-row: 2.75rem;
+  }
+
+  .btn,
+  :where(input:not([type="checkbox"], [type="radio"]), select) {
+    min-block-size: 2.75rem;
+  }
+}
+
 /* ---------- Section tabs ---------- */
 
 /* Drawn like a workbook's sheet tabs: the open tab is white and runs into the page */
@@ -358,21 +507,39 @@ textarea {
   font-weight: 700;
 }
 
+/* Phones: the Date tab keeps only its first word */
+@media (max-width: 40rem) {
+  .tabs__long {
+    display: none;
+  }
+}
+
 /* ---------- Timetable grid ---------- */
 
+/*
+ * Tablets: the grid scrolls inside its own box, both ways, with the header row and the name and time
+ * columns pinned; with no panels above it, toolbar, tabs and grid fill the window.
+ */
 .tt-wrap {
-  /* as wide as the table plus its own scrollbar, never wider than the page */
-  align-self: flex-start;
-  max-inline-size: 100%;
+  /* contains the cells' absolutely placed .sr-only labels, which would otherwise widen the page */
+  position: relative;
   overflow: auto;
-  /* with no panels above it, toolbar, tabs and grid fill the window */
   max-block-size: calc(100dvh - var(--toolbar-h) - var(--tabs-h) - var(--space-4) - var(--space-6));
   background: var(--sheet-bg);
 }
 
+/* Desktops and phones: the grid fits the width, so the page itself scrolls and the headers stick to the window */
+@media (min-width: 80rem), (max-width: 40rem) {
+  .tt-wrap {
+    overflow: visible;
+    max-block-size: none;
+  }
+}
+
 .tt {
-  /* five day pairs, Luni to Vineri */
-  inline-size: var(--sheet-w);
+  /* as wide as the page: name, time and hours columns keep their widths, the five days share the rest */
+  inline-size: 100%;
+  min-inline-size: var(--sheet-min);
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -405,7 +572,7 @@ textarea {
 /* Header row */
 .tt thead th {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: var(--sticky-top);
   z-index: 2;
   border-block-end-color: var(--grid-line-strong);
   font-weight: 700;
@@ -420,7 +587,6 @@ textarea {
 }
 
 .tt-day {
-  inline-size: var(--col-session);
   background: var(--day-head);
   text-align: center;
   text-transform: uppercase;
@@ -471,7 +637,7 @@ textarea {
 
 .tt-name__inner {
   position: sticky;
-  inset-block-start: calc(var(--row-h) + var(--space-2));
+  inset-block-start: calc(var(--sticky-top) + var(--row-h) + var(--space-2));
   display: flex;
   flex-direction: column;
 }
@@ -608,12 +774,141 @@ textarea {
   user-select: none;
 }
 
-.tt--paint .tt-session:hover {
-  box-shadow: inset 0 0 0 2px var(--block);
+/* hover frames only where there is a pointer that hovers; on touch they would stick to the last tap */
+@media (hover: hover) {
+  .tt--paint .tt-session:hover {
+    box-shadow: inset 0 0 0 2px var(--block);
+  }
+
+  .tt--paint .tt-session--blocked:hover {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
 }
 
-.tt--paint .tt-session--blocked:hover {
-  box-shadow: inset 0 0 0 2px var(--ink);
+/* ---------- Timetable on phones: one day at a time ---------- */
+
+/* the day switcher and the therapist head rows exist for phones only */
+.tt-days,
+.tt-head {
+  display: none;
+}
+
+@media (max-width: 40rem) {
+  /* Lu Ma Mi Jo Vi, drawn as the sheet's day headers: the open day is olive. Sticks to the window's top. */
+  .tt-days {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    block-size: var(--days-h);
+    /* sits right on the grid: cancels the page gap below it */
+    margin-block-end: calc(-1 * var(--space-4));
+    padding-block-start: var(--space-2);
+    background: var(--sheet-bg);
+  }
+
+  .tt-days .btn {
+    min-block-size: 0;
+    padding: 0;
+    border-color: var(--grid-line-strong);
+    border-inline-start-width: 0;
+    border-radius: 0;
+    background: var(--sheet-bg);
+    font: 700 var(--text-cell) / 1 var(--font-sheet);
+    text-transform: uppercase;
+  }
+
+  .tt-days .btn:first-child {
+    border-inline-start-width: 1px;
+  }
+
+  .tt-days .btn[aria-pressed="true"] {
+    border-color: var(--grid-line-strong);
+    background: var(--day-head);
+    box-shadow: none;
+  }
+
+  .tt {
+    min-inline-size: 0;
+    /* the switcher's bottom line is the frame's top */
+    border-block-start: 0;
+  }
+
+  /* the switcher shows the day now: the header row folds to nothing but still sets the column widths and names the columns */
+  .tt thead th {
+    position: static;
+    block-size: 0;
+    padding-block: 0;
+    border-block: 0;
+    font-size: 0;
+    line-height: 0;
+  }
+
+  /* gone on phones: the name column (each block has a head row instead) and the week total under it */
+  .tt-corner,
+  .tt-name,
+  .tt-week {
+    display: none;
+  }
+
+  .tt-time {
+    position: static;
+  }
+
+  /* only the open day's hours and session columns */
+  .tt[data-day="0"] [data-d]:not([data-d="0"]),
+  .tt[data-day="1"] [data-d]:not([data-d="1"]),
+  .tt[data-day="2"] [data-d]:not([data-d="2"]),
+  .tt[data-day="3"] [data-d]:not([data-d="3"]),
+  .tt[data-day="4"] [data-d]:not([data-d="4"]) {
+    display: none;
+  }
+
+  /* each therapist's block opens with a pink head: name, contract, room and the week's hours; it sticks under the switcher */
+  .tt-head {
+    display: table-row;
+  }
+
+  .tt-head > th {
+    position: sticky;
+    inset-block-start: var(--days-h);
+    z-index: 2;
+    block-size: auto;
+    padding: var(--space-2) var(--space-2);
+    border-block-end-color: var(--grid-line-strong);
+    background: var(--name-col);
+    line-height: 1.3;
+    white-space: normal;
+  }
+
+  .tt-block:nth-of-type(even) .tt-head > th {
+    background: var(--name-col-alt);
+  }
+
+  .tt-block + .tt-block .tt-head > th {
+    border-block-start: 1px solid var(--grid-line-strong);
+  }
+
+  .tt-head__inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 var(--space-3);
+  }
+
+  .tt-head__name {
+    font-weight: 700;
+  }
+
+  .tt-head__week {
+    margin-inline-start: auto;
+  }
+
+  /* the head's bottom line is the totals row's top */
+  .tt-totals > * {
+    border-block-start: 0;
+  }
 }
 
 /* ---------- Uncovered panel ---------- */
@@ -781,6 +1076,24 @@ textarea {
   margin-block-start: var(--space-4);
 }
 
+/* Phones: the dialog becomes a full-width sheet on the bottom edge; the two buttons share its width */
+@media (max-width: 40rem) {
+  .import-dialog {
+    inline-size: 100%;
+    max-inline-size: none;
+    max-block-size: 90dvh;
+    margin: auto 0 0;
+    padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+    border-inline: 0;
+    border-block-end: 0;
+    border-radius: 0;
+  }
+
+  .import-dialog__actions > .btn {
+    flex: 1;
+  }
+}
+
 /* Warnings from the last import: the neutral panel with the amber warning list */
 .import-warnings > .btn {
   margin-block-start: var(--space-2);
@@ -854,7 +1167,8 @@ textarea {
   grid-row: 1 / -1;
   align-self: stretch;
   display: grid;
-  grid-template-columns: repeat(5, minmax(8rem, calc(var(--col-hours) + var(--col-session))));
+  /* the grid's day pairs share what the name and time columns leave in the same way, so each day stands over its own */
+  grid-template-columns: repeat(5, minmax(8rem, 1fr));
   margin: 0;
   padding: 0;
   overflow-x: auto;
@@ -922,6 +1236,55 @@ textarea {
   box-shadow: inset 0 0 0 1px var(--moved-line);
 }
 
+/*
+ * Phones: the sheet stacks. The lead (heading, picker, total) runs full width, then one row per day:
+ * the olive day name on the left, the entries beside it.
+ */
+@media (max-width: 40rem) {
+  .child-filter:has(.child-filter__days) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    border-inline-end: 1px solid var(--grid-line-strong);
+  }
+
+  .child-filter__days {
+    grid-column: 1;
+    grid-row: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow: visible;
+    border-inline-start: 0;
+    line-height: 1.35;
+  }
+
+  .child-filter__day {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--grid-line-strong);
+  }
+
+  .child-filter__day:last-child {
+    border-block-end: 0;
+  }
+
+  .child-filter__day > h3 {
+    padding: var(--space-2);
+    border-block-end: 0;
+    border-inline-end: 1px solid var(--grid-line-strong);
+    text-align: start;
+  }
+
+  .child-filter__session,
+  .child-filter__gap,
+  .child-filter__none {
+    padding: var(--space-2);
+  }
+
+  .child-filter__list > :last-child {
+    border-block-end: 0;
+  }
+}
+
 /* ---------- Empty state ---------- */
 
 .empty {
@@ -961,6 +1324,7 @@ textarea {
 }
 
 .ed-scroll {
+  position: relative;
   max-inline-size: 100%;
   overflow-x: auto;
 }
