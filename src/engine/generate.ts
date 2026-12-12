@@ -42,7 +42,8 @@ function candidates(orig: Session, placed: Session[], ctx: Ctx) {
 }
 
 /**
- * Keeps every base session that is still valid and re-places the invalid ones (same day first,
+ * Keeps every pinned base session where it is, without checking it, and every other base session that
+ * still fits next to them; re-places the rest (same day first,
  * then other days, groups only as a last resort). Whatever cannot be placed is returned as
  * 'uncovered' with the reasons that blocked it. `base.unplaced` is retried too and its items follow
  * the base sessions' items, so nothing is dropped. Deterministic.
@@ -53,8 +54,13 @@ export function generate(base: Week, data: PlannerData): Proposal {
   const items = new Map<Session, ProposalItem>()
   const toMove: { s: Session; reasons: ReasonCode[] }[] = []
 
+  // Pinned sessions were placed by hand, so they stay even if they break a rule; the rest go around them.
+  for (const s of base.sessions.filter((s) => s.pinned)) {
+    placed.push(s)
+    items.set(s, { session: s, status: 'kept', reasons: [] })
+  }
   // Keep greedily in base order: a session stays if it fits next to the ones already kept.
-  for (const s of base.sessions) {
+  for (const s of base.sessions.filter((s) => !s.pinned)) {
     const reasons = hardCodes(s, placed, ctx)
     if (reasons.length) toMove.push({ s, reasons })
     else {

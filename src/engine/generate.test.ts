@@ -166,3 +166,34 @@ describe('generate on a larger synthetic week', () => {
     expect(p.filter((i) => i.status === 'kept').length).toBeGreaterThan(sessions.length - 20)
   })
 })
+
+describe('pinned sessions', () => {
+  it('keeps a pinned session in place even when it breaks a rule, and moves the others around it', () => {
+    const first0 = demoWeek.sessions[0]
+    const [first, second] = demoWeek.sessions.filter((s) => s.therapistId === first0.therapistId && s.day === first0.day)
+    // A copy of `second` pinned over `first`'s slot: an overlap the generator must not resolve by moving the pin.
+    const pin: Session = { ...second, id: 'pin', start: first.start, end: first.start + (second.end - second.start), pinned: true }
+    const base: Week = { sessions: [first, pin, ...demoWeek.sessions.filter((s) => s !== first && s !== second)] }
+    const p = generate(base, demoData)
+    expect(p[1]).toEqual({ session: pin, status: 'kept', reasons: [] })
+    expect(p[0].status).not.toBe('kept')
+    expect(generate(base, demoData)).toEqual(p)
+  })
+
+  it('keeps two pinned sessions that overlap each other and places nothing generated over them', () => {
+    // A.A. is red on Thursday from 16.00; both pins sit inside that block and on each other.
+    const [c0, c1] = demoData.children.map((c) => c.id)
+    const pins: Session[] = [
+      { id: 'p1', day: 3, start: hm(16), end: hm(17), therapistId: 'aa', childIds: [c0], pinned: true },
+      { id: 'p2', day: 3, start: hm(16), end: hm(17), therapistId: 'aa', childIds: [c1], pinned: true },
+    ]
+    const base: Week = { sessions: [...demoWeek.sessions, ...pins] }
+    const p = generate(base, absent(demoData, 'l', 3))
+    expect(p.slice(-2).map((i) => [i.session.id, i.status])).toEqual([['p1', 'kept'], ['p2', 'kept']])
+    const clash = p.filter(
+      (i) => !i.session.pinned && i.status !== 'uncovered' && i.session.therapistId === 'aa' && i.session.day === 3 &&
+        i.session.start < hm(17) && hm(16) < i.session.end,
+    )
+    expect(clash).toEqual([])
+  })
+})
