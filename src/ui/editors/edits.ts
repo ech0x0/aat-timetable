@@ -1,4 +1,4 @@
-import { DAY_END, DAY_START, DAYS, STEP } from '../../model'
+import { DAY_END, DAY_START, DAYS, STEP, unpinned } from '../../model'
 import type { Child, Day, PlannerData, Session, Therapist, TimeWindow, Week } from '../../model'
 import { sheetTime } from '../grid/layout'
 
@@ -157,12 +157,6 @@ export const sessionsOf = (week: Week, by: { therapistId: string } | { childId: 
  * next generate() re-places them. Sessions that need no change keep their identity. Idempotent, so it
  * can run on every data change.
  */
-const unpinned = (s: Session): Session => {
-  if (!s.pinned) return s
-  const { pinned: _, ...rest } = s
-  return rest
-}
-
 export function pruneWeek(week: Week, data: PlannerData): Week {
   const children = new Set(data.children.map((c) => c.id))
   const therapists = new Set(data.therapists.map((t) => t.id))
