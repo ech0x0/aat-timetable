@@ -8,7 +8,7 @@
 # Re-run after `git pull` to update; the service keeps running, the database and password are kept.
 set -eu
 
-PORT=${PORT:-8080}
+PORT=${PORT:-5173}
 APP=/srv/aat-timetable
 DATA=/var/lib/aat-timetable
 SV=/etc/sv/aat-timetable
