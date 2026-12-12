@@ -5,10 +5,12 @@
 # Run as root from a checkout:  sudo ./deploy/install-void.sh   (PORT=8081 to change the port)
 # It asks for the password the first time (empty = local network only); NEW_PASSWORD=1 to change it,
 # or PASSWORD=... to set it without a prompt.
+# TRUST_PROXY=1 when a reverse proxy on this machine (e.g. Caddy for HTTPS) forwards to it; pass it on every run.
 # Re-run after `git pull` to update; the service keeps running, the database and password are kept.
 set -eu
 
 PORT=${PORT:-5173}
+TRUST_PROXY=${TRUST_PROXY:-}
 APP=/srv/aat-timetable
 DATA=/var/lib/aat-timetable
 SV=/etc/sv/aat-timetable
@@ -62,7 +64,7 @@ chmod 600 "$PWFILE"
 cat > "$SV/run" <<EOF
 #!/bin/sh
 PASSWORD=\$(cat $PWFILE)
-export PASSWORD PORT=$PORT DB=$DATA/orar.db ROOT=$APP/dist
+export PASSWORD PORT=$PORT DB=$DATA/orar.db ROOT=$APP/dist TRUST_PROXY=$TRUST_PROXY
 exec chpst -u $USER node $APP/server/index.mjs 2>&1
 EOF
 chmod +x "$SV/run"
