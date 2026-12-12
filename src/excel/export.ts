@@ -159,7 +159,8 @@ export function personTimetable(data: PlannerData, week: Week, who: Person): Tim
 
 /** All children's timetables as one CSV, one row per session; the BOM makes Excel read the diacritics. */
 export function buildChildTimetablesCsv(data: PlannerData, week: Week): string {
-  const escape = (value: string) => `"${value.replaceAll('"', '""')}"`
+  // A leading = + - @ (or tab/CR) would make a spreadsheet run the field as a formula.
+  const escape = (value: string) => `"${(/^[=+\-@\t\r]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"`
   const rows = [['Copil', ...HEAD.childTimetable]]
   data.children.forEach((child) => {
     personTimetable(data, week, { kind: 'child', id: child.id }).rows.forEach((r) => rows.push([child.initials, ...r]))

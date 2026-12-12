@@ -3,7 +3,7 @@ import type ExcelJS from 'exceljs'
 import type { Block, BlockKind, ContractHours, Day, Pause, Session, TimeWindow } from '../model/types'
 import type { ImportResult } from './index'
 import { SHEETS } from './export'
-import { AAT_NOTES } from './aat'
+import { AAT_NOTES, MAX_CELL } from './aat'
 import { DAY_KEYS, dayName, norm, parseTime, span, text, toGrid, uniqueId } from './util'
 import { STEP } from '../model/constants'
 
@@ -23,7 +23,12 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
       return out
     }
     for (let r = 2; r <= ws.rowCount; r++) {
-      const v = Array.from({ length: 8 }, (_, c) => text(ws.getCell(r, c + 1)))
+      const v = Array.from({ length: 8 }, (_, c) => {
+        const full = text(ws.getCell(r, c + 1))
+        // Capped so a crafted cell cannot make the parsers below slow.
+        if (full.length > MAX_CELL) warnings.push(`${name}, rândul ${r}: celula are peste ${MAX_CELL} de caractere; s-a citit doar începutul.`)
+        return full.slice(0, MAX_CELL)
+      })
       if (v.some(Boolean)) out.push({ v, warn: (msg) => warnings.push(`${name}, rândul ${r}: ${msg}; rândul a fost ignorat.`) })
     }
     return out
@@ -54,7 +59,7 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
     if (!id) return warn('lipsește ID-ul'), []
     const availability: TimeWindow[] = []
     for (const part of avail.split(';').map((p) => p.trim()).filter(Boolean)) {
-      const m = part.match(/^(\S+)\s+(\S+)\s*-\s*(\S+)$/)
+      const m = part.match(/^(\S+)\s+([\d.:]+)\s*-\s*([\d.:]+)$/)
       const w = m && { day: day(m[1]), start: time(m[2]), end: time(m[3]) }
       if (!w || w.day === null || w.start === null || w.end === null) return warn(`disponibilitatea „${part}” nu a fost recunoscută`), []
       availability.push(w as TimeWindow)
