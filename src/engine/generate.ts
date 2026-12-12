@@ -3,7 +3,7 @@ import type { Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, The
 import { unpinned } from '../model/session'
 import { pauseOk } from './pauses'
 import { therapistTotals } from './totals'
-import { CODE_ORDER, context, hardCodes, isCompatible, overlaps, type Ctx } from './validate'
+import { capCodes, CODE_ORDER, context, hardCodes, isCompatible, overlaps, type Ctx } from './validate'
 
 const MAX_GAP = 30
 
@@ -277,9 +277,11 @@ export function generate(base: Week, data: PlannerData, { optimize = false }: { 
     placed.push(s)
     items.set(s, { session: s, status: 'kept', reasons: [] })
   }
-  // Keep greedily in base order: a session stays if it fits next to the ones already kept.
+  // Keep greedily in base order: a session stays if it fits next to the ones already kept. A cap that
+  // only the pins push over (e.g. "Plasează oricum") is the pins' doing, so it moves nothing that fit before.
   for (const s of base.sessions.filter((s) => !s.pinned)) {
-    const reasons = hardCodes(s, placed, ctx)
+    const caps = capCodes(s, placed.filter((p) => !p.pinned), ctx)
+    const reasons = hardCodes(s, placed, ctx).filter((c) => (c !== 'dailyCap' && c !== 'weeklyCap') || caps.includes(c))
     if (reasons.length) toMove.push({ s, reasons })
     else {
       placed.push(s)

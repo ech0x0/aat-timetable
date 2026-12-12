@@ -4,7 +4,7 @@ import type { Day, PlannerData, Proposal, Session, Therapist, Week } from '../mo
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import { generate } from './generate'
 import { therapistTotals } from './totals'
-import { isHard, validate } from './validate'
+import { context, hardCodes, isHard, validate } from './validate'
 
 const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData => ({
   ...data,
@@ -368,6 +368,18 @@ describe('pinned sessions', () => {
     expect(p[1]).toEqual({ session: pin, status: 'kept', reasons: [] })
     expect(p[0].status).not.toBe('kept')
     expect(generate(base, demoData)).toEqual(p)
+  })
+
+  it('moves nothing when a pinned session puts A.A. over the daily cap (Plasează oricum)', () => {
+    // A.A. works 4.5 h of 6.5 h on Wednesday: the first 3-hour pin there that breaks only the daily cap.
+    const ctx = context(demoData)
+    const pin = demoData.children.flatMap((c) =>
+      Array.from({ length: (DAY_END - DAY_START) / 30 }, (_, k): Session =>
+        ({ id: 'pin', day: 2, start: DAY_START + k * 30, end: DAY_START + k * 30 + 180, therapistId: 'aa', childIds: [c.id], pinned: true })),
+    ).find((p) => p.end <= DAY_END && hardCodes(p, demoWeek.sessions, ctx).join() === 'dailyCap')!
+    expect(pin).toBeDefined()
+    const p = generate({ sessions: [...demoWeek.sessions, pin] }, demoData)
+    expect(p.filter((i) => i.status !== 'kept')).toEqual([])
   })
 
   it('places a pinned session from unplaced as an ordinary one', () => {
