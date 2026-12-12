@@ -2,7 +2,8 @@
 // same state. No dependencies: node:http and node:sqlite (Node >= 22.13).
 // With PASSWORD set, anyone who knows it can connect from anywhere (HTTP Basic auth, any user name);
 // without it, only the local network can.
-//   PORT (5173), HOST (0.0.0.0), DB (data/orar.db), ROOT (dist), PASSWORD, ALLOWED_HOSTS (extra Host names, comma-separated)
+//   PORT (5173), HOST (0.0.0.0), DB (data/orar.db), ROOT (dist), PASSWORD, ALLOWED_HOSTS (extra Host names, comma-separated),
+//   TRUST_PROXY (1 = a reverse proxy on this machine sets X-Forwarded-For; without it forwarded requests are not trusted)
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
@@ -16,6 +17,8 @@ const MAX_BODY = 10 * 1024 * 1024
 /** Wrong passwords allowed per address before it is refused for LOCKOUT_MS. */
 const MAX_FAILURES = 10
 const LOCKOUT_MS = 15 * 60 * 1000
+/** Wrong passwords allowed from all addresses together in LOCKOUT_MS; past it everyone waits (bounds the map too). */
+const MAX_TOTAL_FAILURES = 100
 
 const TYPES = {
     '.html': 'text/html; charset=utf-8',
@@ -58,12 +61,16 @@ export function hasPassword(header = '', password) {
     return decoded.includes(':') && timingSafeEqual(sha(given), sha(password))
 }
 
-/** The client's address; behind a proxy on this machine, the one the proxy appended to X-Forwarded-For. */
-function clientAddress(req) {
+/**
+ * The client's address: the socket peer, or with trustProxy the address a proxy on this machine appended
+ * to X-Forwarded-For. Null when the request names a forwarding proxy that is not trusted.
+ */
+function clientAddress(req, trustProxy) {
     const ip = req.socket.remoteAddress ?? ''
-    const forwarded = req.headers['x-forwarded-for']
+    const xff = req.headers['x-forwarded-for']
+    if (xff === undefined && req.headers.forwarded === undefined) return ip
     const loopback = /^(127\.|::1$|::ffff:127\.)/.test(ip)
-    return loopback && typeof forwarded === 'string' ? forwarded.split(',').at(-1).trim() : ip
+    return trustProxy && loopback && typeof xff === 'string' ? xff.split(',').at(-1).trim() : null
 }
 
 export function openDb(path) {
@@ -73,7 +80,7 @@ export function openDb(path) {
     return db
 }
 
-export function createApp({ db, root, allowedHosts = [], password = '', now = Date.now }) {
+export function createApp({ db, root, allowedHosts = [], password = '', trustProxy = false, now = Date.now }) {
     /** Recent wrong passwords per address: count and the time of the first one in the window. */
     const failures = new Map()
     const latest = db.prepare('SELECT version, state FROM versions ORDER BY version DESC LIMIT 1')
@@ -160,15 +167,24 @@ export function createApp({ db, root, allowedHosts = [], password = '', now = Da
 
     /** True when the request may go on; otherwise the refusal is already sent. */
     function admit(req, res) {
+        const client = clientAddress(req, trustProxy)
         if (!password) {
-            if (isLocalAddress(req.socket.remoteAddress) && isLocalHost(req.headers.host, allowedHosts)) return true
+            // Behind an untrusted proxy every client would look local, so fail closed.
+            if (client === null) {
+                send(res, 403, 'Acces refuzat: cererea vine printr-un proxy. Setați o parolă sau TRUST_PROXY=1.', 'text/plain; charset=utf-8')
+                return false
+            }
+            if (isLocalAddress(client) && isLocalHost(req.headers.host, allowedHosts)) return true
             send(res, 403, 'Acces permis doar din rețeaua locală.', 'text/plain; charset=utf-8')
             return false
         }
-        const ip = clientAddress(req)
-        const f = failures.get(ip)
-        if (f && now() - f.since > LOCKOUT_MS) failures.delete(ip)
-        if ((failures.get(ip)?.count ?? 0) >= MAX_FAILURES) {
+        const ip = client ?? req.socket.remoteAddress ?? ''
+        let total = 0
+        for (const [key, f] of failures) {
+            if (now() - f.since > LOCKOUT_MS) failures.delete(key)
+            else total += f.count
+        }
+        if ((failures.get(ip)?.count ?? 0) >= MAX_FAILURES || total >= MAX_TOTAL_FAILURES) {
             send(res, 429, 'Prea multe parole greșite. Încercați din nou peste 15 minute.', 'text/plain; charset=utf-8')
             return false
         }
@@ -204,9 +220,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const db = openDb(process.env.DB ?? join(here, '..', 'data', 'orar.db'))
     const allowedHosts = (process.env.ALLOWED_HOSTS ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
     const password = process.env.PASSWORD ?? ''
+    const trustProxy = process.env.TRUST_PROXY === '1'
     const port = Number(process.env.PORT ?? 5173)
     const host = process.env.HOST ?? '0.0.0.0'
-    createServer(createApp({ db, root: process.env.ROOT ?? join(here, '..', 'dist'), allowedHosts, password })).listen(port, host, () =>
+    createServer(createApp({ db, root: process.env.ROOT ?? join(here, '..', 'dist'), allowedHosts, password, trustProxy })).listen(port, host, () =>
         console.log(`Orar AAT: http://${host}:${port}/ (${password ? 'cu parolă, din orice rețea' : 'fără parolă, doar rețeaua locală'})`),
     )
 }

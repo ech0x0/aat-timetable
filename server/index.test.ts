@@ -4,6 +4,21 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 // @ts-expect-error plain JS module, run by node directly
 import { createApp, hasPassword, isLocalAddress, isLocalHost, openDb } from './index.mjs'
 
+const root = new URL('../public', import.meta.url).pathname
+const basic = (pw: string) => `Basic ${Buffer.from(`orice:${pw}`).toString('base64')}`
+
+/** Starts an app on a free loopback port for the current describe block; `get` fetches /api/state. */
+function serve(options: Record<string, unknown>) {
+    const server = createServer(createApp({ db: openDb(':memory:'), root, ...options }))
+    let base = ''
+    beforeAll(() => new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok())))
+    beforeAll(() => {
+        base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    })
+    afterAll(() => new Promise((ok) => server.close(ok)))
+    return (headers: Record<string, string> = {}) => fetch(`${base}/api/state`, { headers })
+}
+
 describe('server', () => {
     const server = createServer(createApp({ db: openDb(':memory:'), root: new URL('../public', import.meta.url).pathname }))
     let base = ''
@@ -45,15 +60,7 @@ describe('server', () => {
 
 describe('server with a password', () => {
     let clock = 0
-    const server = createServer(createApp({ db: openDb(':memory:'), root: new URL('../public', import.meta.url).pathname, password: 'parolă lungă', now: () => clock }))
-    let base = ''
-    beforeAll(() => new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok())))
-    beforeAll(() => {
-        base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
-    })
-    afterAll(() => new Promise((ok) => server.close(ok)))
-    const basic = (pw: string) => `Basic ${Buffer.from(`orice:${pw}`).toString('base64')}`
-    const get = (headers: Record<string, string> = {}) => fetch(`${base}/api/state`, { headers })
+    const get = serve({ password: 'parolă lungă', now: () => clock })
 
     it('asks for the password, then accepts any host name with it', async () => {
         const r = await get()
@@ -62,14 +69,11 @@ describe('server with a password', () => {
         expect((await get({ Authorization: basic('parolă lungă'), Host: 'orar.example.ro' })).status).toBe(200)
     })
 
-    it('refuses an address for 15 minutes after 10 wrong passwords', async () => {
-        const from = { 'X-Forwarded-For': '203.0.113.9' }
-        for (let i = 0; i < 10; i++) expect((await get({ ...from, Authorization: basic('greșit') })).status).toBe(401)
-        expect((await get({ ...from, Authorization: basic('parolă lungă') })).status).toBe(429)
-        // Another address is not affected.
-        expect((await get({ 'X-Forwarded-For': '203.0.113.10', Authorization: basic('parolă lungă') })).status).toBe(200)
+    it('ignores X-Forwarded-For without TRUST_PROXY, so a client cannot dodge the lockout', async () => {
+        for (let i = 0; i < 10; i++) expect((await get({ 'X-Forwarded-For': `203.0.113.${i}`, Authorization: basic('greșit') })).status).toBe(401)
+        expect((await get({ 'X-Forwarded-For': '203.0.113.99', Authorization: basic('parolă lungă') })).status).toBe(429)
         clock += 15 * 60 * 1000 + 1
-        expect((await get({ ...from, Authorization: basic('parolă lungă') })).status).toBe(200)
+        expect((await get({ Authorization: basic('parolă lungă') })).status).toBe(200)
     })
 
     it('checks the password exactly', () => {
@@ -77,5 +81,45 @@ describe('server with a password', () => {
         expect(hasPassword(`Basic ${Buffer.from('fără-două-puncte').toString('base64')}`, 'fără-două-puncte')).toBe(false)
         expect(hasPassword(basic('parolă lung'), 'parolă lungă')).toBe(false)
         expect(hasPassword(undefined, 'x')).toBe(false)
+    })
+})
+
+describe('server without a password, reached through a proxy', () => {
+    const direct = serve({})
+    const proxied = serve({ trustProxy: true })
+
+    it('refuses forwarded requests unless TRUST_PROXY is set', async () => {
+        expect((await direct()).status).toBe(200)
+        expect((await direct({ 'X-Forwarded-For': '192.168.1.5' })).status).toBe(403)
+        expect((await direct({ Forwarded: 'for=192.168.1.5' })).status).toBe(403)
+    })
+
+    it('with TRUST_PROXY, judges the forwarded client address', async () => {
+        expect((await proxied({ 'X-Forwarded-For': '192.168.1.5' })).status).toBe(200)
+        // The proxy appends the real peer; an address the client wrote before it does not count.
+        expect((await proxied({ 'X-Forwarded-For': '192.168.1.5, 203.0.113.9' })).status).toBe(403)
+        expect((await proxied({ Forwarded: 'for=192.168.1.5' })).status).toBe(403)
+    })
+})
+
+describe('server with a password behind a trusted proxy', () => {
+    let clock = 0
+    const get = serve({ password: 'parolă lungă', trustProxy: true, now: () => clock })
+    const from = (ip: string, pw: string) => get({ 'X-Forwarded-For': ip, Authorization: basic(pw) })
+
+    it('refuses an address for 15 minutes after 10 wrong passwords', async () => {
+        for (let i = 0; i < 10; i++) expect((await from('203.0.113.9', 'greșit')).status).toBe(401)
+        expect((await from('203.0.113.9', 'parolă lungă')).status).toBe(429)
+        // Another address is not affected.
+        expect((await from('203.0.113.10', 'parolă lungă')).status).toBe(200)
+        clock += 15 * 60 * 1000 + 1
+        expect((await from('203.0.113.9', 'parolă lungă')).status).toBe(200)
+    })
+
+    it('refuses everyone for 15 minutes after 100 wrong passwords from many addresses', async () => {
+        for (let a = 0; a < 10; a++) for (let i = 0; i < 10; i++) expect((await from(`198.51.100.${a}`, 'greșit')).status).toBe(401)
+        expect((await from('203.0.113.50', 'parolă lungă')).status).toBe(429)
+        clock += 15 * 60 * 1000 + 1
+        expect((await from('203.0.113.50', 'parolă lungă')).status).toBe(200)
     })
 })
