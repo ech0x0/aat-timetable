@@ -4,7 +4,7 @@ import type { ShowToast } from '../toast'
 import type { ImportResult, Person, Timetable } from '../../excel'
 import { DAY_NAMES, DAYS } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
-import { hasPause, isAbsent } from '../../state'
+import { hasPause } from '../../state'
 import type { DemoName, View } from '../../state'
 import { ImportDialog } from './ImportDialog'
 import { planImport } from './importPlan'
@@ -15,8 +15,8 @@ interface Props {
   hasProposal: boolean
   /** The week on screen; exports write it. */
   view: View
-  /** The data whose absences "Marchează absent" toggles: the current week's, whichever week is on screen. */
-  absentData: PlannerData
+  /** The week whose absence "Anulează absența" would clear (see absentIn), or null: the button marks one. */
+  absentWeek: (therapistId: string, day: Day) => View | null
   /** True while a proposal is being generated: the button says so and shimmers. */
   generating: boolean
   /** The week the export writes: the open proposal if there is one, else the base week. */
@@ -56,7 +56,7 @@ const today = () => {
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, view, absentData, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onOptimize, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onOptimize, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -92,7 +92,7 @@ export function Toolbar(props: Props) {
     return { kind: person.value.slice(0, at) as Person['kind'], id: person.value.slice(at + 1) }
   }
   const [day, setDay] = useState<Day>(0)
-  const absent = isAbsent(absentData, therapistId, day)
+  const absentFrom = therapistId ? absentWeek(therapistId, day) : null
   const fileRef = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
   const [busy, setBusy] = useState<'import' | 'export' | 'children' | 'person' | null>(null)
@@ -301,8 +301,8 @@ export function Toolbar(props: Props) {
             ))}
           </select>
         </label>
-        <button className="btn" disabled={!therapistId} title="Doar pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată" onClick={() => onToggleAbsent(therapistId, day)}>
-          {absent ? 'Anulează absența' : 'Marchează absent'}
+        <button className="btn" disabled={!therapistId} title={absentFrom === 'usual' ? 'Absența e în săptămâna obișnuită; se anulează din ambele săptămâni' : 'Doar pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată'} onClick={() => onToggleAbsent(therapistId, day)}>
+          {absentFrom ? 'Anulează absența' : 'Marchează absent'}
         </button>
         <button
           className="btn"

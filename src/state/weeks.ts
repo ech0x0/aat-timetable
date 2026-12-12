@@ -35,17 +35,37 @@ export function onView(s: AppState, f: (x: AppState) => AppState, view: View = s
   return y === x ? s : unfocus(s, y, view)
 }
 
-/** An absence is always for this week: it goes to the current week, which comes on screen. */
-export const markAbsent = (s: AppState, therapistId: string, day: Day): AppState => ({
-  ...onView(s, (x) => ({
-    ...x,
-    data: toggleAbsent(x.data, therapistId, day),
-    // A new absence releases that day's pins, so Generează can move those sessions off the absent day.
-    week: isAbsent(x.data, therapistId, day) ? x.week : releaseDay(x.week, therapistId, day),
-  }), 'current'),
-  view: 'current',
-  proposal: null,
-})
+/**
+ * The week whose absence "Anulează absența" clears, or null when the therapist is not absent there.
+ * In the usual view an absence of the usual week itself (older saved states, imports) comes first.
+ */
+export function absentIn(s: AppState, therapistId: string, day: Day): View | null {
+  if (s.view === 'usual' && isAbsent(s.data, therapistId, day)) return 'usual'
+  return isAbsent(focus(s, 'current').data, therapistId, day) ? 'current' : null
+}
+
+/**
+ * A new absence is always for this week: it goes to the current week, which comes on screen. Clearing one
+ * clears it where absentIn() finds it; from the usual week it goes from both weeks, with no view switch.
+ */
+export function markAbsent(s: AppState, therapistId: string, day: Day): AppState {
+  if (absentIn(s, therapistId, day) === 'usual') {
+    const clear = (x: AppState): AppState =>
+      isAbsent(x.data, therapistId, day) ? { ...x, data: toggleAbsent(x.data, therapistId, day) } : x
+    const usual = onView(s, clear, 'usual')
+    return { ...(s.current ? onView(usual, clear, 'current') : usual), proposal: null }
+  }
+  return {
+    ...onView(s, (x) => ({
+      ...x,
+      data: toggleAbsent(x.data, therapistId, day),
+      // A new absence releases that day's pins, so Generează can move those sessions off the absent day.
+      week: isAbsent(x.data, therapistId, day) ? x.week : releaseDay(x.week, therapistId, day),
+    }), 'current'),
+    view: 'current',
+    proposal: null,
+  }
+}
 
 /** Switching weeks drops the open proposal: it was made for the other week. */
 export const setView = (s: AppState, view: View): AppState => (s.view === view ? s : { ...s, view, proposal: null })

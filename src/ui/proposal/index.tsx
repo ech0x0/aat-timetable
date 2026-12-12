@@ -2,7 +2,7 @@ import { DAY_NAMES, PAUSE_MINUTES, placedSessions } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
 import { unneededPauses, validate } from '../../engine'
 import { childMinutes, isHard } from '../../engine/validate'
-import { approve, focus as weekOf, hasPause, isAbsent, useAppState, weekDiff } from '../../state'
+import { absentIn, approve, focus as weekOf, hasPause, useAppState, weekDiff } from '../../state'
 import type { AppState, SyncStatus, View } from '../../state'
 import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
@@ -128,10 +128,11 @@ export function Planner() {
 
   const toggleAbsent = (therapistId: string, day: Day) => {
     const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
-    const wasAbsent = isAbsent(thisWeek.data, therapistId, day)
+    const from = absentIn(app.state, therapistId, day)
     const rec = app.toggleAbsent(therapistId, day)
     const when = `${name}, ${DAY_NAMES[day].toLowerCase()}`
-    if (wasAbsent) withUndo(rec, `Absență anulată în săptămâna curentă: ${when}.`)
+    if (from === 'usual') withUndo(rec, `Absență anulată în săptămâna obișnuită${app.state.current ? ' și în cea curentă' : ''}: ${when}.`)
+    else if (from) withUndo(rec, `Absență anulată în săptămâna curentă: ${when}.`)
     else {
       const released = thisWeek.week.sessions.some((s) => s.pinned && s.therapistId === therapistId && s.day === day)
       const note = released ? ' Ședințele fixate din acea zi au fost eliberate.' : ''
@@ -164,7 +165,7 @@ export function Planner() {
         data={data}
         hasProposal={!!proposal}
         view={view}
-        absentData={thisWeek.data}
+        absentWeek={(t, d) => absentIn(app.state, t, d)}
         generating={generating}
         exportWeek={approved.week}
         exportData={approved.data}

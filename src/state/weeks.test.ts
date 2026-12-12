@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { demoData, demoWeek } from '../model'
-import { approve, checkState, initialState, isAbsent, setBlocked } from './store'
+import { approve, checkState, initialState, isAbsent, setBlocked, toggleAbsent } from './store'
 import type { AppState } from './store'
-import { backToUsual, editShared, focus, markAbsent, onView, propose, setView, unfocus, weekDiff } from './weeks'
+import { absentIn, backToUsual, editShared, focus, markAbsent, onView, propose, setView, unfocus, weekDiff } from './weeks'
 
 const json = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 
@@ -72,5 +72,29 @@ describe('usual week and current week', () => {
     expect(checkState(json(both))).toEqual(json(both))
     expect(checkState({ ...json(both), view: 'other' })).toBeNull()
     expect(checkState({ ...json(both), current: { ...json(both.current), blocks: [{ kind: 'x' }] } })).toBeNull()
+  })
+  it('an absence saved in the usual week (older state) is cleared from both weeks, and Revino does not bring it back', () => {
+    const base = initialState()
+    const { view: _v, current: _c, ...old } = { ...base, data: toggleAbsent(base.data, 'l', 1) }
+    const loaded = checkState(json(old))!
+    expect(absentIn(loaded, 'l', 1)).toBe('usual')
+    // With current null: cleared in place, no view switch.
+    const cleared = markAbsent(loaded, 'l', 1)
+    expect(cleared.view).toBe('usual')
+    expect(absentIn(cleared, 'l', 1)).toBeNull()
+    expect(isAbsent(focus(cleared, 'current').data, 'l', 1)).toBe(false)
+    expect(isAbsent(focus(backToUsual(cleared)).data, 'l', 1)).toBe(false)
+    // With a current week that copied the absence: both lose it.
+    const edited = onView({ ...loaded, view: 'current' }, (x) => ({ ...x, data: setBlocked(x.data, 'aa', 2, 600, 660, true) }))
+    const both = markAbsent({ ...edited, view: 'usual' }, 'l', 1)
+    expect(both.view).toBe('usual')
+    expect(isAbsent(focus(both, 'usual').data, 'l', 1)).toBe(false)
+    expect(isAbsent(focus(both, 'current').data, 'l', 1)).toBe(false)
+    expect(isAbsent(focus(backToUsual(both)).data, 'l', 1)).toBe(false)
+    // Marking again goes to the current week only.
+    const again = markAbsent(both, 'l', 1)
+    expect(again.view).toBe('current')
+    expect(absentIn(again, 'l', 1)).toBe('current')
+    expect(isAbsent(again.data, 'l', 1)).toBe(false)
   })
 })
