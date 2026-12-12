@@ -97,16 +97,16 @@ export function Grid(props: Props) {
       const run = freeRun(cells, row)
       if (e.button !== 0 || !run) return
       setSelection({ therapistId, day, anchor: row, run, from: row, to: row })
+      // Ends on release; a cancel (the browser taking over, e.g. a touch swipe that scrolls) or the
+      // window losing focus mid-drag (no pointerup will come) drops it without a dialog.
+      const kinds = ['pointerup', 'pointercancel', 'blur'] as const
       const end = (ev: Event) => {
-        window.removeEventListener('pointerup', end)
-        window.removeEventListener('pointercancel', end)
+        kinds.forEach((k) => window.removeEventListener(k, end))
         const s = selectionRef.current
         setSelection(null)
-        // A cancel is the browser taking over (a touch swipe scrolls): no dialog.
         if (s && ev.type === 'pointerup') setTarget(slotsTarget(s))
       }
-      window.addEventListener('pointerup', end)
-      window.addEventListener('pointercancel', end)
+      kinds.forEach((k) => window.addEventListener(k, end))
     },
     enter: (e, therapistId, day, row) => {
       const s = selectionRef.current
