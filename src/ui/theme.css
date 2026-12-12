@@ -87,6 +87,9 @@
   --radius: 2px;
   /* softer corners for the chrome around the sheet: results tiles, hover card, warnings */
   --radius-md: 6px;
+  /* the app icon's teal and mint, for the toasts' marks and actions */
+  --brand: #06675f;
+  --brand-soft: #bdf3e8;
   --dur: 120ms;
 
   scrollbar-color: #b7b7b7 transparent;
@@ -297,16 +300,90 @@ textarea {
 }
 
 /*
- * The "Fișier" menu (file and demo groups) is a popover on phones. Elsewhere its trigger is hidden
- * and the closed popover lets its groups sit in the bar as if it were not there.
+ * The "Fișier" menu (Excel import/exports and the demos) is a popover on every screen: a dropdown
+ * under its button (placed by the toolbar's script), a bottom sheet on phones.
  */
-.toolbar > .toolbar__menu,
 .toolbar__more-title {
   display: none;
 }
 
-.toolbar__more:not(:popover-open) {
-  display: contents;
+/* a small chevron that turns while the menu is open */
+.toolbar__menu::after {
+  content: "";
+  inline-size: 0.4rem;
+  block-size: 0.4rem;
+  margin-inline-start: var(--space-1);
+  border-block-end: 1.5px solid currentColor;
+  border-inline-end: 1.5px solid currentColor;
+  rotate: 45deg;
+  translate: 0 -0.1rem;
+  transition: rotate var(--dur) ease-out, translate var(--dur) ease-out;
+}
+
+.toolbar__menu[aria-expanded="true"]::after {
+  rotate: 225deg;
+  translate: 0 0.1rem;
+}
+
+.toolbar__more-label {
+  padding: var(--space-1) var(--space-2) 0;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+
+@media (min-width: 40.0625rem) {
+  .toolbar__more:popover-open {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-inline-size: 17rem;
+    margin: 0;
+    padding: var(--space-1);
+    border: 1px solid var(--chrome-line);
+    border-radius: var(--radius-md);
+    background: var(--sheet-bg);
+    box-shadow:
+      0 8px 24px rgb(0 0 0 / 0.14),
+      0 1px 3px rgb(0 0 0 / 0.08);
+    color: var(--ink);
+    animation: menu-in 140ms ease-out;
+  }
+
+  .toolbar__more .toolbar__group {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .toolbar__more .toolbar__group + .toolbar__group {
+    margin-block-start: var(--space-1);
+    padding-block-start: var(--space-1);
+    border-block-start: 1px solid var(--chrome-line);
+  }
+
+  /* menu items: borderless rows that light up under the pointer */
+  .toolbar__more .btn {
+    justify-content: flex-start;
+    border-color: transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+  }
+
+  .toolbar__more .btn:hover:not(:disabled) {
+    background: var(--hover);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    translate: 0 -4px;
+  }
 }
 
 @media (max-width: 40rem) {
@@ -319,10 +396,6 @@ textarea {
   .toolbar h1 {
     flex: 1;
     margin: 0;
-  }
-
-  .toolbar > .toolbar__menu {
-    display: inline-flex;
   }
 
   .toolbar__group--end {
@@ -429,7 +502,13 @@ textarea {
   cursor: pointer;
   transition:
     background-color var(--dur) ease-out,
-    border-color var(--dur) ease-out;
+    border-color var(--dur) ease-out,
+    translate 80ms ease-out;
+}
+
+/* a press sinks the button by a pixel */
+.btn:active:not(:disabled) {
+  translate: 0 1px;
 }
 
 .btn:hover {
@@ -2045,6 +2124,149 @@ select.ed-cell {
   background: var(--block);
 }
 
+/* ---------- Page transitions ---------- */
+
+/* switching tabs fades the new page in */
+.page {
+  animation: page-in 200ms ease-out;
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* panels that appear after an action rise into place */
+.results,
+.uncovered,
+.warnings {
+  animation: rise-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1) backwards;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* ---------- Toasts ---------- */
+
+.toasts {
+  position: fixed;
+  inset: auto 0 max(var(--space-4), env(safe-area-inset-bottom));
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--gutter);
+  pointer-events: none;
+}
+
+/* dark, so it reads over any fill of the sheet */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-inline-size: min(36rem, 100%);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  background: #1f2a2c;
+  box-shadow:
+    0 10px 30px rgb(0 0 0 / 0.25),
+    0 2px 6px rgb(0 0 0 / 0.15);
+  color: #ffffff;
+  font-family: var(--font-ui);
+  font-size: var(--text-ui);
+  pointer-events: auto;
+  animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.toast--leaving {
+  opacity: 0;
+  translate: 0 6px;
+  transition:
+    opacity 180ms ease-in,
+    translate 180ms ease-in;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.97;
+  }
+}
+
+.toast__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.375rem;
+  block-size: 1.375rem;
+  border-radius: 50%;
+  background: var(--brand);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.toast--error .toast__icon {
+  background: var(--uncovered-line);
+}
+
+.toast__text {
+  flex: 1;
+  margin: 0;
+  line-height: 1.35;
+}
+
+/* text buttons in the icon's mint, so they read as actions on the dark bar */
+.toast__action,
+.toast__close {
+  flex: none;
+  min-block-size: 2rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--brand-soft);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color var(--dur) ease-out;
+}
+
+.toast__action:hover,
+.toast__close:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.toast__close {
+  color: rgb(255 255 255 / 0.7);
+  font-size: 1.125rem;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.toast :focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
+}
+
+/* ---------- Confetti ---------- */
+
+.confetti {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+}
+
 /* ---------- Preferences ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -2060,8 +2282,17 @@ select.ed-cell {
   /* staggered entrances would still wait out their delays, invisible; show everything at once */
   .tt-session--enter,
   .uncovered__item,
-  .hovercard {
+  .hovercard,
+  .page,
+  .results,
+  .uncovered,
+  .warnings,
+  .toast {
     animation: none !important;
+  }
+
+  .btn:active:not(:disabled) {
+    translate: none;
   }
 }
 

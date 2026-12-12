@@ -185,6 +185,10 @@ Motion only explains a change, and every animation is off under `prefers-reduced
 - **Reveal**: changed cells (moved, old slots, uncovered) fade in one after another, 90ms apart, with a brief deepening of their colour (`.tt-session--enter`, order in `--i`). Uncovered panel items slide in 60ms apart.
 - **Counters**: the results bar's numbers count up over 700ms.
 - **Jump to cell**: "Arată în orar" scrolls the cell to the middle and blinks a blue frame three times (`[data-flash]`).
+- **After Generează**: the page scrolls smoothly back to the top, where the results bar appears. If sessions had to move and every one found a place, a 2.5s burst of confetti in the icon's colours falls from the top (`src/ui/confetti`, a throwaway `canvas.confetti`, no library).
+- **Panels**: the results bar, the uncovered panel and the warnings rise 6px into place as they appear (`rise-in`, 260ms). Switching tabs fades the page in (200ms).
+- **Buttons**: a press sinks a button by 1px. The Fișier menu drops in from 4px above.
+- **Toasts** slide up into place and fade out (see Toasts).
 
 ## Components
 
@@ -213,17 +217,19 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 ```html
 <header class="toolbar">
   <h1 class="toolbar__title"><img class="toolbar__logo" src="./logo-64.png" alt="" width="64" height="64">Orar AAT</h1>
-  <button class="btn toolbar__menu" popovertarget="toolbar-more">Fișier</button>
+  <button class="btn toolbar__menu" popovertarget="toolbar-more" aria-haspopup="true" aria-expanded="false">Fișier</button>
   <div class="toolbar__more" id="toolbar-more" popover="auto">
     <h2 class="toolbar__more-title">Fișier</h2>
-    <div class="toolbar__group">
+    <div class="toolbar__group" role="group" aria-labelledby="menu-excel">
+      <span class="toolbar__more-label" id="menu-excel">Excel</span>
       <button class="btn">Importă Excel</button>
       <button class="btn">Exportă Excel (săptămâna de bază)</button>
       <button class="btn" title="O foaie pentru fiecare copil (săptămâna de bază)">Exportă orarele copiilor</button>
     </div>
-    <div class="toolbar__group">
-      <button class="btn" title="Demo mic (3 terapeuți, 10 copii)">Demo mic</button>
-      <button class="btn" title="Demo mare (6 terapeuți, 20 copii)">Demo mare</button>
+    <div class="toolbar__group" role="group" aria-labelledby="menu-demo">
+      <span class="toolbar__more-label" id="menu-demo">Date demonstrative</span>
+      <button class="btn">Demo mic (3 terapeuți, 10 copii)</button>
+      <button class="btn">Demo mare (6 terapeuți, 20 copii)</button>
     </div>
   </div>
   <div class="toolbar__group" role="group" aria-labelledby="absence-label">
@@ -240,11 +246,12 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 
 - `.toolbar__title`: the `h1`, with the app icon (`.toolbar__logo`, `public/logo-64.png` shown at 2rem, `alt=""` since the title names the app) before "Orar AAT". The same icon is the favicon (`favicon-32.png`, `icon-192.png`) and the home-screen icon (`apple-touch-icon.png`); the browser bar takes its teal, `#06675f`.
 - `.toolbar`: gray bar across the window, at least `--toolbar-h` tall, wraps on narrow screens. Its content spans the page: the `h1` (the app title) starts on the grid's left edge and the end group stops on its right edge. On desktops it sticks to the window's top.
-- `.toolbar__menu` + `.toolbar__more`: the file and demo groups inside a native popover. On tablets and desktops the trigger is hidden and the closed popover is `display: contents`, so its groups sit in the bar like any other. On phones the bar shows only the title, Fișier and the end group on its first line and the absence group on a second; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
+- `.toolbar__menu` + `.toolbar__more`: "Fișier ▾", the Excel and demo actions inside a native popover, on every screen, so the bar stays one line (title, Fișier, Absență, Generează). Its chevron turns up while open (`aria-expanded`, set by the toolbar's script). Above phone width it is a dropdown placed 4px under its button: white, hairline frame, `--radius-md`, a soft shadow; its buttons are borderless menu rows that tint on hover; groups are split by a rule and named by a small muted `.toolbar__more-label` ("Excel", "Date demonstrative"). On phones the bar shows the title, Fișier and the end group on its first line and the absence group on a second; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
+- Loading a demo asks no confirmation: its toast offers Anulează instead.
 - `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with equal space on both sides. Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.
 - `.toolbar__label`: a short visible name for a group of controls ("Absență"), in `--ink-muted`. Name the group with it (`role="group"` + `aria-labelledby`); the controls keep their own `.sr-only` labels.
 - `.toolbar__group--end`: pushed to the right end, no divider. Put the primary actions here.
-- Button labels stay short ("Demo mic"); put the full name in `title` and in any confirmation.
+- Bar button labels stay short; menu rows can say it in full ("Demo mic (3 terapeuți, 10 copii)").
 - `.btn`: white, gray border, hover and active tints, at least 32px tall. Toggles use `aria-pressed="true"` (pressed look). Use `disabled` or `aria-disabled="true"` for unavailable actions (flat gray, `--ink-muted` label), and `aria-busy="true"` while a long action runs (progress cursor; also change the label, for example "Se generează…").
 - `.btn--primary`: dark green, white bold label. Only for Generează, Aprobă and the import dialog's Importă.
 - `.btn--danger`: dark red, white bold label. Only for the confirm button of a removal ("Șterge terapeutul").
@@ -590,6 +597,25 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 - `.ed-confirm`: a full-width row under the row being removed, pale red like the uncovered panel. It states how many sessions the removal affects and what happens to them, then `.btn--danger` and Anulează. Focus starts on Anulează; Escape cancels.
 - `.ed-add`: the "Adaugă …" button under a table; the new row's first cell takes focus with its text selected.
 - `.ed-pair` / `.ed-sub`: two small sheets side by side (allowed and forbidden groups) that stack when narrow; a subgrid keeps both tables starting on the same line.
+
+### Toasts
+
+```html
+<div class="toasts" role="region" aria-label="Notificări">
+  <div class="toast" role="status">
+    <span class="toast__icon" aria-hidden="true">✓</span>
+    <p class="toast__text">Propunerea a devenit noua săptămână de bază.</p>
+    <button class="toast__action">Anulează</button>
+    <button class="toast__close" aria-label="Închide notificarea">×</button>
+  </div>
+</div>
+```
+
+- The answer to every action that changes data or a file, in place of `alert()` and `confirm()`: approve, discard, absence on/off, a demo or import loaded, an export downloaded, and every error.
+- `.toasts`: fixed at the bottom centre, up to three stacked, newest last.
+- `.toast`: dark (`#1f2a2c`), white text, `--radius-md`, a deep shadow. It closes by itself after 6s (10s for an error), never while the pointer or focus is on it, and slides up when it comes.
+- `.toast__icon`: a teal (`--brand`) disc with ✓; red with ! on `.toast--error`, which is also `role="alert"`.
+- `.toast__action`: text buttons in the icon's mint (`--brand-soft`). "Anulează" reverts the action, but only while nothing has changed since; otherwise a second toast says it can no longer be undone. Marking an absence also offers "Generează".
 
 ### Preferences
 
