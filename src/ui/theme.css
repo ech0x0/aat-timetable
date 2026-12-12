@@ -2287,6 +2287,82 @@ select.ed-cell {
   color: var(--accent-hover);
 }
 
+/*
+ * The list scrolls under its title past about two explained items, so the grid stays one scroll away.
+ * A faint red edge marks hidden items above or below; the panel-coloured covers ride with the content
+ * and hide that edge once the list is scrolled to its end.
+ */
+.uncovered__list {
+  max-block-size: min(20rem, 40dvh);
+  overflow-y: auto;
+  scrollbar-color: color-mix(in srgb, var(--uncovered-line) 45%, transparent) transparent;
+  background:
+    linear-gradient(var(--uncovered) 40%, transparent) top / 100% 1.5rem no-repeat local,
+    linear-gradient(transparent, var(--uncovered) 60%) bottom / 100% 1.5rem no-repeat local,
+    linear-gradient(color-mix(in srgb, var(--uncovered-line) 20%, transparent), transparent) top / 100% 0.375rem no-repeat scroll,
+    linear-gradient(transparent, color-mix(in srgb, var(--uncovered-line) 20%, transparent)) bottom / 100% 0.375rem no-repeat scroll;
+}
+
+/* phones: one explained item is taller than 40% of the screen */
+@media (max-width: 40rem) {
+  .uncovered__list {
+    max-block-size: 55dvh;
+  }
+}
+
+/* ---------- Uncovered panel: why not, and the nearest slot ---------- */
+
+/* "De ce nu" labels one line per compatible therapist, in small regular text: quieter than the chips above */
+.why-not {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  margin-block-start: var(--space-2);
+  font-size: var(--text-small);
+}
+
+.why-not__title {
+  margin: 0;
+  color: var(--uncovered-ink);
+  font-weight: 700;
+}
+
+.why-not__list {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-soft);
+}
+
+/* the nearest slot reads like a free cell of the sheet: white, with its button at the end */
+.why-not__nearest {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 1px solid color-mix(in srgb, var(--uncovered-line) 45%, transparent);
+  border-radius: var(--radius);
+  background: var(--sheet-bg);
+  color: var(--ink);
+}
+
+.why-not__nearest-text {
+  flex: 1 1 18rem;
+  min-inline-size: 0;
+}
+
+/* outlined, never filled: Aprobă stays the one solid action on the page */
+.why-not__place {
+  border-color: var(--ink-soft);
+  font-weight: 700;
+}
+
 /* soft warnings, closed by default so the grid stays near the top */
 .warnings {
   border: 1px solid var(--chrome-line);
