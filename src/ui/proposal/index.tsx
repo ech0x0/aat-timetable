@@ -1,16 +1,24 @@
 import { DAY_NAMES } from '../../model'
-import type { PlannerData, Proposal, ProposalStatus, ReasonCode, Week } from '../../model'
+import type { PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
 import { validate } from '../../engine'
 import { isHard } from '../../engine/validate'
 import { approve, useAppState } from '../../state'
 import { Grid } from '../grid'
+import type { RevealRequest } from '../grid'
 import { sheetTime } from '../grid/layout'
-import { REASONS } from '../reasons'
+import { REASONS, REASON_TAGS } from '../reasons'
 import { Toolbar } from '../toolbar'
 import { Editors } from '../editors'
 import { EmptyState } from '../empty'
 import { ChildFilter } from '../filter'
-import { useState } from 'react'
+import { Legend } from '../legend'
+import { ResultsBar } from '../results'
+import type { StatusFocus } from '../results'
+import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
+
+/** How long "Se generează…" shows, so the click visibly does something even though generating is instant. */
+const GENERATE_BEAT_MS = 450
 
 /** App root: toolbar, the panel of unplaced sessions and warnings, and the grid (base week or proposal). */
 export function Planner() {
@@ -18,33 +26,66 @@ export function Planner() {
   const { data, week, proposal } = app.state
   const [tab, setTab] = useState<'orar' | 'date'>('orar')
   const [childId, setChildId] = useState('')
+  const [focus, setFocus] = useState<StatusFocus>(null)
+  const [reveal, setReveal] = useState<RevealRequest | null>(null)
+  const [generating, setGenerating] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  function generate() {
+    if (generating) return
+    setGenerating(true)
+    setFocus(null)
+    timer.current = window.setTimeout(() => {
+      app.generate()
+      setGenerating(false)
+    }, GENERATE_BEAT_MS)
+  }
 
   return (
     <>
       <Toolbar
         data={data}
         hasProposal={!!proposal}
+        generating={generating}
         exportWeek={approve(app.state).week}
         onImport={app.importResult}
         onResetDemo={app.resetDemo}
         onToggleAbsent={app.toggleAbsent}
-        onGenerate={app.generate}
+        onGenerate={generate}
         onApprove={app.approve}
         onDiscard={app.discard}
       />
       <nav className="tabs" aria-label="Secțiuni">
-        <button className="btn" aria-pressed={tab === 'orar'} onClick={() => setTab('orar')}>Orar</button>
-        <button className="btn" aria-pressed={tab === 'date'} onClick={() => setTab('date')}>
+        {/* The grid remounts on its tab, so an old "Arată în orar" request must not scroll it again. */}
+        <button className="btn" aria-pressed={tab === 'orar'} onClick={() => { setReveal(null); setTab('orar') }}>Orar</button>
+        <button className="btn" aria-pressed={tab === 'date'} onClick={() => { setReveal(null); setTab('date') }}>
           <span>Date<span className="tabs__long">: terapeuți, copii, compatibilități, grupuri</span></span>
         </button>
       </nav>
       <main className="page">
         {tab === 'date' ? <Editors data={data} week={week} onChange={app.editData} /> : <>
         <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
-        <ProposalPanel data={data} week={week} proposal={proposal} unplacedReasons={app.state.unplacedReasons} />
+        {proposal && <ResultsBar proposal={proposal} focus={focus} onFocus={setFocus} />}
+        <ProposalPanel
+          data={data}
+          week={week}
+          proposal={proposal}
+          unplacedReasons={app.state.unplacedReasons}
+          onReveal={(s: Session) => setReveal((r) => ({ sessionId: s.id, day: s.day, n: (r?.n ?? 0) + 1 }))}
+        />
         <EmptyState data={data} week={week} />
         <ChildFilter data={data} week={week} proposal={proposal} childId={childId} onSelect={setChildId} />
-        <Grid data={data} week={week} proposal={proposal} onSlotClick={app.toggleSlot} highlightChildId={childId || undefined} />
+        <Legend hasProposal={!!proposal} />
+        <Grid
+          data={data}
+          week={week}
+          proposal={proposal}
+          onSlotClick={app.toggleSlot}
+          highlightChildId={childId || undefined}
+          focus={proposal ? focus : null}
+          reveal={reveal}
+        />
         </>}
       </main>
     </>
@@ -72,15 +113,16 @@ interface PanelProps {
   week: Week
   proposal: Proposal | null
   unplacedReasons: Record<string, ReasonCode[]>
+  /** "Arată în orar": scroll the grid to this uncovered session's old slot. Only for an open proposal. */
+  onReveal?: (session: Session) => void
 }
 
 /**
  * Red panel of sessions that are not placed: the open proposal's uncovered items, or, with no
- * proposal, the base week's unplaced sessions with their last reasons. Child gaps are soft, so
- * they are listed apart as warnings.
+ * proposal, the base week's unplaced sessions with their last reasons. Each reason is a short tag
+ * plus the full sentence. Child gaps are soft, so they sit apart in a closed "Avertismente" section.
  */
-export function ProposalPanel({ data, week, proposal, unplacedReasons }: PanelProps) {
-  const count = (status: ProposalStatus) => proposal?.filter((i) => i.status === status).length ?? 0
+export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal }: PanelProps) {
   const missing = proposal
     ? proposal.filter((i) => i.status === 'uncovered').map(({ session, reasons }) => ({ session, reasons }))
     : (week.unplaced ?? []).map((session) => ({
@@ -98,45 +140,57 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons }: PanelPr
   const label = proposal ? 'Neacoperite' : 'Neplasate'
 
   return (
-    <aside className={missing.length ? 'uncovered' : 'uncovered uncovered--empty'} aria-labelledby="neacoperite">
-      <h2 className="uncovered__title" id="neacoperite">
-        {missing.length ? `${label} (${missing.length})` : 'Toate ședințele au fost plasate.'}
-      </h2>
-      {proposal && (
-        <p>
-          Păstrate: {count('kept')} · Mutate: {count('moved')} · Neacoperite: {missing.length}
-        </p>
-      )}
-      {missing.length > 0 && (
-        <ul className="uncovered__list">
-          {missing.map(({ session: s, reasons }) => (
-            <li key={s.id} className="uncovered__item">
-              <div className="uncovered__session">
-                {DAY_NAMES[s.day]} {sheetTime(s.start)}-{sheetTime(s.end)} {initials(s.childIds)} ({therapist(s.therapistId)})
-              </div>
-              <ul className="uncovered__reasons">
-                {reasons.map((r) => (
-                  <li key={r} className={isHard(r) ? undefined : 'uncovered__warning'}>
-                    {REASONS[r]}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
+    <>
+      {missing.length > 0 ? (
+        <aside className="uncovered" aria-labelledby="neacoperite">
+          <h2 className="uncovered__title" id="neacoperite">{label} ({missing.length})</h2>
+          <ul className="uncovered__list">
+            {missing.map(({ session: s, reasons }, i) => (
+              <li key={s.id} className="uncovered__item" style={{ '--i': Math.min(i, 12) } as CSSProperties}>
+                <div className="uncovered__head">
+                  <div className="uncovered__session">
+                    {DAY_NAMES[s.day]} {sheetTime(s.start)}-{sheetTime(s.end)} {initials(s.childIds)} ({therapist(s.therapistId)})
+                  </div>
+                  {proposal && onReveal && (
+                    <button className="btn uncovered__show" onClick={() => onReveal(s)}>
+                      Arată în orar<span className="sr-only">: {DAY_NAMES[s.day]} {sheetTime(s.start)} {initials(s.childIds)}</span>
+                    </button>
+                  )}
+                </div>
+                <ul className="uncovered__reasons">
+                  {reasons.map((r) => (
+                    <li key={r} className={isHard(r) ? undefined : 'uncovered__warning'}>
+                      <span className={isHard(r) ? 'chip' : 'chip chip--warn'}>{REASON_TAGS[r]}</span> {REASONS[r]}
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      ) : (
+        proposal && (
+          <aside className="uncovered uncovered--ok" aria-labelledby="neacoperite">
+            <h2 className="uncovered__title" id="neacoperite">Toate ședințele au fost plasate.</h2>
+          </aside>
+        )
       )}
       {warnings.length > 0 && (
-        <>
-          <h3 className="uncovered__subtitle">Avertismente ({warnings.length})</h3>
+        <details className="warnings">
+          <summary className="warnings__summary">
+            Avertismente ({warnings.length})
+            <span className="warnings__note">nu blochează orarul</span>
+          </summary>
           <ul className="uncovered__warnings">
             {warnings.map((v, i) => (
               <li key={i} className="uncovered__warning">
+                <span className="chip chip--warn">{REASON_TAGS[v.code]}</span>{' '}
                 {v.day !== undefined && DAY_NAMES[v.day]} {initials(v.childId ? [v.childId] : [])}: {REASONS[v.code]}
               </li>
             ))}
           </ul>
-        </>
+        </details>
       )}
-    </aside>
+    </>
   )
 }

@@ -61,6 +61,7 @@ typography:
     fontWeight: 700
 rounded:
   sm: "2px"
+  md: "6px"
 spacing:
   "1": "0.25rem"
   "2": "0.5rem"
@@ -122,7 +123,7 @@ All styles live in `src/ui/theme.css`. Import it once at the app root. Every val
 
 The app is the coordinator's existing timetable, made interactive. The reference is the "Demo 10 copii" sheet in `docs/Date Demo Hackaton AAT.xlsx`: olive day headers, a narrow yellow hours column beside each wide session column, a bright green totals row on top of each therapist block, a pink name column, red cells for blocked time and Times New Roman text. If the coordinator cannot recognise their sheet at a glance, the design is wrong.
 
-Mode is Operate. Light only: the coordinator plans at a desk in an office during the day, same as in Excel. No decoration, no cards, no shadows beyond a pressed button. Brand lives in the sheet's own colours.
+Mode is Operate. Light only: the coordinator plans at a desk in an office during the day, same as in Excel. The grid itself stays flat and undecorated; brand lives in the sheet's own colours. The chrome around it (results bar, hover card, warnings) may be a little softer: 6px corners, one floating shadow on the hover card, and short motion that explains what changed after Generează.
 
 ## Colors
 
@@ -162,7 +163,7 @@ Three layouts, by window width:
 On any touch screen (`pointer: coarse`) buttons, fields and editor rows are 44px tall as well, and `--toolbar-h` grows to 3.5rem to hold them.
 
 - From top to bottom: the gray toolbar (`--toolbar-h`), the white tab strip (`--tabs-h`), then `main.page`: `--space-4` above, `--space-4` between blocks, `--space-6` below.
-- Panels (uncovered sessions, import warnings) and the child filter sit above the grid. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
+- Above the grid, top to bottom: import warnings, the results bar (proposal only), the uncovered panel, the closed warnings section, the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
 - One grid row is 30 minutes, `--row-h` (22px at 1280), from 08:00 to 18:00 starts: 21 rows per therapist.
 - Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6` (0.25, 0.5, 0.75, 1, 1.5rem).
 - Editor sheets use taller rows, `--ed-row` (2rem, 2.75rem on touch), so every cell is a comfortable input.
@@ -170,11 +171,20 @@ On any touch screen (`pointer: coarse`) buttons, fields and editor rows are 44px
 
 ## Elevation & Depth
 
-Flat. Hierarchy comes from fills and lines: thin `--grid-line` between cells, `--grid-line-strong` around the frame, after each session column (so each day pair reads as one unit), under the header and around the totals row. The only shadow is the inset on a pressed toggle button.
+Flat. Hierarchy comes from fills and lines: thin `--grid-line` between cells, `--grid-line-strong` around the frame, after each session column (so each day pair reads as one unit), under the header and around the totals row. The only shadows are the inset on a pressed toggle button and the hover card, the one thing that floats above the sheet.
 
 ## Shapes
 
-Square, like cells. `--radius` (2px) on buttons, inputs and the uncovered panel, nothing else.
+Square, like cells. `--radius` (2px) on buttons, inputs and the uncovered panel. `--radius-md` (6px) on the results tiles, the hover card and the warnings section. Chips and the hover card's status label are pills.
+
+## Motion
+
+Motion only explains a change, and every animation is off under `prefers-reduced-motion`.
+
+- **Generează**: the button reads "Se generează…" for 450ms with a band of light running across it (`.btn--primary[aria-busy="true"]`). Generating is instant; the beat lets the click register before the grid changes.
+- **Reveal**: changed cells (moved, old slots, uncovered) fade in one after another, 90ms apart, with a brief deepening of their colour (`.tt-session--enter`, order in `--i`). Uncovered panel items slide in 60ms apart.
+- **Counters**: the results bar's numbers count up over 700ms.
+- **Jump to cell**: "Arată în orar" scrolls the cell to the middle and blinks a blue frame three times (`[data-flash]`).
 
 ## Components
 
@@ -202,7 +212,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 
 ```html
 <header class="toolbar">
-  <h1>Orar AAT</h1>
+  <h1 class="toolbar__title"><img class="toolbar__logo" src="./logo-64.png" alt="" width="64" height="64">Orar AAT</h1>
   <button class="btn toolbar__menu" popovertarget="toolbar-more">Fișier</button>
   <div class="toolbar__more" id="toolbar-more" popover="auto">
     <h2 class="toolbar__more-title">Fișier</h2>
@@ -227,6 +237,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 </header>
 ```
 
+- `.toolbar__title`: the `h1`, with the app icon (`.toolbar__logo`, `public/logo-64.png` shown at 2rem, `alt=""` since the title names the app) before "Orar AAT". The same icon is the favicon (`favicon-32.png`, `icon-192.png`) and the home-screen icon (`apple-touch-icon.png`); the browser bar takes its teal, `#06675f`.
 - `.toolbar`: gray bar across the window, at least `--toolbar-h` tall, wraps on narrow screens. Its content spans the page: the `h1` (the app title) starts on the grid's left edge and the end group stops on its right edge. On desktops it sticks to the window's top.
 - `.toolbar__menu` + `.toolbar__more`: the file and demo groups inside a native popover. On tablets and desktops the trigger is hidden and the closed popover is `display: contents`, so its groups sit in the bar like any other. On phones the bar shows only the title, Fișier and the end group on its first line and the absence group on a second; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
 - `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with equal space on both sides. Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.
@@ -320,7 +331,10 @@ One `<table>`, one `<tbody>` per therapist. Sessions span rows with `rowspan` (r
 - `.tt-total--over`: add to both `.tt-total` and `.tt-total-note` when a day (or `.tt-week` when the week) exceeds the cap: dark red, bold, wavy underline. The note must also say it in words, for example "peste limită".
 - `.tt-hours`: the yellow hours cell. Shows the session's duration in hours on its first row (`1`, `1,5`), empty otherwise.
 - `.tt-session`: a session column cell. Empty when the slot is free; holds `9.00-10.00 D.B.` when it is a session. A kept session needs no modifier.
-- `.tt-session__from`: a second, smaller italic line inside a session cell, for where a moved session came from ("din Ma 13.30") or where a ghost went. Clipped with an ellipsis when the session is one row tall; put the full text in the cell's `title` too.
+- `.tt-session__from`: a second, smaller italic line inside a session cell, for where a moved session came from ("din Ma 13.30") or where a ghost went. Clipped with an ellipsis when the session is one row tall; the hover card shows it in full.
+- `.tt-session--dim`: with a results tile picked, every session of another status fades to 25% so the picked ones stand out. An old slot counts as moved.
+- `.tt-session--enter`: a changed cell's entrance (see Motion). Set `--i` on the cell to its place in the proposal (capped at 12).
+- `data-sid`: the session id on placed and uncovered cells, so "Arată în orar" can find its cell.
 
 Session modifiers (one per cell):
 
@@ -345,29 +359,96 @@ Up to 40rem the grid shows one day for every therapist, so a session reads at fu
 
 `.tt-session--highlight` is the one class that combines with the others: add it to every cell of the child picked in the filter (kept, moved, ghost or uncovered). It draws a 2px `--highlight` frame inside the cell, like a selected range, and leaves the status fill alone. On a moved cell the amber line moves just inside the blue frame; on a ghost or uncovered cell the dashed line does. Kept cells stay white: the frame is the only mark.
 
+### Results bar
+
+Shown only while a proposal is open, first on the page, above the uncovered panel.
+
+```html
+<section class="results" aria-labelledby="results-title">
+  <h2 class="results__title" id="results-title">Rezultatul generării</h2>
+  <div class="results__tiles" role="group" aria-label="Evidențiază în orar">
+    <button class="results__tile results__tile--kept" aria-pressed="false">
+      <span class="results__count"><span aria-hidden="true">31</span><span class="sr-only">31</span></span>
+      <span class="results__label">Păstrate</span>
+    </button>
+    <!-- --moved, --uncovered; add results__tile--zero when the count is 0 -->
+  </div>
+  <p class="results__hint">Apăsați pe un număr pentru a evidenția acele ședințe în orar.</p>
+</section>
+```
+
+- `.results__tiles`: three equal tiles in a row, on phones too (number over label there).
+- `.results__tile`: a toggle button. White, a hairline frame and a 4px bar on the left in its status line colour (gray, dark amber, red). Picked (`aria-pressed="true"`) it takes its status fill and a full frame, and the grid dims every other status (`.tt-session--dim`). Picking it again shows everything.
+- `.results__count`: the number, 1.75rem bold, counting up (see Motion); the moving digits are `aria-hidden`, the final value is in an `.sr-only` twin. Dark red on the uncovered tile; muted gray on any tile at zero (`.results__tile--zero`).
+- `.results__hint`: one muted line saying what a click does.
+
 ### Uncovered panel
 
 ```html
 <aside class="uncovered" aria-labelledby="neacoperite">
-  <h2 class="uncovered__title" id="neacoperite">Neacoperite (2)</h2>
+  <h2 class="uncovered__title" id="neacoperite">Neacoperite (1)</h2>
   <ul class="uncovered__list">
-    <li class="uncovered__item">
-      <div class="uncovered__session">Joi 16.30-17.30 R.A.</div>
+    <li class="uncovered__item" style="--i: 0">
+      <div class="uncovered__head">
+        <div class="uncovered__session">Vineri 14.00-15.30 A.S. (A.A.)</div>
+        <button class="btn uncovered__show">Arată în orar<span class="sr-only">: Vineri 14.00 A.S.</span></button>
+      </div>
       <ul class="uncovered__reasons">
-        <li>Niciun terapeut compatibil liber în intervalul disponibil al copilului.</li>
+        <li><span class="chip">Copil indisponibil</span> Copilul nu este disponibil în acest interval.</li>
       </ul>
     </li>
   </ul>
 </aside>
+
+<details class="warnings">
+  <summary class="warnings__summary">Avertismente (4)<span class="warnings__note">nu blochează orarul</span></summary>
+  <ul class="uncovered__warnings"><li class="uncovered__warning"><span class="chip chip--warn">Pauză lungă</span> …</li></ul>
+</details>
 ```
 
-- `.uncovered`: the red panel of uncovered sessions. Scrolls if long; set its height where you place it.
-- `.uncovered__title`: dark red heading with the count. A plain `p` right under it (the proposal's counts, "Păstrate: 40 · Mutate: 1 · Neacoperite: 0") sits `--space-1` below the title.
-- `.uncovered__list`, `.uncovered__item`: the list; items are separated by a thin red rule.
-- `.uncovered__session`: the session as written in the grid (sheet font, bold), with its day.
-- `.uncovered__reasons`: bulleted reasons, one per reason code, in Romanian.
-- `.uncovered--empty`: add when nothing is uncovered. The panel turns neutral gray and shows only the title, for example "Toate ședințele au fost plasate."
-- `.uncovered__subtitle`, `.uncovered__warnings`, `.uncovered__warning`: soft warnings (child gaps) under the list: a dark amber (`--warn-ink`) subtitle, then an amber-tinted box with a full amber frame, one warning per item. The box caps at 7.5rem (about four lines; the cut-off line shows there is more) and scrolls.
+- `.uncovered`: the red panel of uncovered sessions (or, with no proposal, the base week's unplaced ones). Scrolls if long.
+- `.uncovered__title`: dark red heading with the count. The kept/moved/uncovered counts live in the results bar, not here.
+- `.uncovered__list`, `.uncovered__item`: one row per session, separated by a thin red rule; items slide in one after another.
+- `.uncovered__head`: the session (sheet font, bold, with day and therapist) and, for an open proposal, `.uncovered__show` ("Arată în orar") at the right end, which scrolls the grid to the session's old slot and flashes it.
+- `.uncovered__reasons`: one line per reason code: a `.chip` with the short tag (`REASON_TAGS`), then the full Romanian sentence (`REASONS`). No bullets.
+- `.uncovered--ok`: an open proposal with nothing uncovered. Pale green with a green frame and only the title, "Toate ședințele au fost plasate." With no proposal and nothing unplaced the panel is not shown at all.
+- `.warnings`: soft warnings (child gaps) in a native `<details>`, closed by default so the grid stays near the top. Gray, `--radius-md`; the summary is dark amber and bold with a muted "nu blochează orarul" note. Open, it holds the amber `.uncovered__warnings` box (caps at 7.5rem and scrolls), each item starting with a `.chip--warn`.
+
+### Chips
+
+`.chip`: a short tag before a reason's sentence. A pill, white bold 0.75rem UI text on dark red (`--uncovered-line`, 5.9:1). `.chip--warn` is dark amber (`--warn-ink`) for warnings that do not block a session.
+
+### Legend
+
+```html
+<section class="legend" aria-label="Legendă">
+  <ul class="legend__list">
+    <li class="legend__item"><span class="legend__swatch legend__swatch--moved" aria-hidden="true"></span>Mutată</li>
+  </ul>
+</section>
+```
+
+One line right above the grid, small UI text. Each swatch draws the fill and line of the grid cell it explains: `--kept`, `--moved`, `--ghost` (Locul vechi), `--uncovered` (dashed), `--blocked` (Blocat sau absent). The four proposal swatches show only while a proposal is open.
+
+### Hover card
+
+```html
+<div class="hovercard" role="tooltip" style="left: …; top: …">
+  <div class="hovercard__head">
+    <span class="hovercard__title">17.30-18.30 A.S.</span>
+    <span class="hovercard__status hovercard__status--moved">Mutată</span>
+  </div>
+  <p class="hovercard__day">Vineri</p>
+  <dl class="hovercard__rows"><div class="hovercard__row"><dt>Copil</dt><dd>A.S.</dd></div> …</dl>
+  <ul class="hovercard__reasons"><li><span class="chip">…</span> …</li></ul>
+</div>
+```
+
+- Shown while the pointer is over a session, old-slot or uncovered cell, on devices that can hover only. It replaces the cells' native `title` tooltips. It hides on any scroll or resize, since it would point at the wrong cell.
+- `.hovercard`: fixed, white, hairline frame, `--radius-md`, one soft shadow, UI font, `pointer-events: none`. It sits 6px under the cell, or above it when there is no room below, and stays 8px inside the window. Its width is `max-content` (14 to 20rem), so the size measured before placing it is the size it shows at.
+- `.hovercard__title`: the cell text in the sheet face, bold. `.hovercard__status`: a pill in the cell's status look (`--kept`, `--moved`, `--ghost` dashed, `--uncovered` dashed).
+- `.hovercard__rows`: label/value pairs (Copil, Terapeut · sala, Durata, Mutată din / Mutată în, Notă), labels muted.
+- `.hovercard__reasons`: for an uncovered cell, under a hairline: one chip and sentence per reason.
 
 ### Excel import
 
@@ -511,7 +592,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 
 ### Preferences
 
-- `prefers-reduced-motion`: all transitions (only `--dur` 120ms colour fades exist) are switched off.
+- `prefers-reduced-motion`: all transitions and animations are switched off: no shimmer, the counters show their final value at once, and changed cells, panel items and the hover card appear without their staggered entrance (which would otherwise still wait out its delays).
 - `hover: hover`: the paint-mode hover frames on grid cells only apply where the pointer can hover.
 - `forced-colors`: red blocks keep a solid fill in system colours; moved and conflict cells, moved entries and long waits in the child filter, and rejected editor cells get a visible outline, since high-contrast mode drops backgrounds and shadows. Highlighted cells get a 3px double outline in place of the blue frame.
 
