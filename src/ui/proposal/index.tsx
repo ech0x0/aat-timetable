@@ -1,6 +1,6 @@
 import { DAY_NAMES, PAUSE_MINUTES, placedSessions } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
-import { unneededPauses, validate } from '../../engine'
+import { explainUncovered, unneededPauses, validate } from '../../engine'
 import { childMinutes, isHard } from '../../engine/validate'
 import { absentIn, approve, focus as weekOf, hasPause, useAppState, weekDiff } from '../../state'
 import type { AppState, SyncStatus, View } from '../../state'
@@ -10,6 +10,7 @@ import type { GridEdit, RevealRequest } from '../grid'
 import { hours, sheetTime } from '../grid/layout'
 import { REASONS, REASON_TAGS } from '../reasons'
 import { changeMessages } from './messages'
+import { whyNot } from './whyNot'
 import { count } from '../editors/edits'
 import { Toolbar } from '../toolbar'
 import { Editors } from '../editors'
@@ -220,6 +221,9 @@ export function Planner() {
           proposal={proposal}
           unplacedReasons={shown.unplacedReasons}
           onReveal={(s: Session) => setReveal((r) => ({ sessionId: s.id, day: s.day, n: (r?.n ?? 0) + 1 }))}
+          onPlace={(s: Session, at: Session) => {
+            withUndo(app.placeAnyway(s.id, at), `Ședință plasată oricum și fixată: ${slot(at)}.`)
+          }}
         />
         <EmptyState data={data} week={week} />
         <ChildFilter data={data} week={week} proposal={proposal} childId={childId} onSelect={setChildId} />
@@ -287,6 +291,8 @@ interface PanelProps {
   unplacedReasons: Record<string, ReasonCode[]>
   /** "Arată în orar": scroll the grid to this uncovered session's old slot. Only for an open proposal. */
   onReveal?: (session: Session) => void
+  /** "Plasează oricum": put the uncovered session at `at`, the nearest slot that only bends a limit. */
+  onPlace?: (session: Session, at: Session) => void
 }
 
 /**
@@ -294,7 +300,7 @@ interface PanelProps {
  * proposal, the base week's unplaced sessions with their last reasons. Each reason is a short tag
  * plus the full sentence. Child gaps are soft, so they sit apart in a closed "Avertismente" section.
  */
-export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal }: PanelProps) {
+export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal, onPlace }: PanelProps) {
   const missing = proposal
     ? proposal.filter((i) => i.status === 'uncovered').map(({ session, reasons }) => ({ session, reasons }))
     : (week.unplaced ?? []).map((session) => ({
@@ -340,6 +346,7 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal 
                     </li>
                   ))}
                 </ul>
+                <WhyNot session={s} week={shown.sessions} data={data} onPlace={onPlace} />
               </li>
             ))}
           </ul>
@@ -385,6 +392,26 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal 
       )}
       {proposal && <Messages data={data} before={week.sessions} after={shown.sessions} />}
     </>
+  )
+}
+
+/** "De ce nu" per compatible therapist, and the nearest slot that only bends a limit, with "Plasează oricum". */
+function WhyNot({ session, week, data, onPlace }: { session: Session; week: Session[]; data: PlannerData; onPlace?: PanelProps['onPlace'] }) {
+  const ex = explainUncovered(session, week, data)
+  const { lines, nearest } = whyNot(session, week, data, ex)
+  return (
+    <div className="why-not">
+      <p className="why-not__title">De ce nu</p>
+      <ul className="why-not__list">
+        {lines.map((l, i) => <li key={i} className="why-not__line">{l}</li>)}
+      </ul>
+      {ex.nearest && (
+        <p className="why-not__nearest">
+          <span className="why-not__nearest-text">{nearest}</span>{' '}
+          {onPlace && <button className="btn why-not__place" onClick={() => onPlace(session, ex.nearest!.session)}>Plasează oricum</button>}
+        </p>
+      )}
+    </div>
   )
 }
 

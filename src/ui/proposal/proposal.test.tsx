@@ -28,12 +28,17 @@ describe('ProposalPanel', () => {
       ...rest.map((session) => ({ session, status: 'kept' as const, reasons: [] })),
     ]
     const html = renderToStaticMarkup(
-      <ProposalPanel data={demoData} week={demoWeek} proposal={proposal} unplacedReasons={{}} onReveal={() => {}} />,
+      <ProposalPanel data={demoData} week={demoWeek} proposal={proposal} unplacedReasons={{}} onReveal={() => {}} onPlace={() => {}} />,
     )
     expect(html).toContain('Neacoperite (1)')
     expect(html).toContain('Copil indisponibil')
     expect(html).toContain('Limită zilnică')
     expect(html).toContain('Arată în orar')
+    // "De ce nu" per compatible therapist of D.B. (A.A. and L.), and the nearest slot with "Plasează oricum".
+    expect(html).toContain('De ce nu')
+    expect(html).toMatch(/<li class="why-not__line">A\.A\.: /)
+    expect(html).toMatch(/<li class="why-not__line">L\.: /)
+    expect(html).toContain('Plasează oricum')
   })
 
   it('says everything was placed when the proposal has no uncovered session', () => {
