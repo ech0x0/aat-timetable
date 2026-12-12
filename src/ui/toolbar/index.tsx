@@ -12,6 +12,8 @@ import type { ImportPlan } from './importPlan'
 interface Props {
   data: PlannerData
   hasProposal: boolean
+  /** True while a proposal is being generated: the button says so and shimmers. */
+  generating: boolean
   /** The week the export writes: the open proposal if there is one, else the base week. */
   exportWeek: Week
   onImport: (result: ImportResult) => void
@@ -38,7 +40,7 @@ const today = () => {
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, exportWeek, onImport, onResetDemo, onToggleAbsent, onGenerate, onApprove, onDiscard } = props
+  const { data, hasProposal, generating, exportWeek, onImport, onResetDemo, onToggleAbsent, onGenerate, onApprove, onDiscard } = props
   const [picked, setTherapistId] = useState(data.therapists[0]?.id ?? '')
   // After an import or reset the picked therapist may be gone.
   const therapistId = data.therapists.some((t) => t.id === picked) ? picked : (data.therapists[0]?.id ?? '')
@@ -149,7 +151,10 @@ export function Toolbar(props: Props) {
             <button className="btn btn--primary" onClick={onApprove}>Aprobă</button>
           </>
         ) : (
-          <button className="btn btn--primary" onClick={onGenerate}>Generează</button>
+          // Not `disabled` while busy: that would turn it flat gray and hide the shimmer; the click is ignored instead.
+          <button className="btn btn--primary" aria-busy={generating} onClick={onGenerate}>
+            {generating ? 'Se generează…' : 'Generează'}
+          </button>
         )}
       </div>
       {plan && <ImportDialog plan={plan} onImport={onImport} onClose={() => setPlan(null)} />}

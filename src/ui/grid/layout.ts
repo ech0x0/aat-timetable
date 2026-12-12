@@ -1,5 +1,5 @@
 import { DAY_END, DAY_NAMES, DAY_START, STEP } from '../../model'
-import type { Block, Day, PlannerData, Proposal, ProposalItem, Session, Week } from '../../model'
+import type { Block, Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../../model'
 
 export const ROWS = (DAY_END - DAY_START) / STEP // 21 rows: 08:00 to 18:00 starts
 
@@ -8,7 +8,7 @@ export type Cell =
   | { row: number; span: number; kind: 'session'; session: Session; from?: Session }
   /** Proposal: the old slot of a moved session (`to` is where it went) or of an uncovered one. */
   | { row: number; span: number; kind: 'ghost'; session: Session; to: Session }
-  | { row: number; span: number; kind: 'uncovered'; session: Session }
+  | { row: number; span: number; kind: 'uncovered'; session: Session; reasons: ReasonCode[] }
   | { row: number; span: number; kind: Block['kind'] }
 
 /** The week the grid shows: the proposal's placed sessions when there is one, else the base week. */
@@ -66,7 +66,7 @@ export function dayColumn(
       cells.push(
         marker.kind === 'ghost'
           ? { row, span, kind: 'ghost', session: marker.at, to: marker.item.session }
-          : { row, span, kind: 'uncovered', session: marker.at },
+          : { row, span, kind: 'uncovered', session: marker.at, reasons: marker.item.reasons },
       )
     } else if (block) {
       end = cut(block.end, t, [...sessions, ...markers.map((m) => m.at)])
