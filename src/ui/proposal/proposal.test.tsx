@@ -79,7 +79,7 @@ describe('ProposalPanel weekly hours target', () => {
 
 describe('ProposalPanel pauses', () => {
   it('names the fixed pauses that approving the proposal removes', () => {
-    const html = renderToStaticMarkup(<ProposalPanel data={demoData} week={demoWeek} proposal={generate(demoWeek, demoData)} unplacedReasons={{}} />)
+    const html = renderToStaticMarkup(<ProposalPanel data={demoData} week={demoWeek} proposal={generate(demoWeek, demoData, { optimize: true })} unplacedReasons={{}} />)
     expect(html).toContain('Pauze care se scot (1)')
     expect(html).toMatch(/L\., Luni 12[.:]00-13[.:]00/)
   })

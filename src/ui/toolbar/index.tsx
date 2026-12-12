@@ -25,6 +25,8 @@ interface Props {
   /** Adds or removes the therapist's flexible pause that day. */
   onTogglePause: (therapistId: string, day: Day) => void
   onGenerate: () => void
+  /** Optimizează: a proposal that may improve the whole week. Without it the button is not shown. */
+  onOptimize?: () => void
   onApprove: () => void
   onDiscard: () => void
   /** Confirmations and errors, as toasts. */
@@ -50,7 +52,7 @@ const today = () => {
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onOptimize, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -314,10 +316,27 @@ export function Toolbar(props: Props) {
             <button className="btn btn--primary" onClick={onApprove}>Aprobă</button>
           </>
         ) : (
-          // Not `disabled` while busy: that would turn it flat gray and hide the shimmer; the click is ignored instead.
-          <button className="btn btn--primary" aria-busy={generating} onClick={onGenerate}>
-            {generating ? 'Se generează…' : 'Generează'}
-          </button>
+          <>
+            {onOptimize && (
+              <button
+                className="btn"
+                disabled={generating}
+                title="Poate muta ședințe oriunde în săptămână, ca să scurteze așteptarea copiilor, să echilibreze orele terapeuților și să facă loc pauzelor"
+                onClick={onOptimize}
+              >
+                Optimizează
+              </button>
+            )}
+            {/* Not `disabled` while busy: that would turn it flat gray and hide the shimmer; the click is ignored instead. */}
+            <button
+              className="btn btn--primary"
+              aria-busy={generating}
+              title="Mută doar ședințele care nu mai încap; restul săptămânii rămâne neschimbat"
+              onClick={onGenerate}
+            >
+              {generating ? 'Se generează…' : 'Generează'}
+            </button>
+          </>
         )}
       </div>
       {plan && <ImportDialog plan={plan} onImport={onImport} onClose={() => setPlan(null)} />}

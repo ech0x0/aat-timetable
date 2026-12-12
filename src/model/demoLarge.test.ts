@@ -23,7 +23,7 @@ describe('large demo dataset', () => {
     expect(pauses.length).toBeGreaterThan(0)
     expect(validate(week, data).filter((v) => v.code !== 'noPause')).toEqual([])
     // Generează adds the pauses it can without leaving a session uncovered or a child waiting.
-    const p = generate(week, data)
+    const p = generate(week, data, { optimize: true })
     const placed = { sessions: p.filter((i) => i.status !== 'uncovered').map((i) => i.session) }
     expect(p.some((i) => i.status === 'uncovered')).toBe(false)
     expect(validate(placed, data).filter((v) => isHard(v.code) || v.code === 'childGap')).toEqual([])

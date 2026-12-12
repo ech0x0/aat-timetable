@@ -46,7 +46,7 @@ describe('pauses', () => {
   it('leaves a pause out rather than make a child wait, and hands a session over when someone is free', () => {
     // Child a has 5 hours straight with t: any pause for t would leave a waiting in between.
     const sessions = [9, 10, 11, 12, 13].map((h) => ({ ...at('a', h), id: `s${h}` }))
-    const alone = placedSessions(generate({ sessions }, base))
+    const alone = placedSessions(generate({ sessions }, base, { optimize: true }))
     // Nothing moves for the pause; the five hours only become one session.
     expect(alone).toMatchObject([{ start: hm(9), end: hm(14), therapistId: 't' }])
     expect(validate({ sessions: alone }, base).map((v) => v.code)).toEqual(['noPause'])
@@ -54,7 +54,7 @@ describe('pauses', () => {
     // With u free and compatible, a session goes to u at the same time: a's hours stay, t gets a break.
     const u: Therapist = { ...t, id: 'u', name: 'U' }
     const two = { ...base, therapists: [t, u], compat: [...base.compat, { childId: 'a', therapistId: 'u' }] }
-    const p = generate({ sessions }, two)
+    const p = generate({ sessions }, two, { optimize: true })
     const placed = placedSessions(p)
     expect(p.some((i) => i.status === 'uncovered')).toBe(false)
     // a still has 9:00-14:00 without a break, split between t and u.
@@ -68,7 +68,7 @@ describe('pauses', () => {
     const sessions = [at('a', 10), at('b', 11), at('c', 12), at('d', 13), at('e', 14)]
     const data = withPause(base)
     expect(validate({ sessions }, data).map((v) => v.code)).toContain('noPause')
-    const p = generate({ sessions }, data)
+    const p = generate({ sessions }, data, { optimize: true })
     const placed = { sessions: p.filter((i) => i.status !== 'uncovered').map((i) => i.session) }
     expect(validate(placed, data).filter((v) => v.code !== 'childGap')).toEqual([])
     expect(p.some((i) => i.status === 'moved' && i.reasons.includes('noPause'))).toBe(true)
