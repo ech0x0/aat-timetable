@@ -1,5 +1,5 @@
 import { DAY_NAMES } from '../../model'
-import type { PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
+import type { Day, PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
 import { validate } from '../../engine'
 import { isHard } from '../../engine/validate'
 import { approve, useAppState } from '../../state'
@@ -14,8 +14,18 @@ import { ChildFilter } from '../filter'
 import { Legend } from '../legend'
 import { ResultsBar } from '../results'
 import type { StatusFocus } from '../results'
+import { Toasts, useToasts } from '../toast'
+import type { ShowToast } from '../toast'
+import { confetti } from '../confetti'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import type { ImportResult } from '../../excel'
+import type { DemoName } from '../../state'
+
+const DEMO_NAMES: Record<DemoName, string> = { mic: 'Demo mic (3 terapeuți, 10 copii)', mare: 'Demo mare (6 terapeuți, 20 copii)' }
+
+const scrollTopSmooth = () =>
+  window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 
 /** How long "Se generează…" shows, so the click visibly does something even though generating is instant. */
 const GENERATE_BEAT_MS = 450
@@ -31,15 +41,51 @@ export function Planner() {
   const [generating, setGenerating] = useState(false)
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(timer.current), [])
+  const { toasts, show, dismiss } = useToasts()
+
+  // Set by generate(), so the effect below reacts to a fresh proposal only, not one restored by undo or reload.
+  const fresh = useRef(false)
+  useEffect(() => {
+    if (!proposal || !fresh.current) return
+    fresh.current = false
+    if (tab === 'orar') scrollTopSmooth() // the results bar is at the top
+    // Celebrate a successful re-plan: something had to move and everything found a place.
+    if (proposal.some((i) => i.status === 'moved') && !proposal.some((i) => i.status === 'uncovered')) confetti()
+  }, [proposal, tab])
 
   function generate() {
     if (generating) return
     setGenerating(true)
     setFocus(null)
     timer.current = window.setTimeout(() => {
+      fresh.current = true
       app.generate()
       setGenerating(false)
     }, GENERATE_BEAT_MS)
+  }
+
+  // A toast after each action that replaces data, with "Anulează" to take it back.
+  const withUndo = (notify: ShowToast, text: string, extra: { label: string; run: () => void }[] = []) =>
+    notify({
+      text,
+      actions: [
+        ...extra,
+        {
+          label: 'Anulează',
+          run: () => {
+            if (!app.undo()) notify({ tone: 'error', text: 'Nu se mai poate anula: orarul s-a schimbat între timp.' })
+          },
+        },
+      ],
+    })
+
+  const toggleAbsent = (therapistId: string, day: Day) => {
+    const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
+    const wasAbsent = data.blocks.some((b) => b.therapistId === therapistId && b.day === day && b.kind === 'absent')
+    app.toggleAbsent(therapistId, day)
+    const when = `${name}, ${DAY_NAMES[day].toLowerCase()}`
+    if (wasAbsent) withUndo(show, `Absență anulată: ${when}.`)
+    else withUndo(show, `Absență marcată: ${when}.`, [{ label: 'Generează', run: generate }])
   }
 
   return (
@@ -49,12 +95,26 @@ export function Planner() {
         hasProposal={!!proposal}
         generating={generating}
         exportWeek={approve(app.state).week}
-        onImport={app.importResult}
-        onResetDemo={app.resetDemo}
-        onToggleAbsent={app.toggleAbsent}
+        onImport={(result: ImportResult) => {
+          app.importResult(result)
+          withUndo(show, `Import reușit: ${result.data.therapists.length} terapeuți, ${result.data.children.length} copii.`)
+        }}
+        onResetDemo={(which: DemoName) => {
+          app.resetDemo(which)
+          setChildId('')
+          withUndo(show, `S-a încărcat ${DEMO_NAMES[which]}.`)
+        }}
+        onToggleAbsent={toggleAbsent}
         onGenerate={generate}
-        onApprove={app.approve}
-        onDiscard={app.discard}
+        onApprove={() => {
+          app.approve()
+          withUndo(show, 'Propunerea a devenit noua săptămână de bază.')
+        }}
+        onDiscard={() => {
+          app.discard()
+          withUndo(show, 'Ai renunțat la propunere.')
+        }}
+        onNotify={show}
       />
       <nav className="tabs" aria-label="Secțiuni">
         {/* The grid remounts on its tab, so an old "Arată în orar" request must not scroll it again. */}
@@ -63,7 +123,8 @@ export function Planner() {
           <span>Date<span className="tabs__long">: terapeuți, copii, compatibilități, grupuri</span></span>
         </button>
       </nav>
-      <main className="page">
+      {/* keyed by tab, so switching tabs replays the page's short fade-in */}
+      <main className="page" key={tab}>
         {tab === 'date' ? <Editors data={data} week={week} onChange={app.editData} /> : <>
         <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
         {proposal && <ResultsBar proposal={proposal} focus={focus} onFocus={setFocus} />}
@@ -88,6 +149,7 @@ export function Planner() {
         />
         </>}
       </main>
+      <Toasts toasts={toasts} onDismiss={dismiss} />
     </>
   )
 }
