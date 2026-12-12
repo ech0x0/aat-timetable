@@ -17,7 +17,9 @@ describe('planImport', () => {
 
   it('takes our own export as is, and offers a choice once its Orar sheet was edited', async () => {
     // Adjacent single-slot blocks and an absence must not look like an edit.
-    const data = toggleAbsent(setBlocked(demoData, 'aa', 0, hm(9), hm(10), true), 'l', 1)
+    const adjacent = setBlocked(setBlocked(demoData, 'aa', 0, hm(9), hm(9, 30), true), 'aa', 0, hm(9, 30), hm(10), true)
+    expect(adjacent.blocks.length).toBe(demoData.blocks.length + 2)
+    const data = toggleAbsent(adjacent, 'l', 1)
     const buf = await (await exportXlsx(data, demoWeek)).arrayBuffer()
     expect(await planImport(buf)).toMatchObject({ kind: 'ready', result: { data, week: demoWeek } })
 
