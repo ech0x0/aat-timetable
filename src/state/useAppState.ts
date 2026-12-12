@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { generate } from '../engine'
-import type { Day, Minutes, PlannerData, Session } from '../model/types'
+import type { Day, Minutes, PlannerData } from '../model/types'
 import { pruneWeek } from '../ui/editors/edits'
 import type { ImportResult } from '../excel'
 import {
   addSession, applyImport, approve, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState, setBlocked, toggleAbsent, unpin,
 } from './store'
 import type { AppState, DemoName, NewSession } from './store'
+
+/** What an undoable action changed: undo() puts `before` back only while the state is still `after`. */
+export interface UndoRecord {
+  before: AppState
+  after: AppState
+}
 
 /** App state plus its actions, persisted to localStorage on every change. */
 export function useAppState() {
@@ -18,17 +24,15 @@ export function useAppState() {
     current.current = state
   }, [state])
 
-  // The state before and after the last undoable action. Undo only applies while the state is still
-  // the one that action produced, so it never throws away a later change.
-  const last = useRef<{ before: AppState; after: AppState } | null>(null)
+  // Each undoable action returns its own record, so a toast can only take back its own action.
   // Computed outside a state updater: StrictMode runs updaters twice and keeps one result, so a record
   // made inside one could name a state that was never stored, and undo would always refuse.
-  const undoable = (f: (s: AppState) => AppState) => {
+  const undoable = (f: (s: AppState) => AppState): UndoRecord => {
     const before = current.current
     const after = f(before)
     current.current = after // a second action before the next render builds on this one
-    last.current = { before, after }
     setState(after)
+    return { before, after }
   }
 
   return {
@@ -44,16 +48,7 @@ export function useAppState() {
       })),
     setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean) =>
       undoable((s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked), proposal: null })),
-    /** Adds a pinned session and returns it, so the caller can name it. */
-    addSession: (n: NewSession): Session => {
-      let made: Session | undefined
-      undoable((s) => {
-        const { week, session } = addSession(s.week, n)
-        made = session
-        return { ...s, week, proposal: null }
-      })
-      return made!
-    },
+    addSession: (n: NewSession) => undoable((s) => ({ ...s, week: addSession(s.week, n).week, proposal: null })),
     removeSession: (id: string) => undoable((s) => ({ ...s, week: removeSession(s.week, id), proposal: null })),
     unpin: (id: string) => undoable((s) => ({ ...s, week: unpin(s.week, id), proposal: null })),
     editData: (data: PlannerData) =>
@@ -64,12 +59,11 @@ export function useAppState() {
     importResult: (result: ImportResult) => undoable(() => applyImport(result)),
     resetDemo: (which: DemoName) => undoable(() => resetDemo(which)),
     dismissImportWarnings: () => setState((s) => ({ ...s, importWarnings: [] })),
-    /** Reverts the last undoable action if nothing has changed since; returns whether it did. */
-    undo: () => {
-      const l = last.current
-      last.current = null
-      if (!l || current.current !== l.after) return false
-      setState(l.before)
+    /** Reverts the action that made `rec` if nothing has changed since; returns whether it did. */
+    undo: (rec: UndoRecord) => {
+      if (current.current !== rec.after) return false
+      current.current = rec.before
+      setState(rec.before)
       return true
     },
   }

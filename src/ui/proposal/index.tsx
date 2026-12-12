@@ -3,6 +3,7 @@ import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } f
 import { validate } from '../../engine'
 import { isHard } from '../../engine/validate'
 import { approve, useAppState } from '../../state'
+import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
 import type { GridEdit, RevealRequest } from '../grid'
 import { sheetTime } from '../grid/layout'
@@ -15,7 +16,6 @@ import { Legend } from '../legend'
 import { ResultsBar } from '../results'
 import type { StatusFocus } from '../results'
 import { Toasts, useToasts } from '../toast'
-import type { ShowToast } from '../toast'
 import { confetti } from '../confetti'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
@@ -65,15 +65,15 @@ export function Planner() {
   }
 
   // A toast after each action that replaces data, with "Anulează" to take it back.
-  const withUndo = (notify: ShowToast, text: string, extra: { label: string; run: () => void }[] = []) =>
-    notify({
+  const withUndo = (rec: UndoRecord, text: string, extra: { label: string; run: () => void }[] = []) =>
+    show({
       text,
       actions: [
         ...extra,
         {
           label: 'Anulează',
           run: () => {
-            if (!app.undo()) notify({ tone: 'error', text: 'Nu se mai poate anula: orarul s-a schimbat între timp.' })
+            if (!app.undo(rec)) show({ tone: 'error', text: 'Nu se mai poate anula: orarul s-a schimbat între timp.' })
           },
         },
       ],
@@ -90,35 +90,32 @@ export function Planner() {
     ? undefined
     : {
         addSession: (n) => {
-          app.addSession(n)
-          withUndo(show, `Ședință adăugată și fixată: ${slot(n)}.`)
+          withUndo(app.addSession(n), `Ședință adăugată și fixată: ${slot(n)}.`)
         },
         removeSession: (s) => {
-          app.removeSession(s.id)
-          withUndo(show, `Ședință eliminată: ${slot(s)}.`)
+          withUndo(app.removeSession(s.id), `Ședință eliminată: ${slot(s)}.`)
         },
         unpin: (s) => {
-          app.unpin(s.id)
-          withUndo(show, `Ședință eliberată: ${slot(s)}. Generează o poate muta.`)
+          withUndo(app.unpin(s.id), `Ședință eliberată: ${slot(s)}. Generează o poate muta.`)
         },
         setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean) => {
-          app.setBlocked(therapistId, day, start, end, blocked)
+          const rec = app.setBlocked(therapistId, day, start, end, blocked)
           const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
           const when = `${name}, ${DAY_NAMES[day].toLowerCase()} ${sheetTime(start)}-${sheetTime(end)}`
-          withUndo(show, blocked ? `Interval blocat: ${when}.` : `Interval deblocat: ${when}.`)
+          withUndo(rec, blocked ? `Interval blocat: ${when}.` : `Interval deblocat: ${when}.`)
         },
       }
 
   const toggleAbsent = (therapistId: string, day: Day) => {
     const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
     const wasAbsent = data.blocks.some((b) => b.therapistId === therapistId && b.day === day && b.kind === 'absent')
-    app.toggleAbsent(therapistId, day)
+    const rec = app.toggleAbsent(therapistId, day)
     const when = `${name}, ${DAY_NAMES[day].toLowerCase()}`
-    if (wasAbsent) withUndo(show, `Absență anulată: ${when}.`)
+    if (wasAbsent) withUndo(rec, `Absență anulată: ${when}.`)
     else {
       const released = week.sessions.some((s) => s.pinned && s.therapistId === therapistId && s.day === day)
       const note = released ? ' Ședințele fixate din acea zi au fost eliberate.' : ''
-      withUndo(show, `Absență marcată: ${when}.${note}`, [{ label: 'Generează', run: generate }])
+      withUndo(rec, `Absență marcată: ${when}.${note}`, [{ label: 'Generează', run: generate }])
     }
   }
 
@@ -130,23 +127,20 @@ export function Planner() {
         generating={generating}
         exportWeek={approve(app.state).week}
         onImport={(result: ImportResult) => {
-          app.importResult(result)
-          withUndo(show, `Import reușit: ${result.data.therapists.length} terapeuți, ${result.data.children.length} copii.`)
+          withUndo(app.importResult(result), `Import reușit: ${result.data.therapists.length} terapeuți, ${result.data.children.length} copii.`)
         }}
         onResetDemo={(which: DemoName) => {
-          app.resetDemo(which)
+          const rec = app.resetDemo(which)
           setChildId('')
-          withUndo(show, `S-a încărcat ${DEMO_NAMES[which]}.`)
+          withUndo(rec, `S-a încărcat ${DEMO_NAMES[which]}.`)
         }}
         onToggleAbsent={toggleAbsent}
         onGenerate={generate}
         onApprove={() => {
-          app.approve()
-          withUndo(show, 'Propunerea a devenit noua săptămână de bază.')
+          withUndo(app.approve(), 'Propunerea a devenit noua săptămână de bază.')
         }}
         onDiscard={() => {
-          app.discard()
-          withUndo(show, 'Ai renunțat la propunere.')
+          withUndo(app.discard(), 'Ai renunțat la propunere.')
         }}
         onNotify={show}
       />
