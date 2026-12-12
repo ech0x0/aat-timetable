@@ -64,13 +64,14 @@ export function Planner() {
     if (tab === 'orar') scrollTopSmooth() // the results bar is at the top
   }, [proposal, tab])
 
-  function generate() {
+  function generate(optimize = false) {
     if (generating) return
     setGenerating(true)
     setFocus(null)
     timer.current = window.setTimeout(() => {
       fresh.current = true
-      app.generate()
+      if (optimize) app.optimize()
+      else app.generate()
       setGenerating(false)
     }, GENERATE_BEAT_MS)
   }
@@ -129,7 +130,7 @@ export function Planner() {
     else {
       const released = week.sessions.some((s) => s.pinned && s.therapistId === therapistId && s.day === day)
       const note = released ? ' Ședințele fixate din acea zi au fost eliberate.' : ''
-      withUndo(rec, `Absență marcată: ${when}.${note}`, [{ label: 'Generează', run: generate }])
+      withUndo(rec, `Absență marcată: ${when}.${note}`, [{ label: 'Generează', run: () => generate() }])
     }
   }
 
@@ -139,7 +140,7 @@ export function Planner() {
     const rec = app.togglePause(therapistId, day)
     const when = `${name}, ${DAY_NAMES[day].toLowerCase()}`
     if (had) withUndo(rec, `Pauză scoasă: ${when}.`)
-    else withUndo(rec, `Pauză de ${PAUSE_MINUTES} de minute adăugată: ${when}. Generează îi alege ora, între 11:00 și 15:00.`, [{ label: 'Generează', run: generate }])
+    else withUndo(rec, `Pauză de ${PAUSE_MINUTES} de minute adăugată: ${when}. Generează îi alege ora, între 11:00 și 15:00.`, [{ label: 'Generează', run: () => generate() }])
   }
 
   // With a proposal open, the week as approving it would leave it (fixed pauses no longer needed are gone).
@@ -163,7 +164,8 @@ export function Planner() {
         }}
         onToggleAbsent={toggleAbsent}
         onTogglePause={togglePause}
-        onGenerate={generate}
+        onGenerate={() => generate()}
+        onOptimize={() => generate(true)}
         onApprove={() => {
           const n = data.blocks.length - approved.data.blocks.length
           const pauses = n === 1 ? ' O pauză care nu mai era necesară a fost scoasă.' : n > 1 ? ` ${n} pauze care nu mai erau necesare au fost scoase.` : ''
