@@ -53,6 +53,11 @@ function SlotsView({ data, week, target, edit, close, therapist }: ViewProps & {
   const [childId, setChildId] = useState('')
   const [end, setEnd] = useState(target.end)
   const [broken, setBroken] = useState<ReasonCode[] | null>(null)
+  // The clicked "Adaugă ședința" leaves with the form, so focus goes to the safe choice explicitly.
+  const cancel = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (broken) cancel.current?.focus()
+  }, [broken])
 
   const compatible = (id: string) => data.compat.some((p) => p.childId === id && p.therapistId === therapistId)
   // Compatible children first, each group in data order.
@@ -84,7 +89,7 @@ function SlotsView({ data, week, target, edit, close, therapist }: ViewProps & {
           ))}
         </ul>
         <div className="import-dialog__actions">
-          <button className="btn" autoFocus onClick={() => setBroken(null)}>Anulează</button>
+          <button ref={cancel} className="btn" onClick={() => setBroken(null)}>Anulează</button>
           <button className="btn btn--primary" onClick={add}>Continuă</button>
         </div>
       </>
