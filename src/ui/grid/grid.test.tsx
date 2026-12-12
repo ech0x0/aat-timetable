@@ -71,3 +71,14 @@ describe('Grid: editing', () => {
     expect(html(hm(10))).toContain('Adaugă ședința')
   })
 })
+
+describe('EditDialog: a pinned session that breaks a rule', () => {
+  it('lists the broken rules, since phones have no hover card', () => {
+    // A.A. is red on Thursday from 16.00.
+    const s: Session = { id: 'p', day: 3, start: hm(16), end: hm(17), therapistId: 'aa', childIds: [demoData.children[0].id], pinned: true }
+    const week = { sessions: [...demoWeek.sessions, s] }
+    const html = renderToStaticMarkup(<EditDialog data={demoData} week={week} target={{ kind: 'session', session: s }} edit={noop} onClose={() => {}} />)
+    expect(html).toContain('Încalcă:')
+    expect(html).toContain('Timp blocat')
+  })
+})

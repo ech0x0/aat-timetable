@@ -3,7 +3,7 @@ import { DAY_NAMES, STEP } from '../../model'
 import type { Day, Minutes, PlannerData, ReasonCode, Session, Week } from '../../model'
 import { context, hardCodes } from '../../engine/validate'
 import { REASONS, REASON_TAGS } from '../reasons'
-import { sheetTime } from './layout'
+import { pinnedProblems, sheetTime } from './layout'
 import type { GridEdit } from '.'
 
 /** What the dialog edits: slots picked in one therapist's day (up to `maxEnd`), or one session. */
@@ -35,7 +35,7 @@ export function EditDialog({ data, week, target, edit, onClose }: Props) {
       {target.kind === 'slots' ? (
         <SlotsView data={data} week={week} target={target} edit={edit} close={close} therapist={therapist} />
       ) : (
-        <SessionView data={data} session={target.session} edit={edit} close={close} therapist={therapist} />
+        <SessionView data={data} week={week} session={target.session} edit={edit} close={close} therapist={therapist} />
       )}
     </dialog>
   )
@@ -133,7 +133,9 @@ function SlotsView({ data, week, target, edit, close, therapist }: ViewProps & {
   )
 }
 
-function SessionView({ data, session: s, edit, close, therapist }: ViewProps & { session: Session }) {
+function SessionView({ data, week, session: s, edit, close, therapist }: ViewProps & { week: Week; session: Session }) {
+  // The rules behind a pinned cell's "!", here too because phones have no hover card.
+  const broken = pinnedProblems(week, data).get(s.id) ?? []
   const initials = s.childIds.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
   return (
     <>
@@ -142,6 +144,18 @@ function SessionView({ data, session: s, edit, close, therapist }: ViewProps & {
         {DAY_NAMES[s.day]}, {therapist(s.therapistId)}
         {s.pinned && ' · fixată manual'}
       </p>
+      {broken.length > 0 && (
+        <>
+          <p>Încalcă:</p>
+          <ul className="edit-dialog__reasons">
+            {broken.map((c) => (
+              <li key={c}>
+                <span className="chip">{REASON_TAGS[c]}</span> {REASONS[c]}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <div className="import-dialog__actions">
         <button className="btn" onClick={close}>Închide</button>
         {s.pinned && (
