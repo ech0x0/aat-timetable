@@ -2,26 +2,45 @@ import { DAY_END, DAY_START, PAUSE_MINUTES } from '../model/constants'
 import { placedSessions, unpinned } from '../model/session'
 import { demoData, demoWeek } from '../model/demo'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
-import type { Day, Minutes, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../model/types'
+import type { Block, Day, Minutes, Pause, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../model/types'
 import type { ImportResult } from '../excel'
 import { isSession, shapeError } from '../excel/shape'
 import { uniqueId } from '../excel/util'
 import { CODE_ORDER } from '../engine/validate'
 import { unneededPauses } from '../engine/pauses'
 
-export interface AppState {
-  data: PlannerData
+/** Which week is on screen: the usual week (repeated every week) or this week. */
+export type View = 'usual' | 'current'
+
+/** This week's own parts: its sessions, blocks and pauses. Therapists, children, compat and groups are shared. */
+export interface CurrentWeek {
   week: Week
+  blocks: Block[]
+  pauses: Pause[]
+  unplacedReasons: Record<string, ReasonCode[]>
+}
+
+export interface AppState {
+  /** The usual week's data (its blocks and pauses; the rest is shared with the current week). */
+  data: PlannerData
+  /** The usual week. */
+  week: Week
+  /** The open proposal, for the week on screen. */
   proposal: Proposal | null
-  /** Last reasons for each session in `week.unplaced`, by session id. */
+  /** Last reasons for each session in the usual `week.unplaced`, by session id. */
   unplacedReasons: Record<string, ReasonCode[]>
   /** Messages from the last Excel import, shown until the user dismisses them. */
   importWarnings: string[]
+  view: View
+  /** This week, or null while it is the usual week unchanged. */
+  current: CurrentWeek | null
 }
 
 const KEY = 'aat-orar-v1'
 
-export const initialState = (): AppState => ({ data: demoData, week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [] })
+export const initialState = (): AppState => ({
+  data: demoData, week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [], view: 'usual', current: null,
+})
 
 /** Which built-in dataset to load: the AAT demo sheet (3 therapists, 10 children) or the larger invented one. */
 export type DemoName = 'mic' | 'mare'
@@ -34,6 +53,8 @@ export const CORRUPT_WARNING =
   'Datele salvate în acest browser erau deteriorate și nu au putut fi încărcate; s-a încărcat orarul demonstrativ.'
 
 const isCodes = (x: unknown) => Array.isArray(x) && x.every((c) => CODE_ORDER.includes(c))
+const isReasons = (x: unknown) =>
+  !!x && typeof x === 'object' && !Array.isArray(x) && Object.values(x).every(isCodes)
 const isItem = (x: unknown) => {
   const i = x as Partial<Record<keyof ProposalItem, unknown>> | null
   return !!i && typeof i === 'object' && isSession(i.session) && ['kept', 'moved', 'uncovered'].includes(i.status as string) &&
@@ -49,13 +70,20 @@ export function checkState(x: unknown): AppState | null {
   const proposal = s?.proposal ?? null
   const unplacedReasons = s?.unplacedReasons ?? {}
   const importWarnings = s?.importWarnings ?? []
+  // Saved before the current week existed: the usual week only.
+  const view = s?.view ?? 'usual'
+  const c = (s?.current ?? null) as Record<string, unknown> | null
+  const current = c && { week: c.week, blocks: c.blocks, pauses: c.pauses ?? [], unplacedReasons: c.unplacedReasons ?? {} }
   if (
     s && typeof s === 'object' && !shapeError(s.data, s.week) &&
     (proposal === null || (Array.isArray(proposal) && proposal.every(isItem))) &&
-    typeof unplacedReasons === 'object' && !Array.isArray(unplacedReasons) && Object.values(unplacedReasons).every(isCodes) &&
-    Array.isArray(importWarnings) && importWarnings.every((w) => typeof w === 'string')
+    isReasons(unplacedReasons) &&
+    Array.isArray(importWarnings) && importWarnings.every((w) => typeof w === 'string') &&
+    (view === 'usual' || view === 'current') &&
+    (c === null || (typeof c === 'object' && !!current && !shapeError({ ...(s.data as object), blocks: current.blocks, pauses: current.pauses }, current.week) &&
+      isReasons(current.unplacedReasons)))
   ) {
-    return { data: s.data, week: s.week, proposal, unplacedReasons, importWarnings } as AppState
+    return { data: s.data, week: s.week, proposal, unplacedReasons, importWarnings, view, current } as AppState
   }
   return null
 }
@@ -173,11 +201,10 @@ export function approve(state: AppState): AppState {
   }
 }
 
-/** An imported workbook replaces the data and the base week; the open proposal is dropped. */
+/** An imported workbook replaces the data and the usual week; the current week and the open proposal are dropped. */
 export const applyImport = ({ data, week, warnings }: ImportResult): AppState => ({
+  ...initialState(),
   data,
   week,
-  proposal: null,
-  unplacedReasons: {},
   importWarnings: warnings,
 })

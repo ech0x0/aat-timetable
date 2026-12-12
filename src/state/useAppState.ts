@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { generate } from '../engine'
 import type { Day, Minutes, PlannerData } from '../model/types'
-import { pruneWeek } from '../ui/editors/edits'
 import type { ImportResult } from '../excel'
 import {
-  addSession, applyImport, approve, checkState, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState, setBlocked, toggleAbsent, togglePause,
-  unpin,
+  addSession, applyImport, approve, checkState, loadState, removeSession, resetDemo, saveState, setBlocked, togglePause, unpin,
 } from './store'
+import { backToUsual, editShared, markAbsent, onView, propose, setView } from './weeks'
 import { fetchRemote, putRemote, remoteSaver } from './remote'
 import type { SyncStatus } from './remote'
-import type { AppState, DemoName, NewSession } from './store'
+import type { AppState, DemoName, NewSession, View } from './store'
 
 /** What an undoable action changed: undo() puts `before` back only while the state is still `after`. */
 export interface UndoRecord {
@@ -83,32 +81,28 @@ export function useAppState() {
     return rec as UndoRecord
   }
 
+  // Week actions run on the week on screen (see weeks.ts). Any edit makes the open proposal stale, so it is dropped.
+  const onScreen = (f: (s: AppState) => AppState) => undoable((s) => onView(s, f))
+
   return {
     state,
     sync,
-    // Any data edit makes the open proposal stale, so it is dropped.
-    // A new absence releases that day's pins, so Generează can move those sessions off the absent day.
-    toggleAbsent: (therapistId: string, day: Day) =>
-      undoable((s) => ({
-        ...s,
-        data: toggleAbsent(s.data, therapistId, day),
-        week: isAbsent(s.data, therapistId, day) ? s.week : releaseDay(s.week, therapistId, day),
-        proposal: null,
-      })),
+    toggleAbsent: (therapistId: string, day: Day) => undoable((s) => markAbsent(s, therapistId, day)),
     setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind?: 'roșu' | 'pauză') =>
-      undoable((s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked, kind), proposal: null })),
+      onScreen((s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked, kind), proposal: null })),
     togglePause: (therapistId: string, day: Day) =>
-      undoable((s) => ({ ...s, data: togglePause(s.data, therapistId, day), proposal: null })),
-    addSession: (n: NewSession) => undoable((s) => ({ ...s, week: addSession(s.week, n).week, proposal: null })),
-    removeSession: (id: string) => undoable((s) => ({ ...s, week: removeSession(s.week, id), proposal: null })),
-    unpin: (id: string) => undoable((s) => ({ ...s, week: unpin(s.week, id), proposal: null })),
-    editData: (data: PlannerData) =>
-      setState((s) => ({ ...s, data, week: pruneWeek(s.week, data), proposal: null })),
+      onScreen((s) => ({ ...s, data: togglePause(s.data, therapistId, day), proposal: null })),
+    addSession: (n: NewSession) => onScreen((s) => ({ ...s, week: addSession(s.week, n).week, proposal: null })),
+    removeSession: (id: string) => onScreen((s) => ({ ...s, week: removeSession(s.week, id), proposal: null })),
+    unpin: (id: string) => onScreen((s) => ({ ...s, week: unpin(s.week, id), proposal: null })),
+    editData: (data: PlannerData) => setState((s) => editShared(s, data)),
     // Generează repairs only what broke; Optimizează may improve the whole week.
-    generate: () => setState((s) => ({ ...s, proposal: generate(s.week, s.data) })),
-    optimize: () => setState((s) => ({ ...s, proposal: generate(s.week, s.data, { optimize: true }) })),
-    approve: () => undoable(approve),
+    generate: () => setState((s) => propose(s)),
+    optimize: () => setState((s) => propose(s, true)),
+    approve: () => onScreen(approve),
     discard: () => undoable((s) => ({ ...s, proposal: null })),
+    setView: (view: View) => undoable((s) => setView(s, view)),
+    backToUsual: () => undoable(backToUsual),
     importResult: (result: ImportResult) => undoable(() => applyImport(result)),
     resetDemo: (which: DemoName) => undoable(() => resetDemo(which)),
     dismissImportWarnings: () => setState((s) => ({ ...s, importWarnings: [] })),

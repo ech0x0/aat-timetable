@@ -135,6 +135,8 @@ describe('store actions', () => {
       proposal: null,
       unplacedReasons: {},
       importWarnings: ['w'],
+      view: 'usual',
+      current: null,
     })
   })
 

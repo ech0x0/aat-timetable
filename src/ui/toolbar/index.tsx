@@ -5,7 +5,7 @@ import type { ImportResult, Person, Timetable } from '../../excel'
 import { DAY_NAMES, DAYS } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
 import { hasPause, isAbsent } from '../../state'
-import type { DemoName } from '../../state'
+import type { DemoName, View } from '../../state'
 import { ImportDialog } from './ImportDialog'
 import { planImport } from './importPlan'
 import type { ImportPlan } from './importPlan'
@@ -13,6 +13,10 @@ import type { ImportPlan } from './importPlan'
 interface Props {
   data: PlannerData
   hasProposal: boolean
+  /** The week on screen; exports write it. */
+  view: View
+  /** The data whose absences "Marchează absent" toggles: the current week's, whichever week is on screen. */
+  absentData: PlannerData
   /** True while a proposal is being generated: the button says so and shimmers. */
   generating: boolean
   /** The week the export writes: the open proposal if there is one, else the base week. */
@@ -52,7 +56,7 @@ const today = () => {
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onOptimize, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, view, absentData, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onOptimize, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -88,7 +92,7 @@ export function Toolbar(props: Props) {
     return { kind: person.value.slice(0, at) as Person['kind'], id: person.value.slice(at + 1) }
   }
   const [day, setDay] = useState<Day>(0)
-  const absent = isAbsent(data, therapistId, day)
+  const absent = isAbsent(absentData, therapistId, day)
   const fileRef = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
   const [busy, setBusy] = useState<'import' | 'export' | 'children' | 'person' | null>(null)
@@ -105,7 +109,7 @@ export function Toolbar(props: Props) {
     }
   }
 
-  // Both exports write the open proposal if there is one, else the base week.
+  // Every export writes the week on screen: the open proposal if there is one, else that week.
   async function download(kind: 'export' | 'children' | 'person', make: () => Promise<Blob>, fileName: string, ext: string, what: string) {
     setBusy(kind)
     try {
@@ -122,7 +126,7 @@ export function Toolbar(props: Props) {
       setBusy(null)
     }
   }
-  const weekLabel = hasProposal ? 'propunerea' : 'săptămâna de bază'
+  const weekLabel = hasProposal ? 'propunerea' : view === 'current' ? 'săptămâna curentă' : 'săptămâna obișnuită'
 
   // PDF: a print-ready page in a new window; the browser's print dialog saves it as PDF, named after the title.
   function printTimetables(title: string, tables: Timetable[]) {
@@ -297,7 +301,7 @@ export function Toolbar(props: Props) {
             ))}
           </select>
         </label>
-        <button className="btn" disabled={!therapistId} onClick={() => onToggleAbsent(therapistId, day)}>
+        <button className="btn" disabled={!therapistId} title="Doar pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată" onClick={() => onToggleAbsent(therapistId, day)}>
           {absent ? 'Anulează absența' : 'Marchează absent'}
         </button>
         <button
