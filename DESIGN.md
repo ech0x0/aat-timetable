@@ -173,7 +173,7 @@ Three layouts, by window width:
 On any touch screen (`pointer: coarse`) buttons, fields and editor rows are 44px tall as well, and `--toolbar-h` grows to 3.5rem to hold them.
 
 - From top to bottom: the gray toolbar (`--toolbar-h`), the white tab strip (`--tabs-h`), then `main.page`: `--space-4` above, `--space-4` between blocks, `--space-6` below.
-- Above the grid, top to bottom: the week note, import warnings, the results bar (proposal only), the uncovered panel, the closed warnings section, the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
+- Above the grid, top to bottom: the week note, import warnings, the results bar (proposal only), the uncovered panel, the closed warnings section, the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view; the uncovered list caps at `min(20rem, 40dvh)`.
 - One grid row is 30 minutes, `--row-h` (22px at 1280), from 08:00 to 18:00 starts: 21 rows per therapist.
 - Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6` (0.25, 0.5, 0.75, 1, 1.5rem).
 - Editor sheets use taller rows, `--ed-row` (2rem, 2.75rem on touch), so every cell is a comfortable input.
@@ -181,7 +181,7 @@ On any touch screen (`pointer: coarse`) buttons, fields and editor rows are 44px
 
 ## Elevation & Depth
 
-Flat. Hierarchy comes from fills and lines: thin `--grid-line` between cells, `--grid-line-strong` around the frame, after each session column (so each day pair reads as one unit), under the header and around the totals row. The only shadows are the inset on a pressed toggle button and the hover card, the one thing that floats above the sheet.
+Flat. Hierarchy comes from fills and lines: thin `--grid-line` between cells, `--grid-line-strong` around the frame, after each session column (so each day pair reads as one unit), under the header and around the totals row. The only shadows are the inset on a pressed toggle button and the hover card, the one thing that floats above the sheet. The uncovered list's faint red scroll edge is not a shadow: it only says more items are hidden past it.
 
 ## Shapes
 
@@ -452,6 +452,16 @@ Shown only while a proposal is open, first on the page, above the uncovered pane
       <ul class="uncovered__reasons">
         <li><span class="chip">Copil indisponibil</span> Copilul nu este disponibil în acest interval.</li>
       </ul>
+      <div class="why-not">
+        <p class="why-not__title">De ce nu</p>
+        <ul class="why-not__list">
+          <li class="why-not__line">A.A.: ar lucra 7 h din 6,5 h marți</li>
+        </ul>
+        <p class="why-not__nearest">
+          <span class="why-not__nearest-text">Cea mai apropiată variantă: marți 10:00–11:00 cu A.A. (depășește limita zilnică cu 0,5 h)</span>
+          <button class="btn why-not__place">Plasează oricum</button>
+        </p>
+      </div>
     </li>
   </ul>
 </aside>
@@ -464,9 +474,11 @@ Shown only while a proposal is open, first on the page, above the uncovered pane
 
 - `.uncovered`: the red panel of uncovered sessions (or, with no proposal, the base week's unplaced ones). Scrolls if long.
 - `.uncovered__title`: dark red heading with the count. The kept/moved/uncovered counts live in the results bar, not here.
-- `.uncovered__list`, `.uncovered__item`: one row per session, separated by a thin red rule; items slide in one after another.
+- `.uncovered__list`, `.uncovered__item`: one row per session, separated by a thin red rule; items slide in one after another. The list caps at `min(20rem, 40dvh)` (55dvh on phones, where one explained item is already tall) and scrolls under the title, so the grid stays one scroll away. A faint red edge, top or bottom, marks items hidden past the scroll; it disappears once the list is scrolled to that end.
 - `.uncovered__head`: the session (sheet font, bold, with day and therapist) and, for an open proposal, `.uncovered__show` ("Arată în orar") at the right end, which scrolls the grid to the session's old slot and flashes it.
 - `.uncovered__reasons`: one line per reason code: a `.chip` with the short tag (`REASON_TAGS`), then the full Romanian sentence (`REASONS`). No bullets.
+- `.why-not`: under the reasons, why each compatible therapist cannot take the session. Small UI text, quieter than the chips: "De ce nu" (`.why-not__title`, bold dark red) is a row label on the left and the lines (`.why-not__line`, one per therapist, `--ink-soft`) stack beside it, each starting with the therapist's name. No bullets.
+- `.why-not__nearest`: the nearest slot that only bends a limit, when there is one. A white row framed in faint red, like a free cell of the sheet: the sentence (`.why-not__nearest-text`, black) on the left and `.why-not__place` ("Plasează oricum") at the right end; on phones the button drops under the sentence. The button is outlined and bold, never filled, so Aprobă stays the one solid action on the page. Shown in both Neacoperite (proposal) and Neplasate (after approval).
 - `.uncovered--ok`: an open proposal with nothing uncovered. Pale green with a green frame and only the title, "Toate ședințele au fost plasate." With no proposal and nothing unplaced the panel is not shown at all.
 - `.warnings`: soft warnings (child gaps) in a native `<details>`, closed by default so the grid stays near the top. Gray, `--radius-md`; the summary is dark amber and bold with a muted "nu blochează orarul" note. Open, it holds the amber `.uncovered__warnings` box (caps at 7.5rem and scrolls), each item starting with a `.chip--warn`.
 
