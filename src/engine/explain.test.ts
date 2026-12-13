@@ -48,6 +48,7 @@ describe('explainUncovered', () => {
       expect(ex.therapists.map((t) => t.therapistId)).toEqual(['aa'])
       expect(ex.therapists[0].reasons.length).toBeGreaterThan(0)
       expect(ex.nearest).toBeUndefined()
+      expect(ex.candidates).toEqual([])
     }
   })
 
@@ -65,6 +66,20 @@ describe('explainUncovered', () => {
     ])
   })
 
+  it('offers up to three slots, same day first, one per therapist and day', () => {
+    const data = absent(absent(as14, 'l', 1), 's', 1)
+    const week: Session[] = [{ id: 'x', day: 1, start: hm(8), end: hm(14), therapistId: 'aa', childIds: ['ac'] }]
+    const s: Session = { id: 'y', day: 1, start: hm(14), end: hm(15), therapistId: 'l', childIds: ['as'] }
+    const ex = explainUncovered(s, week, data)
+    expect(ex.candidates).toEqual([
+      { session: { ...s, therapistId: 'aa' }, bends: ['dailyCap'] },
+      // Then the nearest other day, at the same hour: the session's own therapist first.
+      { session: { ...s, day: 0 }, bends: [] },
+      { session: { ...s, day: 0, therapistId: 'aa' }, bends: [] },
+    ])
+    expect(ex.nearest).toBe(ex.candidates[0])
+  })
+
   it('never suggests a slot past an absence, a block, an overlap, incompatibility or availability', () => {
     const cases: [PlannerData, Session[]][] = [
       [as14, demoWeek.sessions],
@@ -77,12 +92,12 @@ describe('explainUncovered', () => {
       const ctx = context(data)
       for (const s of week) {
         const rest = week.filter((x) => x !== s)
-        const n = explainUncovered(s, rest, data).nearest
-        if (!n) continue
-        offered++
-        expect(sessionViolations(n.session, rest, ctx, false)).toEqual([])
-        expect(hardCodes(n.session, rest, ctx, false).every((c) => BENDABLE.includes(c))).toBe(true)
-        expect(n.bends.every((c) => BENDABLE.includes(c))).toBe(true)
+        for (const n of explainUncovered(s, rest, data).candidates) {
+          offered++
+          expect(sessionViolations(n.session, rest, ctx, false)).toEqual([])
+          expect(hardCodes(n.session, rest, ctx, false).every((c) => BENDABLE.includes(c))).toBe(true)
+          expect(n.bends.every((c) => BENDABLE.includes(c))).toBe(true)
+        }
       }
     }
     expect(offered).toBeGreaterThan(0)

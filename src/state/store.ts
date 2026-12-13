@@ -34,12 +34,14 @@ export interface AppState {
   view: View
   /** This week, or null while it is the usual week unchanged. */
   current: CurrentWeek | null
+  /** "Păstrează terapeutul copilului": Optimizează never hands a session to another therapist. */
+  keepTherapist: boolean
 }
 
 const KEY = 'aat-orar-v1'
 
 export const initialState = (): AppState => ({
-  data: demoData, week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [], view: 'usual', current: null,
+  data: demoData, week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [], view: 'usual', current: null, keepTherapist: true,
 })
 
 /** Which built-in dataset to load: the AAT demo sheet (3 therapists, 10 children) or the larger invented one. */
@@ -73,6 +75,7 @@ export function checkState(x: unknown): AppState | null {
   // Saved before the current week existed: the usual week only.
   const view = s?.view ?? 'usual'
   const c = (s?.current ?? null) as Record<string, unknown> | null
+  const keepTherapist = s?.keepTherapist ?? true
   const current = c && { week: c.week, blocks: c.blocks, pauses: c.pauses ?? [], unplacedReasons: c.unplacedReasons ?? {} }
   if (
     s && typeof s === 'object' && !shapeError(s.data, s.week) &&
@@ -80,10 +83,11 @@ export function checkState(x: unknown): AppState | null {
     isReasons(unplacedReasons) &&
     Array.isArray(importWarnings) && importWarnings.every((w) => typeof w === 'string') &&
     (view === 'usual' || view === 'current') &&
+    typeof keepTherapist === 'boolean' &&
     (c === null || (typeof c === 'object' && !!current && !shapeError({ ...(s.data as object), blocks: current.blocks, pauses: current.pauses }, current.week) &&
       isReasons(current.unplacedReasons)))
   ) {
-    return { data: s.data, week: s.week, proposal, unplacedReasons, importWarnings, view, current } as AppState
+    return { data: s.data, week: s.week, proposal, unplacedReasons, importWarnings, view, current, keepTherapist } as AppState
   }
   return null
 }

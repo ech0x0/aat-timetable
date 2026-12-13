@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { demoData, demoWeek } from '../model'
+import { generate } from '../engine'
 import { approve, checkState, initialState, isAbsent, setBlocked, toggleAbsent } from './store'
 import type { AppState } from './store'
 import { absentIn, backToUsual, editShared, focus, markAbsent, markAbsentDays, onView, propose, setView, unfocus, weekDiff } from './weeks'
@@ -108,5 +109,27 @@ describe('markAbsentDays', () => {
     expect(isAbsent(s.data, 'l', 0)).toBe(false) // the usual week is untouched
     const back = markAbsentDays(s, 'l', [0, 1, 2, 3])
     expect(([0, 1, 2, 3] as const).some((d) => absentIn(back, 'l', d))).toBe(false)
+  })
+})
+
+describe('Păstrează terapeutul copilului', () => {
+  it('is on by default and Optimizează then keeps every child with their therapist', () => {
+    const s = initialState()
+    expect(s.keepTherapist).toBe(true)
+    expect(propose(s, true).proposal).toEqual(generate(demoWeek, demoData, { optimize: true, keepTherapist: true }))
+  })
+
+  it('unticked, Optimizează may hand sessions to another therapist', () => {
+    const on = propose(initialState(), true).proposal
+    const off = propose({ ...initialState(), keepTherapist: false }, true).proposal
+    expect(off).toEqual(generate(demoWeek, demoData, { optimize: true, keepTherapist: false }))
+    expect(off).not.toEqual(on)
+  })
+
+  it('is saved: a saved state keeps it, an older one without it gets it on', () => {
+    expect(checkState(json({ ...initialState(), keepTherapist: false }))!.keepTherapist).toBe(false)
+    const { keepTherapist: _, ...old } = initialState()
+    expect(checkState(json(old))!.keepTherapist).toBe(true)
+    expect(checkState(json({ ...initialState(), keepTherapist: 'da' }))).toBeNull()
   })
 })

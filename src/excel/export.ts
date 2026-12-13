@@ -128,9 +128,15 @@ function writeOrar(wb: ExcelJS.Workbook, data: PlannerData, week: Week) {
 }
 
 export type Person = { kind: 'child' | 'therapist'; id: string }
+
+/** Therapists and children both go by initials, so a therapist named beside a child is marked as one. */
+export const therapistLabel = (name: string) => `terapeut ${name}`
 export interface Timetable { title: string; head: string[]; rows: string[][] }
 
-/** One child's or therapist's week as a table, one row per session in day and time order. */
+/**
+ * One child's or therapist's week as a table, one row per session in day and time order. Therapists are
+ * written as "terapeut A.A." (see therapistLabel); only the data sheets of our own format keep raw names.
+ */
 export function personTimetable(data: PlannerData, week: Week, who: Person): Timetable {
   const sessions = week.sessions
     .filter((s) => (who.kind === 'child' ? s.childIds.includes(who.id) : s.therapistId === who.id))
@@ -144,14 +150,14 @@ export function personTimetable(data: PlannerData, week: Week, who: Person): Tim
       head: HEAD.childTimetable,
       rows: sessions.map((s) => {
         const t = therapists.get(s.therapistId)
-        return [...time(s), t?.name ?? s.therapistId, t?.room ?? '', s.note ?? '']
+        return [...time(s), therapistLabel(t?.name ?? s.therapistId), t?.room ?? '', s.note ?? '']
       }),
     }
   }
   const initials = new Map(data.children.map((c) => [c.id, c.initials]))
   const t = data.therapists.find((t) => t.id === who.id)
   return {
-    title: `Orar – ${t?.name ?? who.id}${t?.room ? ` (${t.room})` : ''}`,
+    title: `Orar – ${therapistLabel(t?.name ?? who.id)}${t?.room ? ` (${t.room})` : ''}`,
     head: HEAD.therapistTimetable,
     rows: sessions.map((s) => [...time(s), s.childIds.map((id) => initials.get(id) ?? id).join(' + '), s.note ?? '']),
   }

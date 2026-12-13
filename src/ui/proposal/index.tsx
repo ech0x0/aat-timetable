@@ -206,6 +206,8 @@ export function Planner() {
         onTogglePause={togglePause}
         onGenerate={() => generate()}
         onOptimize={() => generate(true)}
+        keepTherapist={app.state.keepTherapist}
+        onKeepTherapist={app.setKeepTherapist}
         onApprove={() => {
           const n = data.blocks.length - approved.data.blocks.length
           const pauses = n === 1 ? ' O pauză care nu mai era necesară a fost scoasă.' : n > 1 ? ` ${n} pauze care nu mai erau necesare au fost scoase.` : ''
@@ -349,7 +351,7 @@ interface PanelProps {
   usual?: Session[]
   /** "Arată în orar": scroll the grid to this uncovered session's old slot. Only for an open proposal. */
   onReveal?: (session: Session) => void
-  /** "Plasează oricum": put the uncovered session at `at`, the nearest slot that only bends a limit. */
+  /** "Plasează oricum": put the uncovered session at `at`, one of the nearest slots that only bend a limit. */
   onPlace?: (session: Session, at: Session) => void
 }
 
@@ -470,25 +472,41 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, on
   )
 }
 
-/** "De ce nu" per compatible therapist, folded, and the nearest slot that only bends a limit, with "Plasează oricum". */
+/**
+ * "De ce nu" per compatible therapist, folded, and the nearest slots that only bend a limit, each with its own
+ * "Plasează oricum"; a slot on another day says so first, in bold.
+ */
 function WhyNot({ session, week, data, onPlace }: { session: Session; week: Session[]; data: PlannerData; onPlace?: PanelProps['onPlace'] }) {
   const ex = explainUncovered(session, week, data)
-  const { lines, nearest } = whyNot(session, week, data, ex)
+  const { lines, candidates } = whyNot(session, week, data, ex)
   return (
     <details className="why-not">
       <summary className="why-not__title">
         De ce nu
-        {ex.nearest && onPlace && <span className="why-not__hint"> · se poate plasa oricum</span>}
+        {candidates.length > 0 && onPlace && <span className="why-not__hint"> · se poate plasa oricum</span>}
       </summary>
       <ul className="why-not__list">
         {lines.map((l, i) => <li key={i} className="why-not__line">{l}</li>)}
       </ul>
-      {ex.nearest && (
-        <p className="why-not__nearest">
-          <span className="why-not__nearest-text">{nearest}</span>{' '}
-          {onPlace && <button className="btn why-not__place" onClick={() => onPlace(session, ex.nearest!.session)}>Plasează oricum</button>}
-        </p>
+      {candidates.length > 0 && (
+        <p className="why-not__nearest-title">{candidates.length > 1 ? 'Cele mai apropiate variante:' : 'Cea mai apropiată variantă:'}</p>
       )}
+      {candidates.map(({ otherDay, text }, i) => (
+        <p key={i} className="why-not__nearest">
+          <span className="why-not__nearest-text">
+            {otherDay && <strong className="why-not__other-day">altă zi:</strong>}{otherDay && ' '}{text}
+          </span>{' '}
+          {onPlace && (
+            <button
+              className="btn why-not__place"
+              aria-label={`Plasează oricum: ${otherDay ? 'altă zi, ' : ''}${text}`}
+              onClick={() => onPlace(session, ex.candidates[i].session)}
+            >
+              Plasează oricum
+            </button>
+          )}
+        </p>
+      ))}
     </details>
   )
 }

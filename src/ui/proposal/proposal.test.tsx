@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { exportXlsx, importXlsx } from '../../excel'
-import { demoData, demoWeek, placedSessions } from '../../model'
+import { DAYS, demoData, demoWeek, hm, placedSessions } from '../../model'
 import type { Proposal } from '../../model'
 import { applyImport, approve, initialState, markAbsent, onView, propose } from '../../state'
 import { ResultsBar } from '../results'
@@ -41,6 +41,23 @@ describe('ProposalPanel', () => {
     expect(html).toMatch(/<li class="why-not__line">A\.A\.: /)
     expect(html).toMatch(/<li class="why-not__line">L\.: /)
     expect(html).toContain('Plasează oricum')
+  })
+
+  it('offers each nearest slot with its own Plasează oricum and says in bold when one is on another day', () => {
+    // A.A. works 6 h on Tuesday and L. and Ș. are absent: Tuesday only past A.A.'s cap, or Monday.
+    const data = {
+      ...demoData,
+      blocks: [...demoData.blocks, ...(['l', 's'] as const).map((therapistId) => ({ therapistId, day: 1 as const, start: hm(8), end: hm(18, 30), kind: 'absent' as const }))],
+      children: demoData.children.map((c) => (c.id === 'as' ? { ...c, availability: DAYS.map((day) => ({ day, start: hm(14), end: hm(18, 30) })) } : c)),
+    }
+    const week = { sessions: [{ id: 'x', day: 1 as const, start: hm(8), end: hm(14), therapistId: 'aa', childIds: ['ac'] }] }
+    const s = { id: 'y', day: 1 as const, start: hm(14), end: hm(15), therapistId: 'l', childIds: ['as'] }
+    const proposal: Proposal = [...week.sessions.map((session) => ({ session, status: 'kept' as const, reasons: [] })), { session: s, status: 'uncovered', reasons: ['blocked'] }]
+    const html = renderToStaticMarkup(<ProposalPanel data={data} week={week} proposal={proposal} unplacedReasons={{}} onPlace={() => {}} />)
+    expect(html).toContain('Cele mai apropiate variante:')
+    expect(html.match(/>Plasează oricum<\/button>/g)).toHaveLength(3)
+    expect(html).toContain('<span class="why-not__nearest-text">marți 14:00–15:00 cu A.A. (depășește limita zilnică cu 0,5 h)</span>')
+    expect(html).toContain('<span class="why-not__nearest-text"><strong class="why-not__other-day">altă zi:</strong> luni 14:00–15:00 cu L.</span>')
   })
 
   it('says everything was placed when the proposal has no uncovered session', () => {

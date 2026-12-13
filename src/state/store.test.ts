@@ -137,6 +137,7 @@ describe('store actions', () => {
       importWarnings: ['w'],
       view: 'usual',
       current: null,
+      keepTherapist: true,
     })
   })
 

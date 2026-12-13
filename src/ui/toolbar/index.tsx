@@ -34,6 +34,9 @@ interface Props {
   onGenerate: () => void
   /** Optimizează: a proposal that may improve the whole week. Without it the button is not shown. */
   onOptimize?: () => void
+  /** "Păstrează terapeutul copilului", shown beside Optimizează (which it applies to) when onKeepTherapist is given. */
+  keepTherapist?: boolean
+  onKeepTherapist?: (on: boolean) => void
   onApprove: () => void
   onDiscard: () => void
   /** Confirmations and errors, as toasts. */
@@ -54,7 +57,7 @@ const escapeHtml = (value: string) =>
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onTogglePause, onGenerate, onOptimize, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onTogglePause, onGenerate, onOptimize, keepTherapist, onKeepTherapist, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -357,6 +360,15 @@ export function Toolbar(props: Props) {
               >
                 Optimizează
               </button>
+            )}
+            {onOptimize && onKeepTherapist && (
+              <label
+                className="toolbar__check"
+                title="Bifat, Optimizează nu dă nicio ședință altui terapeut: fiecare copil rămâne cu terapeutul său. Debifat, poate trece ședințe la alt terapeut compatibil, ca să echilibreze orele. Generează mută la alt terapeut doar ședințele care nu mai încap."
+              >
+                <input type="checkbox" checked={keepTherapist ?? true} onChange={(e) => onKeepTherapist(e.target.checked)} />
+                Păstrează terapeutul copilului
+              </label>
             )}
             {/* Not `disabled` while busy: that would turn it flat gray and hide the shimmer; the click is ignored instead. */}
             <button

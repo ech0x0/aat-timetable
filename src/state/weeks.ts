@@ -96,10 +96,10 @@ export function editShared(s: AppState, data: PlannerData): AppState {
   return { ...(s.current ? onView(usual, apply, 'current') : usual), proposal: null }
 }
 
-/** Generează (or, with `optimize`, Optimizează) for the week on screen. */
+/** Generează (or, with `optimize`, Optimizează) for the week on screen, keeping each child's therapist if so chosen. */
 export function propose(s: AppState, optimize = false): AppState {
   const x = focus(s)
-  return { ...s, proposal: generate(x.week, x.data, { optimize }) }
+  return { ...s, proposal: generate(x.week, x.data, { optimize, keepTherapist: s.keepTherapist }) }
 }
 
 const sameSession = (a: Session, b: Session) =>
