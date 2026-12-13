@@ -4,6 +4,7 @@ import { DAYS, demoData, demoWeek, hm } from '../../model'
 import type { Session } from '../../model'
 import {
   addChild,
+  parseBlockHours,
   parseDailyHours,
   parseWeeklyHours,
   setChildMinutes,
@@ -179,6 +180,9 @@ describe('weekly hours target', () => {
     expect(parseDailyHours('10,5')).toEqual({ ok: true, value: 630 })
     expect(parseDailyHours('')).toEqual({ ok: true, value: undefined })
     for (const bad of ['1,25', '0', '11']) expect(parseDailyHours(bad).ok).toBe(false)
+    expect(parseBlockHours('1,5')).toEqual({ ok: true, value: 90 })
+    expect(parseBlockHours('')).toEqual({ ok: true, value: undefined })
+    for (const bad of ['0,25', '-1', '11']) expect(parseBlockHours(bad).ok).toBe(false)
   })
 
   it('sets and clears the target without touching other children', () => {
@@ -189,6 +193,9 @@ describe('weekly hours target', () => {
     const daily = setChildMinutes(set, 'as', 'dailyMaxMinutes', 120)
     expect(daily.children.find((c) => c.id === 'as')).toMatchObject({ weeklyMinutes: 600, dailyMaxMinutes: 120 })
     expect(setChildMinutes(daily, 'as', 'dailyMaxMinutes', undefined)).toEqual(set)
+    const block = setChildMinutes(daily, 'as', 'maxBlockMinutes', 120)
+    expect(block.children.find((c) => c.id === 'as')).toMatchObject({ dailyMaxMinutes: 120, maxBlockMinutes: 120 })
+    expect(setChildMinutes(block, 'as', 'maxBlockMinutes', undefined)).toEqual(daily)
   })
 })
 

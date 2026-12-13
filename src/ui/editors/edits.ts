@@ -58,11 +58,17 @@ export const parseDailyHours = parseHours(
   `Scrieți orele pe zi din jumătate în jumătate de oră, cel mult ${hours(DAY_END - DAY_START)} ore, de exemplu 2 sau 1,5.`,
 )
 
-/** Sets or, with undefined, clears a child's weekly target or daily maximum. */
+/** A child's longest block of back-to-back therapy, at most the whole day. */
+export const parseBlockHours = parseHours(
+  (DAY_END - DAY_START) / 60,
+  `Scrieți durata blocului din jumătate în jumătate de oră, cel mult ${hours(DAY_END - DAY_START)} ore, de exemplu 1,5 sau 2.`,
+)
+
+/** Sets or, with undefined, clears a child's weekly target, daily maximum or longest block. */
 export const setChildMinutes = (
   data: PlannerData,
   childId: string,
-  key: 'weeklyMinutes' | 'dailyMaxMinutes',
+  key: 'weeklyMinutes' | 'dailyMaxMinutes' | 'maxBlockMinutes',
   minutes: number | undefined,
 ): PlannerData => ({
   ...data,

@@ -66,7 +66,7 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
     return value && ok ? minutes : undefined
   }
 
-  const children = rows(SHEETS.children).flatMap(({ v: [id, initials, avail, target, dailyMax], warn }) => {
+  const children = rows(SHEETS.children).flatMap(({ v: [id, initials, avail, target, dailyMax, maxBlock], warn }) => {
     if (!id) return warn('lipsește ID-ul'), []
     const availability: TimeWindow[] = []
     for (const part of avail.split(';').map((p) => p.trim()).filter(Boolean)) {
@@ -75,10 +75,18 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
       if (!w || w.day === null || w.start === null || w.end === null) return warn(`disponibilitatea „${part}” nu a fost recunoscută`), []
       availability.push(w as TimeWindow)
     }
-    // Files exported before weekly targets or daily maximums have no such column: none.
+    // Files exported before weekly targets, daily maximums or block maximums have no such column: none.
     const weeklyMinutes = hoursCell(target, 50, `numărul de ore pe săptămână al copilului ${initials}`)
     const dailyMaxMinutes = hoursCell(dailyMax, (DAY_END - DAY_START) / 60, `maximul de ore pe zi al copilului ${initials}`)
-    return [{ id, initials, availability, ...(weeklyMinutes && { weeklyMinutes }), ...(dailyMaxMinutes && { dailyMaxMinutes }) }]
+    const maxBlockMinutes = hoursCell(maxBlock, (DAY_END - DAY_START) / 60, `cel mai lung bloc de terapie al copilului ${initials}`)
+    return [{
+      id,
+      initials,
+      availability,
+      ...(weeklyMinutes && { weeklyMinutes }),
+      ...(dailyMaxMinutes && { dailyMaxMinutes }),
+      ...(maxBlockMinutes && { maxBlockMinutes }),
+    }]
   })
 
   const compat = rows(SHEETS.compat).flatMap(({ v: [childId, therapistId], warn }) =>
