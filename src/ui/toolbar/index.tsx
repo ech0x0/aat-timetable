@@ -396,7 +396,7 @@ export function Toolbar(props: Props) {
           <>
             {onBalance && (
               <button
-                className="btn"
+                className="btn btn--danger"
                 disabled={generating}
                 title="Împarte orele terapeuților mai echilibrat și rezolvă avertismentele: aceeași parte din normă pentru fiecare, zile apropiate ca durată, fără așteptări lungi pentru copii. Poate muta ședințe oricât de mult, în altă zi sau la alt terapeut compatibil; regulile obligatorii rămân."
                 onClick={onBalance}
