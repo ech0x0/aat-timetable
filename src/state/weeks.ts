@@ -67,6 +67,10 @@ export function markAbsent(s: AppState, therapistId: string, day: Day): AppState
   }
 }
 
+/** markAbsent for several days of one therapist, as a single change (one undo step). */
+export const markAbsentDays = (s: AppState, therapistId: string, days: Day[]): AppState =>
+  days.reduce((x, d) => markAbsent(x, therapistId, d), s)
+
 /** Switching weeks drops the open proposal: it was made for the other week. */
 export const setView = (s: AppState, view: View): AppState => (s.view === view ? s : { ...s, view, proposal: null })
 

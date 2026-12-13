@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { demoData, demoWeek } from '../model'
 import { approve, checkState, initialState, isAbsent, setBlocked, toggleAbsent } from './store'
 import type { AppState } from './store'
-import { absentIn, backToUsual, editShared, focus, markAbsent, onView, propose, setView, unfocus, weekDiff } from './weeks'
+import { absentIn, backToUsual, editShared, focus, markAbsent, markAbsentDays, onView, propose, setView, unfocus, weekDiff } from './weeks'
 
 const json = <T,>(x: T): T => JSON.parse(JSON.stringify(x))
 
@@ -96,5 +96,17 @@ describe('usual week and current week', () => {
     expect(again.view).toBe('current')
     expect(absentIn(again, 'l', 1)).toBe('current')
     expect(isAbsent(again.data, 'l', 1)).toBe(false)
+  })
+})
+
+describe('markAbsentDays', () => {
+  it('marks several days in the current week in one step, and clears them again', () => {
+    const s = markAbsentDays(initialState(), 'l', [0, 1, 2, 3])
+    expect(s.view).toBe('current')
+    expect(([0, 1, 2, 3] as const).every((d) => absentIn(s, 'l', d) === 'current')).toBe(true)
+    expect(absentIn(s, 'l', 4)).toBeNull()
+    expect(isAbsent(s.data, 'l', 0)).toBe(false) // the usual week is untouched
+    const back = markAbsentDays(s, 'l', [0, 1, 2, 3])
+    expect(([0, 1, 2, 3] as const).some((d) => absentIn(back, 'l', d))).toBe(false)
   })
 })

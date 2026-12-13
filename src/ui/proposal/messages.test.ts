@@ -12,8 +12,9 @@ describe('changeMessages', () => {
     const before = [s('1', 'l', ['as'], 1, 13), s('2', 's', ['mn'], 0, 9)]
     const after = [s('1', 's', ['as'], 1, 14), s('2', 's', ['mn'], 0, 9)]
     const m = changeMessages(demoData, before, after)
-    expect(m.map((x) => x.label)).toEqual(['A.S.', 'L.', 'Ș.'])
-    expect(m[0].text).toBe('A.S. – modificări în orarul săptămânal:\nMarți: 14:00–15:00 cu Ș. (înainte: 13:00–14:00 cu L.)')
+    expect(m.map((x) => x.label)).toEqual(['A.S.', 'terapeut L.', 'terapeut Ș.'])
+    expect(m[0].text).toBe('A.S. – modificări în orarul săptămânal:\nMarți: 14:00–15:00 cu terapeut Ș. (înainte: 13:00–14:00 cu terapeut L.)')
+    expect(m[1].text).toMatch(/^Terapeut L\. – /)
     expect(m[1].text).toContain('Marți: nicio ședință (înainte: 13:00–14:00 A.S.)')
   })
 
@@ -25,7 +26,7 @@ describe('changeMessages', () => {
   it('tells L.\'s families about the Tuesday absence in the demo', () => {
     const data = { ...demoData, blocks: [...demoData.blocks, { therapistId: 'l', day: 1 as const, start: hm(8), end: hm(18, 30), kind: 'absent' as const }] }
     const m = changeMessages(data, demoWeek.sessions, placedSessions(generate(demoWeek, data)))
-    expect(m.find((x) => x.label === 'L.')?.text).toMatch(/Marți: nicio ședință/)
+    expect(m.find((x) => x.label === 'terapeut L.')?.text).toMatch(/Marți: nicio ședință/)
     expect(m.find((x) => x.label === 'A.S.')).toBeDefined()
   })
 })

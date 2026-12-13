@@ -1,5 +1,5 @@
 import { DAY_NAMES, PAUSE_MINUTES, placedSessions } from '../../model'
-import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Week } from '../../model'
+import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Violation, Week } from '../../model'
 import { explainUncovered, unneededPauses, validate } from '../../engine'
 import { childMinutes, isHard } from '../../engine/validate'
 import { absentIn, approve, focus as weekOf, hasPause, useAppState, weekDiff } from '../../state'
@@ -10,6 +10,7 @@ import type { GridEdit, RevealRequest } from '../grid'
 import { hours, sheetTime } from '../grid/layout'
 import { REASONS, REASON_TAGS } from '../reasons'
 import { changeMessages } from './messages'
+import type { Message } from './messages'
 import { whyNot } from './whyNot'
 import { count } from '../editors/edits'
 import { Toolbar } from '../toolbar'
@@ -72,6 +73,9 @@ export function Planner() {
 
   function generate(optimize = false) {
     if (generating) return
+    // The proposal shows only on Orar; left on Date it could be approved unseen.
+    setReveal(null)
+    setTab('orar')
     setGenerating(true)
     setFocus(null)
     timer.current = window.setTimeout(() => {
@@ -101,7 +105,7 @@ export function Planner() {
   const slot = (s: Pick<Session, 'day' | 'start' | 'end' | 'therapistId' | 'childIds'>) => {
     const kids = s.childIds.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
     const name = data.therapists.find((t) => t.id === s.therapistId)?.name ?? s.therapistId
-    return `${DAY_NAMES[s.day]} ${sheetTime(s.start)}-${sheetTime(s.end)} ${kids} (${name})`
+    return `${DAY_NAMES[s.day]} ${sheetTime(s.start)}-${sheetTime(s.end)} ${kids} (terapeut ${name})`
   }
   // Grid edits, only on the base week: with a proposal open the grid is read-only.
   const edit: GridEdit | undefined = proposal
@@ -141,6 +145,21 @@ export function Planner() {
     }
   }
 
+  // Several days picked at once: one action, one toast naming every day, one Anulează for all of them.
+  const toggleAbsentDays = (therapistId: string, days: Day[]) => {
+    if (days.length === 1) return toggleAbsent(therapistId, days[0])
+    const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
+    const clearing = absentIn(app.state, therapistId, days[0]) !== null
+    const released = !clearing && thisWeek.week.sessions.some((s) => s.pinned && s.therapistId === therapistId && days.includes(s.day))
+    const rec = app.toggleAbsentDays(therapistId, days)
+    const when = `${name}, ${days.map((d) => DAY_NAMES[d].toLowerCase()).join(', ')}`
+    if (clearing) withUndo(rec, `Absențe anulate: ${when}.`)
+    else {
+      const note = released ? ' Ședințele fixate din acele zile au fost eliberate.' : ''
+      withUndo(rec, `Absențe marcate în săptămâna curentă: ${when}.${note}`, [{ label: 'Generează', run: () => generate() }])
+    }
+  }
+
   const togglePause = (therapistId: string, day: Day) => {
     const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
     const had = hasPause(data, therapistId, day)
@@ -157,8 +176,12 @@ export function Planner() {
     if (to === view) return
     const rec = app.setView(to)
     setFocus(null)
-    if (proposal) withUndo(rec, `Ai trecut la ${WEEK_NAMES[to]}; propunerea deschisă a fost închisă.`)
+    if (proposal) withUndo(rec, `Ați trecut la ${WEEK_NAMES[to]}; propunerea deschisă a fost închisă.`)
   }
+
+  // Sessions left out of a week: the open proposal's uncovered ones for the week on screen, else the week's unplaced.
+  const unplacedIn = (v: View) =>
+    v === view && proposal ? proposal.filter((i) => i.status === 'uncovered').length : (weekOf(app.state, v).week.unplaced?.length ?? 0)
 
   return (
     <>
@@ -179,6 +202,7 @@ export function Planner() {
           withUndo(rec, `S-a încărcat ${DEMO_NAMES[which]}.`)
         }}
         onToggleAbsent={toggleAbsent}
+        onToggleAbsentDays={toggleAbsentDays}
         onTogglePause={togglePause}
         onGenerate={() => generate()}
         onOptimize={() => generate(true)}
@@ -191,19 +215,25 @@ export function Planner() {
           withUndo(app.approve(), `${text}${pauses}`)
         }}
         onDiscard={() => {
-          withUndo(app.discard(), 'Ai renunțat la propunere.')
+          withUndo(app.discard(), 'Ați renunțat la propunere.')
         }}
         onNotify={show}
       />
       <nav className="tabs" aria-label="Secțiuni">
         {/* The grid remounts on its tab, so an old "Arată în orar" request must not scroll it again. */}
-        <button className="btn" aria-pressed={tab === 'orar'} onClick={() => { setReveal(null); setTab('orar') }}>Orar</button>
+        <button className="btn" aria-pressed={tab === 'orar'} onClick={() => { setReveal(null); setTab('orar') }}>
+          Orar<UnplacedBadge n={unplacedIn(view)} />
+        </button>
         <button className="btn" aria-pressed={tab === 'date'} onClick={() => { setReveal(null); setTab('date') }}>
           <span>Date<span className="tabs__long">: terapeuți, copii, compatibilități, grupuri</span></span>
         </button>
         <div className="tabs__view" role="group" aria-label="Săptămâna afișată">
-          <button className="btn" aria-pressed={view === 'usual'} onClick={() => switchView('usual')}>Săptămâna obișnuită</button>
-          <button className="btn" aria-pressed={view === 'current'} onClick={() => switchView('current')}>Săptămâna curentă</button>
+          <button className="btn" aria-pressed={view === 'usual'} onClick={() => switchView('usual')}>
+            Săptămâna obișnuită<UnplacedBadge n={unplacedIn('usual')} />
+          </button>
+          <button className="btn" aria-pressed={view === 'current'} onClick={() => switchView('current')}>
+            Săptămâna curentă<UnplacedBadge n={unplacedIn('current')} />
+          </button>
         </div>
       </nav>
       {/* keyed by tab, so switching tabs replays the page's short fade-in */}
@@ -211,15 +241,20 @@ export function Planner() {
         {tab === 'date' ? <Editors data={data} week={week} onChange={app.editData} /> : <>
         <WeekNote
           state={app.state}
-          onBack={() => withUndo(app.backToUsual(), 'Săptămâna curentă a revenit la săptămâna obișnuită.')}
+          onBack={() => {
+            const question = revertQuestion(app.state)
+            if (question && !window.confirm(question)) return
+            withUndo(app.backToUsual(), 'Săptămâna curentă a revenit la săptămâna obișnuită.')
+          }}
         />
         <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
-        {proposal && <ResultsBar proposal={proposal} focus={focus} onFocus={setFocus} />}
+        {proposal && <ResultsBar proposal={proposal} week={week} data={data} focus={focus} onFocus={setFocus} />}
         <ProposalPanel
           data={data}
           week={week}
           proposal={proposal}
           unplacedReasons={shown.unplacedReasons}
+          usual={view === 'current' && app.state.current ? app.state.week.sessions : undefined}
           onReveal={(s: Session) => setReveal((r) => ({ sessionId: s.id, day: s.day, n: (r?.n ?? 0) + 1 }))}
           onPlace={(s: Session, at: Session) => {
             withUndo(app.placeAnyway(s.id, at), `Ședință plasată oricum și fixată: ${slot(at)}.`)
@@ -245,6 +280,27 @@ export function Planner() {
 }
 
 const WEEK_NAMES: Record<View, string> = { usual: 'săptămâna obișnuită', current: 'săptămâna curentă' }
+
+/** Count of sessions a week leaves out, beside its tab or switch; nothing when there are none. */
+function UnplacedBadge({ n }: { n: number }) {
+  if (!n) return null
+  return (
+    <span className="badge badge--unplaced">
+      {' '}{n}<span className="sr-only"> {n === 1 ? 'neplasată' : 'neplasate'}</span>
+    </span>
+  )
+}
+
+/**
+ * The question asked before "Revino la săptămâna obișnuită" throws away the current week's changed sessions
+ * (approved proposals or sessions edited by hand), or null when no session would be lost.
+ */
+export function revertQuestion(state: AppState): string | null {
+  const n = weekDiff(state)?.sessions ?? 0
+  if (!n) return null
+  return `Săptămâna curentă are ${count(n, 'ședință schimbată', 'ședințe schimbate')} față de săptămâna obișnuită, inclusiv modificările aprobate. ` +
+    `Dacă reveniți la săptămâna obișnuită, ${n === 1 ? 'aceasta se pierde' : 'acestea se pierd'}. Continuați?`
+}
 
 /** One line saying how the current week differs from the usual one; in the current week, with the way back. */
 export function WeekNote({ state, onBack }: { state: AppState; onBack: () => void }) {
@@ -289,18 +345,24 @@ interface PanelProps {
   week: Week
   proposal: Proposal | null
   unplacedReasons: Record<string, ReasonCode[]>
+  /** The usual week's sessions, given while the current week is on screen: its messages compare against them. */
+  usual?: Session[]
   /** "Arată în orar": scroll the grid to this uncovered session's old slot. Only for an open proposal. */
   onReveal?: (session: Session) => void
   /** "Plasează oricum": put the uncovered session at `at`, the nearest slot that only bends a limit. */
   onPlace?: (session: Session, at: Session) => void
 }
 
+/** A warning, as far as telling whether the base week already had it goes. */
+const warningKey = (v: Violation) => [v.code, v.day, v.childId, v.therapistId].join('|')
+
 /**
  * Red panel of sessions that are not placed: the open proposal's uncovered items, or, with no
- * proposal, the base week's unplaced sessions with their last reasons. Each reason is a short tag
- * plus the full sentence. Child gaps are soft, so they sit apart in a closed "Avertismente" section.
+ * proposal, the base week's unplaced sessions with their last reasons. One line per session, with its
+ * "De ce nu" folded away; the reason codes are only a tooltip, as "De ce nu" says the same in full.
+ * Child waits are soft, so they sit apart in a closed "Avertismente" section, each marked new or not.
  */
-export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal, onPlace }: PanelProps) {
+export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, onReveal, onPlace }: PanelProps) {
   const missing = proposal
     ? proposal.filter((i) => i.status === 'uncovered').map(({ session, reasons }) => ({ session, reasons }))
     : (week.unplaced ?? []).map((session) => ({
@@ -310,42 +372,49 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal,
       }))
   const shown: Week = proposal ? { sessions: placedSessions(proposal) } : week
   const warnings = validate(shown, data).filter((v) => !isHard(v.code))
+  // With a proposal open, the warnings the week already had before it.
+  const before = proposal ? new Set(validate(week, data).filter((v) => !isHard(v.code)).map(warningKey)) : null
   const dropped = proposal ? unneededPauses(week, shown, data) : []
-  if (!proposal && !missing.length && !warnings.length) return null
+  // Messages: what the proposal changes, or, in an approved current week, how it differs from the usual week.
+  const messages = proposal ? { before: week.sessions, note: 'pentru familiile și terapeuții cu orar schimbat' }
+    : usual ? { before: usual, note: 'față de săptămâna obișnuită, pentru familiile și terapeuții cu orar schimbat' }
+    : null
+  const changed = messages ? changeMessages(data, messages.before, shown.sessions) : []
+  if (!proposal && !missing.length && !warnings.length && !changed.length) return null
 
   const initials = (ids: string[]) =>
     ids.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
   // A deleted therapist's sessions wait in Neplasate; they have no column to show them in.
-  const therapist = (id: string) => data.therapists.find((t) => t.id === id)?.name ?? 'terapeut șters'
-  const label = proposal ? 'Neacoperite' : 'Neplasate'
+  const therapist = (id: string) => {
+    const name = data.therapists.find((t) => t.id === id)?.name
+    return name ? `terapeut ${name}` : 'terapeut șters'
+  }
   const hoursOf = (childId: string) =>
     `(${hours(childMinutes(shown, childId))} h din ${hours(data.children.find((c) => c.id === childId)?.weeklyMinutes ?? 0)} h)`
 
   return (
     <>
       {missing.length > 0 ? (
-        <aside className="uncovered" aria-labelledby="neacoperite">
-          <h2 className="uncovered__title" id="neacoperite">{label} ({missing.length})</h2>
+        <aside className="uncovered uncovered--compact" aria-labelledby="neacoperite">
+          <h2 className="uncovered__title" id="neacoperite">Neplasate ({missing.length})</h2>
           <ul className="uncovered__list">
             {missing.map(({ session: s, reasons }, i) => (
-              <li key={s.id} className="uncovered__item" style={{ '--i': Math.min(i, 12) } as CSSProperties}>
+              <li
+                key={s.id}
+                className="uncovered__item"
+                style={{ '--i': Math.min(i, 12) } as CSSProperties}
+                title={reasons.length ? reasons.map((r) => REASON_TAGS[r]).join(', ') : undefined}
+              >
                 <div className="uncovered__head">
-                  <div className="uncovered__session">
+                  <span className="uncovered__session">
                     {DAY_NAMES[s.day]} {sheetTime(s.start)}-{sheetTime(s.end)} {initials(s.childIds)} ({therapist(s.therapistId)})
-                  </div>
+                  </span>
                   {proposal && onReveal && data.therapists.some((t) => t.id === s.therapistId) && (
                     <button className="btn uncovered__show" onClick={() => onReveal(s)}>
                       Arată în orar<span className="sr-only">: {DAY_NAMES[s.day]} {sheetTime(s.start)} {initials(s.childIds)}</span>
                     </button>
                   )}
                 </div>
-                <ul className="uncovered__reasons">
-                  {reasons.map((r) => (
-                    <li key={r} className={isHard(r) ? undefined : 'uncovered__warning'}>
-                      <span className={isHard(r) ? 'chip' : 'chip chip--warn'}>{REASON_TAGS[r]}</span> {REASONS[r]}
-                    </li>
-                  ))}
-                </ul>
                 <WhyNot session={s} week={shown.sessions} data={data} onPlace={onPlace} />
               </li>
             ))}
@@ -365,13 +434,19 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal,
             <span className="warnings__note">nu blochează orarul</span>
           </summary>
           <ul className="uncovered__warnings">
-            {warnings.map((v, i) => (
-              <li key={i} className="uncovered__warning">
-                <span className="chip chip--warn">{REASON_TAGS[v.code]}</span>{' '}
-                {v.day !== undefined && DAY_NAMES[v.day]} {v.childId ? initials([v.childId]) : v.therapistId ? therapist(v.therapistId) : ''}: {REASONS[v.code]}
-                {v.code === 'childHours' && v.childId && ` ${hoursOf(v.childId)}`}
-              </li>
-            ))}
+            {warnings.map((v, i) => {
+              const isNew = before && !before.has(warningKey(v))
+              return (
+                <li key={i} className={isNew ? 'uncovered__warning uncovered__warning--new' : 'uncovered__warning'}>
+                  {before && (
+                    <span className={isNew ? 'warnings__age warnings__age--new' : 'warnings__age'}>{isNew ? 'nou' : 'există deja'}</span>
+                  )}{' '}
+                  <span className="chip chip--warn">{REASON_TAGS[v.code]}</span>{' '}
+                  {v.day !== undefined && DAY_NAMES[v.day]} {v.childId ? initials([v.childId]) : v.therapistId ? therapist(v.therapistId) : ''}: {REASONS[v.code]}
+                  {v.code === 'childHours' && v.childId && ` ${hoursOf(v.childId)}`}
+                </li>
+              )
+            })}
           </ul>
         </details>
       )}
@@ -390,18 +465,21 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, onReveal,
           </ul>
         </details>
       )}
-      {proposal && <Messages data={data} before={week.sessions} after={shown.sessions} />}
+      {messages && <Messages messages={changed} note={messages.note} />}
     </>
   )
 }
 
-/** "De ce nu" per compatible therapist, and the nearest slot that only bends a limit, with "Plasează oricum". */
+/** "De ce nu" per compatible therapist, folded, and the nearest slot that only bends a limit, with "Plasează oricum". */
 function WhyNot({ session, week, data, onPlace }: { session: Session; week: Session[]; data: PlannerData; onPlace?: PanelProps['onPlace'] }) {
   const ex = explainUncovered(session, week, data)
   const { lines, nearest } = whyNot(session, week, data, ex)
   return (
-    <div className="why-not">
-      <p className="why-not__title">De ce nu</p>
+    <details className="why-not">
+      <summary className="why-not__title">
+        De ce nu
+        {ex.nearest && onPlace && <span className="why-not__hint"> · se poate plasa oricum</span>}
+      </summary>
       <ul className="why-not__list">
         {lines.map((l, i) => <li key={i} className="why-not__line">{l}</li>)}
       </ul>
@@ -411,7 +489,7 @@ function WhyNot({ session, week, data, onPlace }: { session: Session; week: Sess
           {onPlace && <button className="btn why-not__place" onClick={() => onPlace(session, ex.nearest!.session)}>Plasează oricum</button>}
         </p>
       )}
-    </div>
+    </details>
   )
 }
 
@@ -426,17 +504,27 @@ async function copy(area: HTMLTextAreaElement | null) {
   }
 }
 
-/** Ready-to-send texts for each family and therapist whose week the proposal changes. */
-function Messages({ data, before, after }: { data: PlannerData; before: Session[]; after: Session[] }) {
+/** Copies text that has no textarea on screen, through a short-lived one. */
+async function copyText(text: string) {
+  const area = Object.assign(document.createElement('textarea'), { value: text, readOnly: true })
+  document.body.append(area)
+  await copy(area)
+  area.remove()
+}
+
+/** Ready-to-send texts for each family and therapist whose week changes, one by one or all at once. */
+function Messages({ messages, note }: { messages: Message[]; note: string }) {
   const areas = useRef(new Map<string, HTMLTextAreaElement>())
-  const messages = changeMessages(data, before, after)
   if (!messages.length) return null
   return (
     <details className="warnings messages">
       <summary className="warnings__summary messages__summary">
         Mesaje de trimis ({messages.length})
-        <span className="warnings__note">pentru familiile și terapeuții cu orar schimbat</span>
+        <span className="warnings__note">{note}</span>
       </summary>
+      <button className="btn messages__copy-all" onClick={() => void copyText(messages.map((m) => m.text).join('\n\n'))}>
+        Copiază toate<span className="sr-only"> mesajele</span>
+      </button>
       <ul className="messages__list">
         {messages.map((m) => (
           <li key={m.key} className="messages__item">
