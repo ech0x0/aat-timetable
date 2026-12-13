@@ -33,6 +33,8 @@
   --uncovered-ink: #660000;
   --over-cap-ink: #990000;
   --warn-ink: #783f04;
+  /* a before → after figure that improved; text only (worse ones take --over-cap-ink) */
+  --better-ink: #274e13;
   --highlight: #1155cc;
 
   /* Neutrals and chrome */
@@ -236,6 +238,62 @@ textarea {
   padding: var(--space-4) var(--gutter) var(--space-6);
 }
 
+/*
+ * From 60rem the page is a 12-column grid, so the short pieces above the timetable share lines and
+ * the first therapist starts on the first screen. The closed sections under the results (the
+ * all-placed line, Avertismente, Mesaje de trimis, Pauze care se scot) split one line equally, and
+ * the child picker shares a line with the legend. Everything else spans the page. Opening a section
+ * grows its own column downward; nothing beside it moves.
+ */
+@media (min-width: 60rem) {
+  .page {
+    --strip: 12;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+    gap: var(--space-3);
+  }
+
+  .page > * {
+    grid-column: 1 / -1;
+    min-inline-size: 0;
+  }
+
+  /* how many closed sections share the line: they are adjacent siblings, so count the chain */
+  .page:has(> :is(.uncovered--ok, .warnings) + .warnings) {
+    --strip: 6;
+  }
+
+  .page:has(> :is(.uncovered--ok, .warnings) + .warnings + .warnings) {
+    --strip: 4;
+  }
+
+  .page:has(> :is(.uncovered--ok, .warnings) + .warnings + .warnings + .warnings) {
+    --strip: 3;
+  }
+
+  .page > :is(.uncovered--ok, .warnings) {
+    grid-column: span var(--strip);
+  }
+
+  /* while all are closed they stand equally tall, even when one summary wraps */
+  .page:not(:has(> .warnings[open])) > :is(.uncovered--ok, .warnings) {
+    align-self: stretch;
+  }
+
+  /* nothing picked: the picker takes the first third, the legend the rest, behind a divider */
+  .page > .child-filter:not(:has(.child-filter__days)) {
+    grid-column: 1 / span 4;
+  }
+
+  .page > .child-filter:not(:has(.child-filter__days)) + .legend {
+    grid-column: 5 / -1;
+    align-self: center;
+    padding-inline-start: var(--space-4);
+    border-inline-start: 1px solid var(--chrome-line);
+  }
+}
+
 /* ---------- Toolbar ---------- */
 
 /* Full-width gray bar; its content starts and ends on the page's edges */
@@ -300,6 +358,101 @@ textarea {
 .toolbar__label {
   margin-inline-end: var(--space-1);
   color: var(--ink-muted);
+}
+
+/*
+ * The absence days: five checkboxes joined into one strip, as tall as the select beside them.
+ * A picked day takes the pale green of a selected range; a day the therapist is already absent
+ * carries a small red cell, the legend's "Blocat sau absent" mark.
+ */
+.toolbar__days {
+  display: flex;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.toolbar__day {
+  position: relative;
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-block-size: 2rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--control-line);
+  background: var(--sheet-bg);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--dur) ease-out;
+}
+
+.toolbar__day + .toolbar__day {
+  margin-inline-start: -1px;
+}
+
+.toolbar__day:first-of-type {
+  border-start-start-radius: var(--radius);
+  border-end-start-radius: var(--radius);
+}
+
+.toolbar__day:last-of-type {
+  border-start-end-radius: var(--radius);
+  border-end-end-radius: var(--radius);
+}
+
+.toolbar__day input {
+  margin: 0;
+}
+
+.toolbar__day:hover {
+  background: var(--hover);
+}
+
+.toolbar__day:has(:checked) {
+  background: var(--selection);
+}
+
+.toolbar__day:has(:focus-visible) {
+  z-index: 1;
+}
+
+.toolbar__day--absent::after {
+  content: "";
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  background: var(--block);
+}
+
+/* An option of the action beside it ("Păstrează terapeutul copilului"): a checkbox with its label, as tall as a button */
+.toolbar__check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-block-size: 2rem;
+  padding-inline: var(--space-1) var(--space-2);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toolbar__check input {
+  flex: none;
+  margin: 0;
+}
+
+/* A note inside the Fișier menu: it wraps to the menu's width instead of widening it */
+.toolbar__note {
+  /* adds no width of its own, then takes the menu's */
+  inline-size: 0;
+  min-inline-size: 100%;
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-1);
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.35;
 }
 
 /*
@@ -479,6 +632,10 @@ textarea {
     inline-size: 100%;
   }
 
+  .toolbar > .toolbar__group:not(.toolbar__group--end) > .toolbar__days {
+    flex: 999 1 auto;
+  }
+
   .toolbar__more:not(:popover-open) {
     display: none;
   }
@@ -621,6 +778,8 @@ textarea {
   }
 
   .btn,
+  .toolbar__day,
+  .toolbar__check,
   :where(input:not([type="checkbox"], [type="radio"]), select) {
     min-block-size: 2.75rem;
   }
@@ -729,7 +888,7 @@ textarea {
  * row, so switching weeks does not move the grid.
  */
 .week-note {
-  --note-h: calc(2rem + 2 * var(--space-1) + 2px);
+  --note-h: calc(1.75rem + 2 * var(--space-1) + 2px);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -752,6 +911,13 @@ textarea {
 /* the sentence takes the line; the button goes under it only when both cannot fit */
 .week-note__text {
   flex: 1 1 18rem;
+}
+
+/* with a mouse the way back is a compact button, like "Arată în orar", so the band stays one slim line */
+@media (min-width: 40.0625rem) and (pointer: fine) {
+  .week-note .btn {
+    min-block-size: 1.75rem;
+  }
 }
 
 /* Touch: the switch's buttons are as tall as the tabs, so it keeps a little air above the rule */
@@ -1263,18 +1429,6 @@ textarea {
   font-weight: 700;
 }
 
-.uncovered__reasons {
-  margin: var(--space-1) 0 0;
-  padding-inline-start: 1.1rem;
-  color: var(--ink-soft);
-}
-
-.uncovered__subtitle {
-  margin-block: var(--space-3) var(--space-1);
-  color: var(--warn-ink);
-  font-size: 0.9rem;
-}
-
 /* about four lines, then it scrolls, so the grid stays in view */
 .uncovered__warnings {
   max-block-size: 7.5rem;
@@ -1329,6 +1483,13 @@ textarea {
 .import-dialog p {
   max-inline-size: 65ch;
   margin: var(--space-3) 0 0;
+}
+
+/* what the dialog chose for you and what the file cannot carry: quieter than the consequence below */
+.import-dialog .import-dialog__note {
+  margin-block: 0 var(--space-2);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
 }
 
 .import-dialog fieldset {
@@ -1445,7 +1606,8 @@ textarea {
   display: grid;
   /* the section's left line stands where the table's own left line does, so the lead column is 1px narrower */
   grid-template-columns: calc(var(--col-name) + var(--col-time) - 1px) minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr;
+  /* heading, picker, export, error, total: empty rows take no room; the last row takes what the days leave */
+  grid-template-rows: repeat(4, auto) 1fr;
   align-items: start;
   gap: 0;
   border-block: 1px solid var(--grid-line-strong);
@@ -1463,6 +1625,25 @@ textarea {
 
 .child-filter:has(.child-filter__days) .child-filter__pick {
   padding: var(--space-2) var(--space-3);
+}
+
+.child-filter:has(.child-filter__days) .child-filter__export {
+  justify-self: start;
+  margin: 0 var(--space-3) var(--space-2);
+}
+
+.child-filter:has(.child-filter__days) .child-filter__error {
+  margin: 0 var(--space-3) var(--space-2);
+}
+
+/* a failed export: the pale red of the import dialog's error */
+.child-filter__error {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--uncovered-line);
+  border-radius: var(--radius);
+  background: var(--uncovered);
+  color: var(--uncovered-ink);
 }
 
 .child-filter:has(.child-filter__days) select {
@@ -2030,6 +2211,79 @@ select.ed-cell {
   font-size: var(--text-small);
 }
 
+/* Before → after: plain figures beside the tiles, not more tiles; the arrow's direction is in the numbers */
+.results__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-6);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.results__metric {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.results__metric dt {
+  color: var(--ink-soft);
+}
+
+.results__metric dd {
+  margin: 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.results__metric--better dd {
+  color: var(--better-ink);
+}
+
+.results__metric--worse dd {
+  color: var(--over-cap-ink);
+}
+
+/*
+ * From 60rem the bar is one band: the title labels the row, the tiles follow with the hint under
+ * them, and the before → after figures take the rest of the width.
+ */
+@media (min-width: 60rem) {
+  .results {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "title tiles summary"
+      ".     hint  summary";
+    align-items: center;
+    gap: var(--space-1) var(--space-6);
+  }
+
+  .results__title {
+    grid-area: title;
+  }
+
+  .results__tiles {
+    grid-area: tiles;
+    grid-template-columns: repeat(3, minmax(8.5rem, auto));
+  }
+
+  .results__tile {
+    padding-block: var(--space-1);
+  }
+
+  .results__count {
+    font-size: 1.375rem;
+  }
+
+  .results__summary {
+    grid-area: summary;
+  }
+
+  .results__hint {
+    grid-area: hint;
+  }
+}
+
 @media (max-width: 40rem) {
   .results__tiles {
     gap: var(--space-2);
@@ -2237,6 +2491,26 @@ select.ed-cell {
   background: var(--warn-ink);
 }
 
+/* A count beside a tab or week name: sessions that week leaves unplaced, the chip's red */
+.badge {
+  display: inline-block;
+  min-inline-size: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  font-family: var(--font-ui);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.badge--unplaced {
+  background: var(--uncovered-line);
+  color: var(--sheet-bg);
+}
+
 /* ---------- Uncovered panel: rows, jump button, all-placed, warnings ---------- */
 
 .uncovered__head {
@@ -2254,15 +2528,6 @@ select.ed-cell {
   font-weight: 700;
 }
 
-.uncovered__reasons {
-  padding-inline-start: 0;
-  list-style: none;
-}
-
-.uncovered__reasons li + li {
-  margin-block-start: var(--space-1);
-}
-
 /* items slide in one after another when the panel appears */
 .uncovered__item {
   animation: item-in 300ms ease-out backwards;
@@ -2278,13 +2543,18 @@ select.ed-cell {
 
 /* nothing uncovered: a calm green line instead of the red panel */
 .uncovered--ok {
+  padding: var(--space-2) var(--space-3);
   border-color: var(--accent);
+  border-radius: var(--radius-md);
   background: var(--selection);
 }
 
+/* summary-sized, so it stands level with the closed sections beside it */
 .uncovered--ok .uncovered__title {
   margin: 0;
   color: var(--accent-hover);
+  font-size: var(--text-ui);
+  line-height: 1.4;
 }
 
 /*
@@ -2303,48 +2573,127 @@ select.ed-cell {
     linear-gradient(transparent, color-mix(in srgb, var(--uncovered-line) 20%, transparent)) bottom / 100% 0.375rem no-repeat scroll;
 }
 
-/* phones: one explained item is taller than 40% of the screen */
-@media (max-width: 40rem) {
-  .uncovered__list {
-    max-block-size: 55dvh;
+/*
+ * Compact list (Neplasate): one row per session. From 60rem the rows share three columns through
+ * subgrid, the session, its "Arată în orar" and "De ce nu", so they line up like a sheet; an open
+ * "De ce nu" grows down inside its own column. The list shows four rows, then scrolls a whole row
+ * at a time, so its edge never cuts through a line of text.
+ */
+.uncovered--compact {
+  padding: var(--space-2) var(--space-4);
+}
+
+.uncovered--compact .uncovered__title {
+  margin-block-end: var(--space-1);
+}
+
+.uncovered--compact .uncovered__list {
+  /* one closed row: the compact button, its padding and the rule above it */
+  --unc-row: calc(1.75rem + 2 * var(--space-1) + 1px);
+  max-block-size: none;
+}
+
+.uncovered--compact .uncovered__item {
+  padding-block: var(--space-1);
+}
+
+.uncovered--compact .why-not {
+  margin-block-start: var(--space-1);
+}
+
+@media (min-width: 60rem) {
+  .uncovered--compact .uncovered__list {
+    display: grid;
+    grid-template-columns: max-content auto minmax(0, 1fr);
+    column-gap: var(--space-4);
+    max-block-size: calc(4 * var(--unc-row));
+    scroll-snap-type: y proximity;
+  }
+
+  /* an open "De ce nu" breaks the row rhythm: show the whole list rather than cut through its text */
+  .uncovered--compact .uncovered__list:has(.why-not[open]) {
+    max-block-size: none;
+  }
+
+  .uncovered--compact .uncovered__item {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    min-block-size: var(--unc-row);
+    scroll-snap-align: start;
+  }
+
+  .uncovered--compact .uncovered__head {
+    display: contents;
+  }
+
+  .uncovered--compact .why-not {
+    grid-column: 3;
+    margin: 0;
+  }
+
+  /* no "Arată în orar" (an approved week): "De ce nu" follows the session */
+  .uncovered--compact .uncovered__head:not(:has(.uncovered__show)) + .why-not {
+    grid-column: 2 / -1;
   }
 }
 
 /* ---------- Uncovered panel: why not, and the nearest slot ---------- */
 
-/* "De ce nu" labels one line per compatible therapist, in small regular text: quieter than the chips above */
+/*
+ * "De ce nu", folded: the summary says whether there is a slot to place it anyway; open, one line per
+ * compatible therapist in small regular text, indented under the summary's words.
+ */
 .why-not {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--space-1) var(--space-3);
-  margin-block-start: var(--space-2);
   font-size: var(--text-small);
 }
 
 .why-not__title {
-  margin: 0;
+  inline-size: fit-content;
   color: var(--uncovered-ink);
   font-weight: 700;
+  cursor: pointer;
+}
+
+.why-not__title:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.why-not__hint {
+  color: var(--ink);
+  font-weight: 400;
 }
 
 .why-not__list {
   display: grid;
   gap: 0.125rem;
-  margin: 0;
-  padding: 0;
+  margin: var(--space-1) 0 0;
+  padding: 0 0 0 1.1em;
   list-style: none;
   color: var(--ink-soft);
 }
 
-/* the nearest slot reads like a free cell of the sheet: white, with its button at the end */
+/* "Cea mai apropiată variantă" / "Cele mai apropiate variante", over up to three slots */
+.why-not__nearest-title {
+  margin: var(--space-2) 0 0 1.1em;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* a slot on another day than the session's: said first, in bold dark amber */
+.why-not__other-day {
+  color: var(--warn-ink);
+}
+
+/* each slot reads like a free cell of the sheet: white, with its button at the end; up to three stack */
 .why-not__nearest {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 1 / -1;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  margin: var(--space-1) 0 0;
+  margin: var(--space-1) 0 0 1.1em;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--uncovered-line) 45%, transparent);
   border-radius: var(--radius);
@@ -2378,10 +2727,48 @@ select.ed-cell {
   cursor: pointer;
 }
 
+.warnings__summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .warnings__note {
   margin-inline-start: var(--space-2);
   color: var(--ink-muted);
   font-weight: 400;
+}
+
+/*
+ * With a proposal open each warning says whether the proposal brought it ("nou") or the week had it
+ * already. New rows take the pale amber of the warning list; the tag says it in words.
+ */
+.warnings .uncovered__warning {
+  margin-inline: calc(-1 * var(--space-3));
+  padding: 0.125rem var(--space-3);
+}
+
+.warnings .uncovered__warning + .uncovered__warning {
+  margin-block-start: 0;
+}
+
+.uncovered__warning--new {
+  background: var(--moved-ghost);
+}
+
+.warnings__age {
+  display: inline-block;
+  min-inline-size: 5.5em;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+}
+
+.warnings__age--new {
+  color: var(--warn-ink);
+  font-weight: 700;
+}
+
+.messages__copy-all {
+  margin: 0 var(--space-3) var(--space-2);
 }
 
 .messages__summary {
@@ -2437,6 +2824,14 @@ select.ed-cell {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
+}
+
+.legend__hint {
+  max-inline-size: 90ch;
+  margin: var(--space-1) 0 0;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.35;
 }
 
 .legend__swatch {
@@ -2530,6 +2925,20 @@ select.ed-cell {
   font-size: var(--text-ui);
   pointer-events: auto;
   animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* above phone width: a column at the bottom right, over the week's last day rather than its middle */
+@media (min-width: 40.0625rem) {
+  .toasts {
+    inset: auto var(--gutter) max(var(--space-4), env(safe-area-inset-bottom)) auto;
+    align-items: stretch;
+    inline-size: min(26rem, calc(100vw - 2 * var(--gutter)));
+    padding-inline: 0;
+  }
+
+  .toast {
+    max-inline-size: none;
+  }
 }
 
 .toast--leaving {
@@ -2659,6 +3068,16 @@ select.ed-cell {
   .ed-cell[aria-invalid="true"] {
     outline: 2px dashed CanvasText;
     outline-offset: -2px;
+  }
+
+  /* the absent-day mark and the count pills would vanish with their fills */
+  .toolbar__day--absent::after {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .badge {
+    border: 1px solid CanvasText;
   }
 
   /* high contrast drops the pressed fill: the chosen week takes the system's selection colours */
