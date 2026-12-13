@@ -1,6 +1,7 @@
 import { DAY_END, DAY_START, DAYS, STEP } from '../model/constants'
 import type { Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Therapist, Week } from '../model/types'
 import { placedSessions, unpinned } from '../model/session'
+import { keepImproving } from './accept'
 import { therapistTotals } from './totals'
 import { capCodes, context, hardCodes, isCompatible, maxBlock, overlaps, type Ctx } from './validate'
 
@@ -289,15 +290,23 @@ function loadCost(sessions: Session[], t: Therapist): number {
   return totals.week ** 2 / totals.weekCap + totals.days.reduce((a, m) => a + m ** 2 / totals.dayCap, 0)
 }
 
+/** The least a hand-over must narrow the gap between the two therapists' shares of their weekly cap, in points. */
+const HANDOVER_MARGIN = 1
+
 /**
  * Hands sessions to another compatible therapist at the same day and time while that lowers the total
- * load cost, so families keep their hours. Compatibility, blocks and caps limit who can take a session;
- * pinned sessions and groups (sessions sharing a therapist's time) stay. Returns a copy of `placed`,
- * index for index.
+ * load cost, so families keep their hours. A hand-over must also narrow the gap between the two
+ * therapists' shares of their weekly cap by HANDOVER_MARGIN points: an even swap that only trades their
+ * percentages is no move. Compatibility, blocks and caps limit who can take a session; pinned sessions
+ * and groups (sessions sharing a therapist's time) stay. Returns a copy of `placed`, index for index.
  */
 function rebalance(placed: Session[], ctx: Ctx): Session[] {
   const week = [...placed]
   const cost = (id: string) => loadCost(week.filter((s) => s.therapistId === id), ctx.therapists.get(id)!)
+  const pct = (id: string) => {
+    const x = therapistTotals({ sessions: week }, ctx.therapists.get(id)!)
+    return (100 * x.week) / x.weekCap
+  }
   // Each accepted move lowers the cost, so the loop ends; the epsilon keeps float noise from ping-ponging.
   for (let changed = true; changed; ) {
     changed = false
@@ -311,10 +320,12 @@ function rebalance(placed: Session[], ctx: Ctx): Session[] {
         const moved = { ...s, therapistId: t.id }
         if (placeCodes(moved, s, others, ctx, false).length) continue
         const before = cost(s.therapistId) + cost(t.id)
+        const gap = Math.abs(pct(s.therapistId) - pct(t.id))
         week[i] = moved
         const delta = cost(s.therapistId) + cost(t.id) - before
+        const narrower = Math.abs(pct(s.therapistId) - pct(t.id)) <= gap - HANDOVER_MARGIN
         week[i] = s
-        if (delta < bestDelta) [best, bestDelta] = [moved, delta]
+        if (delta < bestDelta && narrower) [best, bestDelta] = [moved, delta]
       }
       if (best) [week[i], changed] = [best, true]
     })
@@ -639,5 +650,15 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
     if (item.status === 'kept') items.set(r, { session: r, status: 'moved', from: g, reasons: ['childAbsent'] })
     else if (item.status === 'moved') items.set(r, { ...item, from: g })
   }
-  return [...sessions, ...unplaced].flatMap((s) => splits.get(s)?.map((p) => items.get(p)!) ?? [items.get(s)!])
+  const out = [...sessions, ...unplaced].flatMap((s) => splits.get(s)?.map((p) => items.get(p)!) ?? [items.get(s)!])
+  // Per-child approval: each child's changes must improve the week alone, or a later run would undo them.
+  return optimize ? keepImproving(base.sessions, out, data, (w) => optimizeCost(w, ctx, keep)) : out
+}
+
+/** What Optimizează lowers: every child's waiting (see waitCost) and, when therapists may change, their load (see loadCost). */
+function optimizeCost(week: Session[], ctx: Ctx, keep: boolean): number {
+  let cost = 0
+  for (const c of ctx.data.children) for (const d of DAYS) cost += waitCost(c.id, d, week)
+  if (!keep) for (const t of ctx.data.therapists) cost += loadCost(week.filter((s) => s.therapistId === t.id), t)
+  return cost
 }

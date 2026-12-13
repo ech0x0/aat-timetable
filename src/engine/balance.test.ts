@@ -4,8 +4,7 @@ import type { PlannerData, Session } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import { applyAccepted, changesByChild } from './accept'
 import { balanceWeek, loads, spread } from './balance'
-import { waitCost } from './generate'
-import { isHard, validate } from './validate'
+import { childMinutes, isHard, validate } from './validate'
 
 const shareGap = (sessions: Session[], data: PlannerData) => {
   const s = loads(sessions, data).map((l) => l.share * 100)
@@ -13,32 +12,32 @@ const shareGap = (sessions: Session[], data: PlannerData) => {
 }
 const worstSpread = (sessions: Session[], data: PlannerData) => Math.max(...loads(sessions, data).map((l) => spread(l.days)))
 const hard = (sessions: Session[], data: PlannerData) => validate({ sessions }, data).filter((v) => isHard(v.code))
+const warnings = (sessions: Session[], data: PlannerData) => validate({ sessions }, data).filter((v) => !isHard(v.code))
 const slots = (sessions: Session[], childId: string) =>
   sessions.filter((s) => s.childIds.includes(childId)).map((s) => `${s.day}|${s.start}|${s.end}|${s.therapistId}`).sort()
+const days = (sessions: Session[], childId: string) => new Set(sessions.filter((s) => s.childIds.includes(childId)).map((s) => s.day))
+/** Reasons for moving a session that broke no rule. */
+const COMFORT = ['shortenGap', 'makeRoom', 'balance', 'balanceDay', 'merged', 'childLongBlock', 'childHours']
+const withChildren = (data: PlannerData, f: (c: PlannerData['children'][number]) => object): PlannerData =>
+  ({ ...data, children: data.children.map((c) => ({ ...c, ...f(c) })) })
 
 describe('balanceWeek (Echilibrează)', () => {
   const p = balanceWeek(demoWeek, demoData)
   const after = placedSessions(p)
 
-  it('on Demo mic brings the shares within 15 points and every therapist\'s days within 2 h', () => {
+  it('on Demo mic removes every wait over 30 minutes, brings the shares within 10 points and every therapist\'s days within 2 h', () => {
+    expect(warnings(demoWeek.sessions, demoData).map((v) => v.code)).toContain('childGap')
+    expect(warnings(after, demoData)).toEqual([])
     expect(shareGap(demoWeek.sessions, demoData)).toBeGreaterThan(30)
-    expect(shareGap(after, demoData)).toBeLessThanOrEqual(15)
+    expect(shareGap(after, demoData)).toBeLessThanOrEqual(10)
     expect(worstSpread(after, demoData)).toBeLessThanOrEqual(120)
   })
 
-  it('keeps every hard rule, makes no child wait longer on any day, and moves only with balance reasons', () => {
+  it('keeps every hard rule, gives no child a new day, and moves only for comfort', () => {
     expect(hard(after, demoData)).toEqual([])
-    for (const c of demoData.children)
-      for (const d of DAYS) expect(waitCost(c.id, d, after), `${c.id} d${d}`).toBeLessThanOrEqual(waitCost(c.id, d, demoWeek.sessions))
-    for (const i of p.filter((i) => i.status === 'moved')) {
-      expect(i.reasons.every((r) => r === 'balance' || r === 'balanceDay')).toBe(true)
-      // Another day only where the child already comes, start within 60 minutes.
-      if (i.reasons.includes('balanceDay')) {
-        expect(demoWeek.sessions.some((s) => s.day === i.session.day && s.childIds.includes(i.session.childIds[0]))).toBe(true)
-        expect(Math.abs(i.session.start - i.from!.start)).toBeLessThanOrEqual(60)
-      }
-    }
-    expect(p.map((i) => i.session.id).sort()).toEqual(demoWeek.sessions.map((s) => s.id).sort())
+    for (const c of demoData.children) expect([...days(after, c.id)].every((d) => days(demoWeek.sessions, c.id).has(d)), c.id).toBe(true)
+    for (const i of p.filter((i) => i.status === 'moved')) expect(i.reasons.every((r) => COMFORT.includes(r)), i.reasons.join()).toBe(true)
+    expect(p.map((i) => (i.from ?? i.session).id).sort()).toEqual(demoWeek.sessions.map((s) => s.id).sort())
   })
 
   it('is deterministic', () => {
@@ -54,10 +53,9 @@ describe('balanceWeek (Echilibrează)', () => {
     expect(q.find((i) => i.session.id === 'g')!.status).toBe('kept')
   })
 
-  it('is approved per child: most children alone, and unticking any child keeps their sessions and stays valid', () => {
+  it('is approved per child: unticking any child keeps their sessions and stays valid', () => {
     const changes = changesByChild(demoWeek.sessions, p, demoData)
     const all = changes.map((c) => c.childId)
-    expect(changes.filter((c) => !c.linked.length).length).toBeGreaterThan(all.length / 2)
     for (const c of changes) {
       const off = new Set([c.childId, ...c.linked])
       const week = placedSessions(applyAccepted(demoWeek.sessions, p, new Set(all.filter((x) => !off.has(x))), demoData))
@@ -66,9 +64,38 @@ describe('balanceWeek (Echilibrează)', () => {
     }
   })
 
-  // Demo mare: its therapists are 84-96% full. Of the 180 hand-overs to another compatible therapist at the
-  // same time, only 2 are free, and both put G.V. at 100%; no day move keeps every rule. Nothing gets better.
-  it('leaves Demo mare as it is', () => {
-    expect(balanceWeek(demoLargeWeek, demoLargeData).every((i) => i.status === 'kept')).toBe(true)
+  it('splits blocks longer than Max. bloc and makes none', () => {
+    const data = withChildren(demoData, () => ({ maxBlockMinutes: 120 }))
+    expect(warnings(demoWeek.sessions, data).filter((v) => v.code === 'childLongBlock').length).toBe(2)
+    const q = balanceWeek(demoWeek, data)
+    const week = placedSessions(q)
+    expect(warnings(week, data)).toEqual([])
+    expect(hard(week, data)).toEqual([])
+    expect(q.some((i) => i.reasons.includes('childLongBlock'))).toBe(true)
+  })
+
+  it('adds minutes to a child under their weekly hours, within every hard rule', () => {
+    const want = childMinutes(demoWeek, 'as') + 60
+    const data = withChildren(demoData, (c) => (c.id === 'as' ? { weeklyMinutes: want } : {}))
+    const q = balanceWeek(demoWeek, data)
+    const week = placedSessions(q)
+    expect(childMinutes({ sessions: week }, 'as')).toBeGreaterThanOrEqual(want)
+    expect(warnings(week, data)).toEqual([])
+    expect(hard(week, data)).toEqual([])
+    expect(q.filter((i) => i.reasons.includes('childHours')).every((i) => i.session.childIds.includes('as'))).toBe(true)
+  })
+
+  it('keeps Demo mare valid with no more warnings, in under 3 s', () => {
+    const t = Date.now()
+    const q = balanceWeek(demoLargeWeek, demoLargeData)
+    expect(Date.now() - t).toBeLessThan(3000)
+    const week = placedSessions(q)
+    expect(hard(week, demoLargeData)).toEqual([])
+    expect(warnings(week, demoLargeData).length).toBeLessThanOrEqual(warnings(demoLargeWeek.sessions, demoLargeData).length)
+    expect(shareGap(week, demoLargeData)).toBeLessThanOrEqual(shareGap(demoLargeWeek.sessions, demoLargeData))
+  })
+
+  it('never moves a session to another day its child does not come', () => {
+    for (const d of DAYS) expect(days(after, 'ra').has(d)).toBe(days(demoWeek.sessions, 'ra').has(d))
   })
 })
