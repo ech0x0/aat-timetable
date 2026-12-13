@@ -6,7 +6,7 @@ Pregătire: `npm run build && npm start`, deschideți http://localhost:5173, fer
 
 ## 1. Absență marți (cca. 1 min)
 1. Arătați săptămâna Demo mic. Spuneți: „Aceasta e săptămâna obișnuită a asociației, cu totalurile pe zi și pe săptămână."
-2. La **Absență și pauză** alegeți terapeutul **L.**, ziua **marți**, apăsați **Marchează absent**. Spuneți: „Absența merge în săptămâna curentă; cea obișnuită rămâne neatinsă." (aplicația trece singură la **Săptămâna curentă**, cu nota de sub file.)
+2. La **Absență** alegeți terapeutul **L.**, bifați ziua **marți**, apăsați **Marchează absent**. Spuneți: „Absența merge în săptămâna curentă; cea obișnuită rămâne neatinsă." (aplicația trece singură la **Săptămâna curentă**, cu nota de sub file.)
 3. Apăsați **Generează**. Spuneți: „Se mută doar ședințele pe care L. le avea marți. Restul rămân exact unde erau." Arătați **păstrată**, **mutată** (cu locul de unde a venit) și, dacă apare, **neacoperită**.
 4. Apăsați **Aprobă**. Spuneți: „Familiile sunt sunate doar pentru ședințele mutate."
 5. Apăsați **Săptămâna obișnuită**: ședințele lui L. de marți sunt tot acolo. Spuneți: „O absență temporară nu rescrie săptămâna obișnuită."

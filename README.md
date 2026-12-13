@@ -7,7 +7,7 @@ A small Node server (`server/index.mjs`, no dependencies) serves the app and kee
 ## Ce face (pentru coordonator)
 
 - **Generează** repară: mută doar ședințele care nu mai încap (de exemplu după o absență) și nu atinge restul săptămânii. Familiile sunt sunate doar pentru schimbări reale, iar copiii rămân la terapeutul lor.
-- **Optimizează** îmbunătățește toată săptămâna (așteptări mai scurte, ore echilibrate, pauze, ședințe unite) și poate muta ședințe oriunde. Se alege separat, când doriți.
+- **Optimizează** îmbunătățește toată săptămâna (așteptări mai scurte, ore echilibrate, ședințe unite) și poate muta ședințe oriunde. Se alege separat, când doriți.
 - **Săptămâna obișnuită** se repetă în fiecare săptămână; **Săptămâna curentă** este cea obișnuită plus absențele și modificările aprobate de săptămâna aceasta. O absență marcată merge mereu în săptămâna curentă și nu rescrie săptămâna obișnuită; **Revino la săptămâna obișnuită** anulează modificările.
 - O ședință **neacoperită** arată la **De ce nu**, pentru fiecare terapeut compatibil, de ce nu a încăput, și, dacă există, cea mai apropiată variantă care doar depășește o limită. **Plasează oricum** o pune acolo (se poate anula).
 - Nimic nu se schimbă definitiv până la **Aprobă**; **Renunță** aruncă propunerea.
