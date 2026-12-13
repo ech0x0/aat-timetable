@@ -1,6 +1,7 @@
 export * from './store'
 export { absentIn, backToUsual, editShared, focus, markAbsent, markAbsentDays, onView, propose, setView, unfocus, weekDiff } from './weeks'
 export { useAppState } from './useAppState'
+export { allAccepted, effectiveProposal, linkedGroups, proposalChanges, setAccepted, setAllAccepted, tickChild } from './approval'
 export { fetchRemote, putRemote } from './remote'
 export type { SyncStatus } from './remote'
 export type { UndoRecord } from './useAppState'

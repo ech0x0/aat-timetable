@@ -4,6 +4,7 @@ import { generate } from '../engine'
 import type { Block, ChildAbsence, Day, PlannerData, Session } from '../model/types'
 import { pruneWeek } from '../ui/editors/edits'
 import { isAbsent, releaseDay, toggleAbsent } from './store'
+import { allAccepted } from './approval'
 import type { AppState, View, Who } from './store'
 
 /** The state as one week sees it: `view`'s blocks, child absences, week and unplaced reasons (default: the week on screen). */
@@ -101,7 +102,9 @@ export function editShared(s: AppState, data: PlannerData): AppState {
 /** Generează (or, with `optimize`, Optimizează) for the week on screen, keeping each child's therapist if so chosen. */
 export function propose(s: AppState, optimize = false): AppState {
   const x = focus(s)
-  return { ...s, proposal: generate(x.week, x.data, { optimize, keepTherapist: s.keepTherapist }) }
+  const proposal = generate(x.week, x.data, { optimize, keepTherapist: s.keepTherapist })
+  // After Optimizează every changed child starts ticked; Generează stays all or nothing.
+  return { ...s, proposal, accepted: optimize ? allAccepted({ ...x, proposal }) : null }
 }
 
 const sameSession = (a: Session, b: Session) =>
