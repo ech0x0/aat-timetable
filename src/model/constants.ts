@@ -21,5 +21,5 @@ export function formatTime(minutes: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-/** A child's longest continuous block of therapy when the coordinator set none (Child.maxBlockMinutes). */
-export const DEFAULT_MAX_BLOCK = 90
+/** With no Child.maxBlockMinutes, a child's cap is their longest block in the base week, but never below this. */
+export const MIN_DEFAULT_BLOCK = 60
