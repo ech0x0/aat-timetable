@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
-import { CAPS, DAY_NAMES, DAYS, DEFAULT_MAX_BLOCK } from '../../model'
+import { CAPS, DAY_NAMES, DAYS } from '../../model'
 import type { ContractHours, PlannerData, Week } from '../../model'
 import { hours } from '../grid/layout'
 import {
@@ -198,7 +198,7 @@ function Children({ data, week, onChange }: Props) {
         să aibă copilul în săptămână (de exemplu 10 sau 7,5); orarul care rămâne sub țintă primește un avertisment. La
         „Max./zi” scrieți câte ore de terapie poate avea copilul cel mult într-o zi (de exemplu 2); generatorul nu
         depășește această limită. La „Max. bloc” scrieți, în ore, cel mai lung șir de terapii una după alta, fără
-        pauză, pe care îl poate face copilul (de exemplu 1,5 sau 2); o celulă goală înseamnă {hours(DEFAULT_MAX_BLOCK)} ore.
+        pauză, pe care îl poate face copilul (de exemplu 1,5 sau 2); o celulă goală înseamnă cel mai lung bloc pe care copilul îl are deja în orar (cel puțin o oră).
         Generatorul nu creează niciodată un bloc mai lung.
       </p>
       {data.children.length > 0 && (
@@ -270,7 +270,7 @@ function Children({ data, week, onChange }: Props) {
                         <Cell
                           value={c.maxBlockMinutes ? hours(c.maxBlockMinutes) : ''}
                           label={`${c.initials}, cel mai lung bloc de terapie`}
-                          placeholder={`${hours(DEFAULT_MAX_BLOCK)} h (implicit)`}
+                          placeholder="ca acum"
                           describedBy={hint}
                           parse={parseBlockHours}
                           onCommit={(minutes) => onChange(setChildMinutes(data, c.id, 'maxBlockMinutes', minutes))}

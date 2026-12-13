@@ -38,7 +38,7 @@ export interface Child {
   weeklyMinutes?: Minutes
   /** Most therapy the child may get on any one day, in minutes; a hard limit the generator respects. Absent: no limit. */
   dailyMaxMinutes?: Minutes
-  /** Longest continuous block of therapy the child can take (back-to-back sessions count as one block), in minutes. Absent: DEFAULT_MAX_BLOCK. */
+  /** Longest continuous block of therapy the child can take (back-to-back sessions count as one block), in minutes. Absent: the child's longest block in the base week, at least MIN_DEFAULT_BLOCK. */
   maxBlockMinutes?: Minutes
 }
 
