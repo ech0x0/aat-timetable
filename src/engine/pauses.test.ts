@@ -51,10 +51,10 @@ describe('pauses', () => {
     expect(alone).toMatchObject([{ start: hm(9), end: hm(14), therapistId: 't' }])
     expect(validate({ sessions: alone }, base).map((v) => v.code)).toEqual(['noPause'])
 
-    // With u free and compatible, a session goes to u at the same time: a's hours stay, t gets a break.
+    // With u free and compatible (and keepTherapist off), a session goes to u at the same time: a's hours stay, t gets a break.
     const u: Therapist = { ...t, id: 'u', name: 'U' }
     const two = { ...base, therapists: [t, u], compat: [...base.compat, { childId: 'a', therapistId: 'u' }] }
-    const p = generate({ sessions }, two, { optimize: true })
+    const p = generate({ sessions }, two, { optimize: true, keepTherapist: false })
     const placed = placedSessions(p)
     expect(p.some((i) => i.status === 'uncovered')).toBe(false)
     // a still has 9:00-14:00 without a break, split between t and u.
