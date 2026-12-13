@@ -97,6 +97,8 @@ export type ReasonCode =
   | 'dailyCap'
   | 'weeklyCap'
   | 'forbiddenGroup'
+  | 'groupNotApproved' // several children together who are not an approved group
+  | 'groupSplit' // a group that fit nowhere whole, placed as individual sessions (last resort)
   | 'childDailyCap' // the child would get more than their daily maximum that day
   | 'childAbsent' // the child is marked absent that day
   | 'childGap' // gap over 30 minutes between a child's sessions
