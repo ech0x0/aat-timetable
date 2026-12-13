@@ -9,6 +9,7 @@ import {
   formatGroup,
   formatIntervals,
   isCompat,
+  overDailyMax,
   parseGroup,
   parseDailyHours,
   parseIntervals,
@@ -216,6 +217,7 @@ function Children({ data, week, onChange }: Props) {
                 const list = sessionsOf(week, { childId: c.id })
                 const solo = list.filter((s) => s.childIds.length === 1).length
                 const group = list.length - solo
+                const tooLong = overDailyMax(week, c)
                 return (
                   <Fragment key={c.id}>
                     <tr>
@@ -264,6 +266,17 @@ function Children({ data, week, onChange }: Props) {
                         <RemoveButton id={`ed-del-c-${c.id}`} label={`Șterge copilul ${c.initials}`} onClick={() => setConfirming(c.id)} />
                       </td>
                     </tr>
+                    {tooLong.length > 0 && (
+                      <tr className="ed-warning">
+                        <td colSpan={9}>
+                          <ul>
+                            {tooLong.map((m) => (
+                              <li key={m}>{m}</li>
+                            ))}
+                          </ul>
+                        </td>
+                      </tr>
+                    )}
                     {confirming === c.id && (
                       <Confirm
                         cols={9}

@@ -1,4 +1,4 @@
-import { DAY_END, DAY_START, DAYS, STEP, unpinned } from '../../model'
+import { DAY_END, DAY_NAMES, DAY_START, DAYS, STEP, unpinned } from '../../model'
 import type { Child, Day, PlannerData, Session, Therapist, TimeWindow, Week } from '../../model'
 import { hours, sheetTime } from '../grid/layout'
 
@@ -189,6 +189,23 @@ export const sessionsOf = (week: Week, by: { therapistId: string } | { childId: 
   [...week.sessions, ...(week.unplaced ?? [])].filter((s) =>
     'therapistId' in by ? s.therapistId === by.therapistId : s.childIds.includes(by.childId),
   )
+
+/**
+ * One sentence per session of the child longer than the child's daily maximum: such a session can
+ * never be placed. Empty when the child has no maximum or every session fits it.
+ */
+export function overDailyMax(week: Week, child: Child): string[] {
+  const max = child.dailyMaxMinutes
+  if (!max) return []
+  return sessionsOf(week, { childId: child.id })
+    .filter((s) => s.end - s.start > max)
+    .sort((a, b) => a.day - b.day || a.start - b.start)
+    .map(
+      (s) =>
+        `Ședința de ${DAY_NAMES[s.day].toLowerCase()} ${sheetTime(s.start)}-${sheetTime(s.end)} (${hours(s.end - s.start)} h) ` +
+        `depășește maximul zilnic de ${hours(max)} h al copilului; scurtați-o sau împărțiți-o.`,
+    )
+}
 
 /**
  * Brings a week in line with edited data: removed children leave their sessions (a session left
