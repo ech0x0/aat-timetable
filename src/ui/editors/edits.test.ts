@@ -4,8 +4,9 @@ import { DAYS, demoData, demoWeek, hm } from '../../model'
 import type { Session } from '../../model'
 import {
   addChild,
+  parseDailyHours,
   parseWeeklyHours,
-  setWeeklyMinutes,
+  setChildMinutes,
   addTherapist,
   count,
   formatGroup,
@@ -33,6 +34,17 @@ describe('parseIntervals', () => {
       { day: 2, start: hm(14), end: hm(18, 30) },
     ])
     expect(formatIntervals(value(parseIntervals('8-9.30', 0)))).toBe('8.00-9.30')
+  })
+
+  it('reads short input, with hours 1 to 6 as the afternoon, and several intervals', () => {
+    expect(formatIntervals(value(parseIntervals('14-16', 0)))).toBe('14.00-16.00')
+    expect(value(parseIntervals('8-12, 4-6', 0))).toEqual([
+      { day: 0, start: hm(8), end: hm(12) },
+      { day: 0, start: hm(16), end: hm(18) },
+    ])
+    expect(formatIntervals(value(parseIntervals('8-12, 4-6', 0)))).toBe('8.00-12.00, 16.00-18.00')
+    expect(formatIntervals(value(parseIntervals('12-2; 3.30-6.30', 0)))).toBe('12.00-14.00, 15.30-18.30')
+    expect(formatIntervals(value(parseIntervals('8-4', 0)))).toBe('8.00-16.00')
   })
 
   it('reads an empty cell as not available', () => {
@@ -89,6 +101,7 @@ describe('data edits', () => {
     const d = removeChild(demoData, 'db')
     expect(d.groups.forbidden).toEqual([]) // D.B. + D.C. had only two members
     expect(d.compat.some((c) => c.childId === 'db')).toBe(false)
+    expect(removeChild({ ...demoData, childAbsences: [{ childId: 'db', day: 1 }, { childId: 'as', day: 2 }] }, 'db').childAbsences).toEqual([{ childId: 'as', day: 2 }])
     const e = removeChild(demoData, 'as')
     expect(e.groups.allowed).toEqual([['ac', 'nd'], ['ac', 'nd']])
   })
@@ -160,10 +173,20 @@ describe('weekly hours target', () => {
     for (const bad of ['7,25', '0', '-2', 'zece', '51']) expect(parseWeeklyHours(bad).ok).toBe(false)
   })
 
+  it('reads a daily maximum up to the whole day', () => {
+    expect(parseDailyHours('2')).toEqual({ ok: true, value: 120 })
+    expect(parseDailyHours('10,5')).toEqual({ ok: true, value: 630 })
+    expect(parseDailyHours('')).toEqual({ ok: true, value: undefined })
+    for (const bad of ['1,25', '0', '11']) expect(parseDailyHours(bad).ok).toBe(false)
+  })
+
   it('sets and clears the target without touching other children', () => {
-    const set = setWeeklyMinutes(demoData, 'as', 600)
+    const set = setChildMinutes(demoData, 'as', 'weeklyMinutes', 600)
     expect(set.children.find((c) => c.id === 'as')?.weeklyMinutes).toBe(600)
     expect(set.children.filter((c) => c.id !== 'as')).toEqual(demoData.children.filter((c) => c.id !== 'as'))
-    expect(setWeeklyMinutes(set, 'as', undefined)).toEqual(demoData)
+    expect(setChildMinutes(set, 'as', 'weeklyMinutes', undefined)).toEqual(demoData)
+    const daily = setChildMinutes(set, 'as', 'dailyMaxMinutes', 120)
+    expect(daily.children.find((c) => c.id === 'as')).toMatchObject({ weeklyMinutes: 600, dailyMaxMinutes: 120 })
+    expect(setChildMinutes(daily, 'as', 'dailyMaxMinutes', undefined)).toEqual(set)
   })
 })

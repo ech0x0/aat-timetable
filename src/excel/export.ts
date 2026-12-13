@@ -14,16 +14,18 @@ export const SHEETS = {
   blocks: 'Blocaje',
   sessions: 'Ședințe',
   unplaced: 'Neplasate',
+  childAbsences: 'Absențe copii',
+  /** Flexible pauses, written by older versions; read only to warn that they are dropped. */
   pauses: 'Pauze',
 } as const
 
 export const HEAD = {
   therapists: ['ID', 'Nume', 'Normă (ore/zi)', 'Specialitate', 'Sală'],
-  children: ['ID', 'Inițiale', 'Disponibilitate', 'Ore/săpt.'],
+  children: ['ID', 'Inițiale', 'Disponibilitate', 'Ore/săpt.', 'Max./zi'],
   compat: ['ID copil', 'ID terapeut'],
   groups: ['Tip', 'Copii (ID)'],
   blocks: ['ID terapeut', 'Zi', 'Început', 'Sfârșit', 'Tip'],
-  pauses: ['ID terapeut', 'Zi', 'Minute'],
+  childAbsences: ['ID copil', 'Zi'],
   sessions: ['ID', 'Zi', 'Început', 'Sfârșit', 'ID terapeut', 'Copii (ID)', 'Notă', 'Fixată'],
   childTimetable: ['Zi', 'Început', 'Sfârșit', 'Terapeut', 'Sală', 'Notă'],
   therapistTimetable: ['Zi', 'Început', 'Sfârșit', 'Copii', 'Notă'],
@@ -52,6 +54,7 @@ export function writeWorkbook(wb: ExcelJS.Workbook, data: PlannerData, week: Wee
       c.initials,
       c.availability.map((w) => `${dayName(w.day)} ${formatTime(w.start)}-${formatTime(w.end)}`).join('; '),
       c.weeklyMinutes ? c.weeklyMinutes / 60 : '',
+      c.dailyMaxMinutes ? c.dailyMaxMinutes / 60 : '',
     ]),
   )
   table(SHEETS.compat, HEAD.compat, data.compat.map((p) => [p.childId, p.therapistId]))
@@ -60,8 +63,8 @@ export function writeWorkbook(wb: ExcelJS.Workbook, data: PlannerData, week: Wee
     ...data.groups.forbidden.map((g) => ['interzis', g.join(', ')]),
   ])
   table(SHEETS.blocks, HEAD.blocks, data.blocks.map((b) => [b.therapistId, dayName(b.day), formatTime(b.start), formatTime(b.end), b.kind]))
-  // Flexible pauses have no time, so they live only here, not on the Orar sheet; written only when present, to round-trip.
-  if (data.pauses) table(SHEETS.pauses, HEAD.pauses, data.pauses.map((p) => [p.therapistId, dayName(p.day), p.minutes]))
+  // Written only when the data has the field, so `[]` and a missing field both round-trip.
+  if (data.childAbsences) table(SHEETS.childAbsences, HEAD.childAbsences, data.childAbsences.map((a) => [a.childId, dayName(a.day)]))
   table(SHEETS.sessions, HEAD.sessions, week.sessions.map(sessionRow))
   // Written only when the week has the field, so `unplaced: []` and a missing field both round-trip.
   if (week.unplaced) table(SHEETS.unplaced, HEAD.sessions, week.unplaced.map(sessionRow))

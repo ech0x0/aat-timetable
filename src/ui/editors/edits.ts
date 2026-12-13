@@ -1,6 +1,6 @@
 import { DAY_END, DAY_START, DAYS, STEP, unpinned } from '../../model'
 import type { Child, Day, PlannerData, Session, Therapist, TimeWindow, Week } from '../../model'
-import { sheetTime } from '../grid/layout'
+import { hours, sheetTime } from '../grid/layout'
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string }
 const fail = (error: string): Parsed<never> => ({ ok: false, error })
@@ -10,20 +10,25 @@ const norm = (s: string) => s.replace(/[.\s]/g, '').toUpperCase()
 
 // ---------- Text cells ----------
 
+/** "8", "8.30" or "8:30". The day runs 08:00-18:30, so an hour from 1 to 6 can only mean the afternoon: "4" is 16:00. */
 function parseTime(text: string): number | null {
   const m = text.trim().match(/^(\d{1,2})(?:[.:](\d{2}))?$/)
   if (!m || +m[1] > 23 || +(m[2] ?? 0) > 59) return null
-  return +m[1] * 60 + +(m[2] ?? 0)
+  const h = +m[1] >= 1 && +m[1] <= 6 ? +m[1] + 12 : +m[1]
+  return h * 60 + +(m[2] ?? 0)
 }
 
-/** One day's availability as written in a cell, "8.00-12.00, 14.00-18.30". Empty means the child does not come that day. */
+/**
+ * One day's availability as written in a cell: "8.00-12.00, 14.00-18.30", or short, "8-12, 4-6" (see parseTime).
+ * Empty means the child does not come that day.
+ */
 export function parseIntervals(text: string, day: Day): Parsed<TimeWindow[]> {
   const out: TimeWindow[] = []
   for (const part of text.split(/[,;]/).map((p) => p.trim()).filter(Boolean)) {
     const ends = part.split(/\s*[-–]\s*/)
     const [start, end] = ends.map(parseTime)
     if (ends.length !== 2 || start === null || end === null)
-      return fail(`„${part}” nu este un interval. Scrie, de exemplu, 8.00-12.00.`)
+      return fail(`„${part}” nu este un interval. Scrieți, de exemplu, 8-12 sau 8.00-12.00.`)
     if (start % STEP || end % STEP) return fail('Orele merg din 30 în 30 de minute, de exemplu 8.00 sau 8.30.')
     if (end <= start) return fail(`În „${part}”, ora de sfârșit trebuie să fie după cea de început.`)
     if (start < DAY_START || end > DAY_END)
@@ -35,21 +40,36 @@ export function parseIntervals(text: string, day: Day): Parsed<TimeWindow[]> {
   return { ok: true, value: out }
 }
 
-/** A child's weekly target as written in a cell, "10" or "7,5" hours; empty means none. In half hours, at most 50. */
-export function parseWeeklyHours(text: string): Parsed<number | undefined> {
+/** Hours as written in a cell, "10" or "7,5", as minutes; empty means none. In half hours, at most `max`. */
+const parseHours = (max: number, error: string) => (text: string): Parsed<number | undefined> => {
   const value = text.trim().replace(',', '.')
   if (!value) return { ok: true, value: undefined }
   const h = Number(value)
-  if (!Number.isFinite(h) || h <= 0 || h > 50 || (h * 60) % STEP) return fail('Scrie orele pe săptămână din jumătate în jumătate de oră, de exemplu 10 sau 7,5.')
+  if (!Number.isFinite(h) || h <= 0 || h > max || (h * 60) % STEP) return fail(error)
   return { ok: true, value: h * 60 }
 }
 
-export const setWeeklyMinutes = (data: PlannerData, childId: string, minutes: number | undefined): PlannerData => ({
+/** A child's weekly target, at most 50 hours. */
+export const parseWeeklyHours = parseHours(50, 'Scrieți orele pe săptămână din jumătate în jumătate de oră, de exemplu 10 sau 7,5.')
+
+/** A child's daily maximum, at most the whole day. */
+export const parseDailyHours = parseHours(
+  (DAY_END - DAY_START) / 60,
+  `Scrieți orele pe zi din jumătate în jumătate de oră, cel mult ${hours(DAY_END - DAY_START)} ore, de exemplu 2 sau 1,5.`,
+)
+
+/** Sets or, with undefined, clears a child's weekly target or daily maximum. */
+export const setChildMinutes = (
+  data: PlannerData,
+  childId: string,
+  key: 'weeklyMinutes' | 'dailyMaxMinutes',
+  minutes: number | undefined,
+): PlannerData => ({
   ...data,
   children: data.children.map((c) => {
     if (c.id !== childId) return c
-    const { weeklyMinutes: _, ...rest } = c
-    return minutes ? { ...rest, weeklyMinutes: minutes } : rest
+    const { [key]: _, ...rest } = c
+    return minutes ? { ...rest, [key]: minutes } : rest
   }),
 })
 
@@ -74,7 +94,7 @@ export const formatGroup = (ids: string[], children: Child[]) =>
 /** A therapist name or a child's initials: required and unique among `taken`. */
 export function parseName(text: string, taken: string[], kind: 'therapist' | 'child'): Parsed<string> {
   const value = text.trim()
-  if (!value) return fail(kind === 'therapist' ? 'Scrie numele terapeutului.' : 'Scrie inițialele copilului.')
+  if (!value) return fail(kind === 'therapist' ? 'Scrieți numele terapeutului.' : 'Scrieți inițialele copilului.')
   if (taken.some((t) => norm(t) === norm(value)))
     return fail(kind === 'therapist' ? `Există deja terapeutul „${value}”.` : `Există deja un copil cu inițialele „${value}”.`)
   return { ok: true, value }
@@ -124,7 +144,7 @@ export const renameChild = (data: PlannerData, id: string, initials: string): Pl
   children: data.children.map((c) => (c.id === id ? { ...c, initials } : c)),
 })
 
-/** Drops the child with its compatibilities; groups lose the child and vanish below two members. */
+/** Drops the child with its compatibilities and absences; groups lose the child and vanish below two members. */
 export function removeChild(data: PlannerData, id: string): PlannerData {
   const prune = (groups: string[][]) => groups.map((g) => g.filter((c) => c !== id)).filter((g) => g.length >= 2)
   return {
@@ -132,6 +152,7 @@ export function removeChild(data: PlannerData, id: string): PlannerData {
     children: data.children.filter((c) => c.id !== id),
     compat: data.compat.filter((c) => c.childId !== id),
     groups: { allowed: prune(data.groups.allowed), forbidden: prune(data.groups.forbidden) },
+    ...(data.childAbsences && { childAbsences: data.childAbsences.filter((a) => a.childId !== id) }),
   }
 }
 
