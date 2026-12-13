@@ -32,6 +32,8 @@ interface Props {
   onGenerate: () => void
   /** Optimizează: a proposal that may improve the whole week. Without it the button is not shown. */
   onOptimize?: () => void
+  /** Echilibrează: a proposal that evens out the therapists' hours. Without it the button is not shown. */
+  onBalance?: () => void
   /** "Păstrează terapeutul copilului", shown beside Optimizează (which it applies to) when onKeepTherapist is given. */
   keepTherapist?: boolean
   onKeepTherapist?: (on: boolean) => void
@@ -63,7 +65,7 @@ const CHILD = 'child:'
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onGenerate, onOptimize, keepTherapist, onKeepTherapist, onApprove, onDiscard, onNotify, undoLabel, redoLabel, onUndo, onRedo } = props
+  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onGenerate, onOptimize, onBalance, keepTherapist, onKeepTherapist, onApprove, onDiscard, onNotify, undoLabel, redoLabel, onUndo, onRedo } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -392,6 +394,16 @@ export function Toolbar(props: Props) {
           </>
         ) : (
           <>
+            {onBalance && (
+              <button
+                className="btn"
+                disabled={generating}
+                title="Împarte orele terapeuților mai echilibrat: aceeași parte din normă pentru fiecare și zile apropiate ca durată. Poate da ședința altui terapeut compatibil sau o poate muta în altă zi în care copilul vine oricum."
+                onClick={onBalance}
+              >
+                Echilibrează
+              </button>
+            )}
             {onOptimize && (
               <button
                 className="btn"

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PlannerData, Proposal, ProposalStatus, Week } from '../../model'
 import { moves, placedSessions } from '../../model'
-import { benefits } from './benefits'
+import { balanceLines, benefits } from './benefits'
 
 /** Which proposal status the grid brings forward (the others are dimmed), or none. */
 export type StatusFocus = ProposalStatus | null
@@ -58,14 +58,17 @@ interface Props {
   /** The base week the proposal was made from, and its data: with both, the bar shows what changes before and after. */
   week?: Week
   data?: PlannerData
+  /** After Echilibrează (needs `week` and `data`): each therapist's share of the contract and day spread, before → after. */
+  balance?: boolean
 }
 
 /**
  * The proposal at a glance: three counters (kept, moved, uncovered). Picking one brings those
  * sessions forward in the grid and dims the rest; picking it again shows everything.
  */
-export function ResultsBar({ proposal, focus, onFocus, week, data }: Props) {
+export function ResultsBar({ proposal, focus, onFocus, week, data, balance }: Props) {
   const summary = useMemo(() => (week && data ? benefits(week, data, proposal) : null), [week, data, proposal])
+  const lines = useMemo(() => (balance && week && data ? balanceLines(week, data, proposal) : null), [balance, week, data, proposal])
   // Sessions, not items: the generator can join several items into one session (see moves).
   const placed = placedSessions(proposal).length
   const moved = moves(proposal).size
@@ -73,7 +76,7 @@ export function ResultsBar({ proposal, focus, onFocus, week, data }: Props) {
     status === 'moved' ? moved : status === 'kept' ? placed - moved : proposal.filter((i) => i.status === status).length
   return (
     <section className="results" aria-labelledby="results-title">
-      <h2 className="results__title" id="results-title">Rezultatul generării</h2>
+      <h2 className="results__title" id="results-title">{balance ? 'Rezultatul echilibrării' : 'Rezultatul generării'}</h2>
       <div className="results__tiles" role="group" aria-label="Evidențiază în orar">
         {TILES.map(([status, label, shows]) => {
           const n = count(status)
@@ -112,6 +115,11 @@ export function ResultsBar({ proposal, focus, onFocus, week, data }: Props) {
             <dd>{summary.families}</dd>
           </div>
         </dl>
+      )}
+      {lines && (
+        <ul className="results__loads" aria-label="Partea din normă și diferența dintre zile, pentru fiecare terapeut, înainte → după">
+          {lines.map((line) => <li key={line} className="results__load">{line}</li>)}
+        </ul>
       )}
       <p className="results__hint">
         {focus ? 'Apăsați din nou pe număr pentru a vedea toate ședințele.' : 'Apăsați pe un număr pentru a evidenția acele ședințe în orar.'}

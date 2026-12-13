@@ -4,7 +4,7 @@ import type { ImportResult } from '../excel'
 import {
   addSession, applyImport, approve, checkState, loadState, moveAnyway, placeAnyway, removeSession, resetDemo, saveState, setBlocked, unpin,
 } from './store'
-import { backToUsual, editShared, markAbsent, markAbsentDays, onView, propose, setView } from './weeks'
+import { backToUsual, editShared, markAbsent, markAbsentDays, onView, propose, proposeBalance, setView } from './weeks'
 import { fetchRemote, putRemote, remoteSaver } from './remote'
 import type { SyncStatus } from './remote'
 import type { AppState, DemoName, NewSession, View, Who } from './store'
@@ -119,6 +119,7 @@ export function useAppState() {
     // Generează repairs only what broke; Optimizează may improve the whole week.
     generate: () => undoable(labels.generate, (s) => propose(s)),
     optimize: () => undoable(labels.optimize, (s) => propose(s, true)),
+    balance: () => undoable(labels.balance, proposeBalance),
     setKeepTherapist: (keepTherapist: boolean) => outside((s) => ({ ...s, keepTherapist })),
     approve: () => onScreen(labels.approve, approve),
     // Ticking a child changes what Aprobă applies, not the week: not a step of its own.

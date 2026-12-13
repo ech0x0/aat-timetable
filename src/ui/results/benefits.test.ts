@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { generate } from '../../engine'
 import { demoData, demoWeek } from '../../model'
 import { toggleAbsent } from '../../state'
-import { benefits } from './benefits'
+import { balanceLines, benefits } from './benefits'
 
 describe('benefits', () => {
   it('changes nothing when every session is kept', () => {
@@ -17,5 +17,20 @@ describe('benefits', () => {
     const hit = new Set(demoWeek.sessions.filter((s) => s.therapistId === 'l' && s.day === 1).flatMap((s) => s.childIds))
     expect(hit.size).toBeGreaterThan(0)
     expect(benefits(demoWeek, data, generate(demoWeek, data)).families).toBe(hit.size)
+  })
+})
+
+describe('balanceLines', () => {
+  it('gives each therapist share of the contract and day spread, before → after', () => {
+    // Ș.'s Wednesday 12:00 session (M.B.) goes to L.
+    const proposal = demoWeek.sessions.map((s) =>
+      s.id === 's-2-720'
+        ? { session: { ...s, therapistId: 'l' }, status: 'moved' as const, from: s, reasons: ['balance' as const] }
+        : { session: s, status: 'kept' as const, reasons: [] })
+    expect(balanceLines(demoWeek, demoData, proposal)).toEqual([
+      'A.A.: 43% → 43%, zile 3 h → 3 h',
+      'L.: 56% → 58%, zile 3 h → 3,5 h',
+      'Ș.: 75% → 74%, zile 3 h → 3 h',
+    ])
   })
 })
