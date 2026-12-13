@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react'
-import { CAPS, DAY_NAMES, DAYS } from '../../model'
+import { CAPS, DAY_NAMES, DAYS, DEFAULT_MAX_BLOCK } from '../../model'
 import type { ContractHours, PlannerData, Week } from '../../model'
 import { hours } from '../grid/layout'
 import {
@@ -10,6 +10,7 @@ import {
   formatIntervals,
   isCompat,
   overDailyMax,
+  parseBlockHours,
   parseGroup,
   parseDailyHours,
   parseIntervals,
@@ -196,7 +197,9 @@ function Children({ data, week, onChange }: Props) {
         O celulă goală înseamnă că, în ziua aceea, copilul nu vine. La „Ore/săpt.” scrieți câte ore de terapie trebuie
         să aibă copilul în săptămână (de exemplu 10 sau 7,5); orarul care rămâne sub țintă primește un avertisment. La
         „Max./zi” scrieți câte ore de terapie poate avea copilul cel mult într-o zi (de exemplu 2); generatorul nu
-        depășește această limită.
+        depășește această limită. La „Max. bloc” scrieți, în ore, cel mai lung șir de terapii una după alta, fără
+        pauză, pe care îl poate face copilul (de exemplu 1,5 sau 2); o celulă goală înseamnă {hours(DEFAULT_MAX_BLOCK)} ore.
+        Generatorul nu creează niciodată un bloc mai lung.
       </p>
       {data.children.length > 0 && (
         <div className="ed-scroll">
@@ -209,6 +212,7 @@ function Children({ data, week, onChange }: Props) {
                 ))}
                 <th scope="col" className="ed-col-hours">Ore/săpt.</th>
                 <th scope="col" className="ed-col-hours">Max./zi</th>
+                <th scope="col" className="ed-col-hours">Max. bloc</th>
                 <th scope="col" className="ed-col-action"><span className="sr-only">Acțiuni</span></th>
               </tr>
             </thead>
@@ -263,12 +267,22 @@ function Children({ data, week, onChange }: Props) {
                         />
                       </td>
                       <td>
+                        <Cell
+                          value={c.maxBlockMinutes ? hours(c.maxBlockMinutes) : ''}
+                          label={`${c.initials}, cel mai lung bloc de terapie`}
+                          placeholder={`${hours(DEFAULT_MAX_BLOCK)} h (implicit)`}
+                          describedBy={hint}
+                          parse={parseBlockHours}
+                          onCommit={(minutes) => onChange(setChildMinutes(data, c.id, 'maxBlockMinutes', minutes))}
+                        />
+                      </td>
+                      <td>
                         <RemoveButton id={`ed-del-c-${c.id}`} label={`Șterge copilul ${c.initials}`} onClick={() => setConfirming(c.id)} />
                       </td>
                     </tr>
                     {tooLong.length > 0 && (
                       <tr className="ed-warning">
-                        <td colSpan={9}>
+                        <td colSpan={10}>
                           <ul>
                             {tooLong.map((m) => (
                               <li key={m}>{m}</li>
@@ -279,7 +293,7 @@ function Children({ data, week, onChange }: Props) {
                     )}
                     {confirming === c.id && (
                       <Confirm
-                        cols={9}
+                        cols={10}
                         action="Șterge copilul"
                         message={[
                           `Ștergeți copilul ${c.initials}?`,

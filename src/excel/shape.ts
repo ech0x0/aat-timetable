@@ -22,7 +22,7 @@ export function shapeError(data: unknown, week: unknown): string | null {
     str(t.id) && str(t.name) && (t.contractHours === 6 || t.contractHours === 8) && str(t.specialty) && str(t.room)
   if (!list(data.therapists, therapist)) return 'Lista de terapeuți nu este validă.'
   const target = (m: unknown) => m === undefined || (Number.isInteger(m) && (m as number) > 0 && (m as number) <= 7 * 24 * 60)
-  const child = (c: Obj) => str(c.id) && str(c.initials) && list(c.availability, interval) && target(c.weeklyMinutes) && target(c.dailyMaxMinutes)
+  const child = (c: Obj) => str(c.id) && str(c.initials) && list(c.availability, interval) && target(c.weeklyMinutes) && target(c.dailyMaxMinutes) && target(c.maxBlockMinutes)
   if (!list(data.children, child)) return 'Lista de copii nu este validă.'
   if (!list(data.compat, (p) => str(p.childId) && str(p.therapistId))) return 'Lista de compatibilități nu este validă.'
   const g = data.groups
