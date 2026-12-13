@@ -2901,8 +2901,12 @@ select.ed-cell {
   color: var(--warn-ink);
 }
 
-/* each slot reads like a free cell of the sheet: white, with its button at the end; up to three stack */
-.why-not__nearest {
+/*
+ * each slot reads like a free cell of the sheet: white, with its button at the end; up to three stack.
+ * A long wait's fix in Avertismente (.gap-fix) is the same row, so the two "oricum" actions read as one.
+ */
+.why-not__nearest,
+.gap-fix {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2915,13 +2919,21 @@ select.ed-cell {
   color: var(--ink);
 }
 
-.why-not__nearest-text {
+/* in the warning list it runs the full width of its warning and takes the list's amber frame */
+.gap-fix {
+  margin: var(--space-1) 0;
+  border-color: color-mix(in srgb, var(--moved-line) 45%, transparent);
+}
+
+.why-not__nearest-text,
+.gap-fix__text {
   flex: 1 1 18rem;
   min-inline-size: 0;
 }
 
 /* outlined, never filled: Aprobă stays the one solid action on the page */
-.why-not__place {
+.why-not__place,
+.gap-fix__move {
   border-color: var(--ink-soft);
   font-weight: 700;
 }
