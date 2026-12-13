@@ -194,7 +194,7 @@ function mergeRuns(placed: Session[], ctx: Ctx): Session[] {
       for (const i of chain) week[i] = merged
     }
     for (const i of indices.slice(1)) {
-      const cap = Math.min(...week[i].childIds.map((c) => maxBlock(ctx, c)))
+      const cap = Math.min(...week[i].childIds.map((c) => maxBlock(ctx, c) ?? Infinity))
       if (week[i].start === week[chain.at(-1)!].end && week[i].end - week[chain[0]].start <= cap) chain.push(i)
       else (flush(), (chain = [i]))
     }
@@ -393,7 +393,8 @@ export interface GenerateOptions {
  * which base sessions stay does not depend on their order in the array.
  */
 export function generate(base: Week, data: PlannerData, { optimize = false, keepTherapist = true }: GenerateOptions = {}): Proposal {
-  const ctx = context(data)
+  // A child without a Max. bloc keeps the longest block they have in this week.
+  const ctx = context(data, base.sessions)
   const placed: Session[] = []
   const items = new Map<Session, ProposalItem>()
   const toMove: { s: Session; reasons: ReasonCode[] }[] = []

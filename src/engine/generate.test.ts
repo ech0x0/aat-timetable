@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DAY_END, DAY_START, DAYS, DEFAULT_MAX_BLOCK, demoData, demoWeek, hm, moves, placedSessions } from '../model'
+import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm, moves, placedSessions } from '../model'
 import type { Day, PlannerData, Proposal, Session, Therapist, Week } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import { generate, type GenerateOptions } from './generate'
 import { therapistTotals } from './totals'
-import { context, hardCodes, isHard, validate } from './validate'
+import { childBlocks, context, hardCodes, isHard, maxBlock, validate } from './validate'
 
 const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData => ({
   ...data,
@@ -183,7 +183,7 @@ describe('balancing the therapists', () => {
     for (const day of [0, 1]) expect(p.filter((i) => i.session.day === day).map((i) => i.session.therapistId).sort()).toEqual(['t1', 't2'])
   })
 
-  it('on Demo mic, moves a session at most 60 minutes, the same day and half of the day, to end a wait over 30 minutes, and makes no new long block', () => {
+  it('on Demo mic, moves a session at most 60 minutes, the same day and half of the day, to end a wait over 30 minutes, and makes no block longer than the child already has', () => {
     const p = generate(demoWeek, demoData, { optimize: true })
     checkProposal(demoWeek, p, demoData, { optimize: true })
     const gaps = (w: Week) => validate(w, demoData).filter((v) => v.code === 'childGap').length
@@ -196,9 +196,12 @@ describe('balancing the therapists', () => {
       expect(Math.abs(i.session.start - i.from!.start)).toBeLessThanOrEqual(60)
       expect(i.session.start < hm(13)).toBe(i.from!.start < hm(13))
     }
-    // Every block over a child's Max. bloc was already in the week.
-    const long = (w: Week) => new Set(validate(w, demoData).filter((v) => v.code === 'childLongBlock').map((v) => `${v.childId}|${v.day}`))
-    for (const k of long(weekOf(p))) expect(long(demoWeek).has(k)).toBe(true)
+    // No Max. bloc is set, so each child's cap is their longest block in the base week (at least 60 minutes).
+    const ctx = context(demoData, demoWeek.sessions)
+    for (const c of demoData.children)
+      for (const d of DAYS)
+        for (const b of childBlocks(weekOf(p).sessions, c.id, d))
+          if (b.length > 1) expect(Math.max(...b.map((s) => s.end)) - b[0].start, `${c.id} ${d}`).toBeLessThanOrEqual(maxBlock(ctx, c.id)!)
     const days = (w: Week, c: string) => new Set(w.sessions.filter((s) => s.childIds.includes(c)).map((s) => s.day))
     for (const c of demoData.children) expect([...days(weekOf(p), c.id)].every((d) => days(demoWeek, c.id).has(d))).toBe(true)
   })
@@ -267,7 +270,8 @@ describe('merging back-to-back sessions', () => {
     for (const [data, base] of [[demoData, demoWeek], [demoLargeData, demoLargeWeek]] as const) {
       const p = generate(base, data, { optimize: true })
       checkProposal(base, p, data, { optimize: true })
-      const cap = (s: Session) => Math.min(...s.childIds.map((c) => data.children.find((x) => x.id === c)?.maxBlockMinutes ?? DEFAULT_MAX_BLOCK))
+      const ctx = context(data, base.sessions)
+      const cap = (s: Session) => Math.min(...s.childIds.map((c) => maxBlock(ctx, c)!))
       const week = weekOf(p)
       for (const a of backToBack(week)) {
         const b = week.sessions.find((b) => b !== a && b.therapistId === a.therapistId && b.day === a.day && b.start === a.end)
@@ -291,8 +295,9 @@ describe('merging back-to-back sessions', () => {
     expect(weekOf(generate({ sessions: [s('x', 9), s('y', 9.5)] }, data, { optimize: true })).sessions).toHaveLength(1)
     // Joined where they already were: one session, and for the grid and the counters nothing moved.
     expect(moves(generate({ sessions: [s('x', 9), s('y', 9.5)] }, data, { optimize: true })).size).toBe(0)
-    // Never past the child's Max. bloc: of four half hours in a row, the first three join (90 minutes).
-    const four = weekOf(generate({ sessions: [s('w', 9), s('x', 9.5), s('y', 10), s('z', 10.5)] }, data, { optimize: true })).sessions
+    // Never past the child's Max. bloc: of four half hours in a row, with 90 minutes set, the first three join.
+    const capped = { ...data, children: [{ ...data.children[0], maxBlockMinutes: 90 }] }
+    const four = weekOf(generate({ sessions: [s('w', 9), s('x', 9.5), s('y', 10), s('z', 10.5)] }, capped, { optimize: true })).sessions
     expect(four.map((x) => x.end - x.start)).toEqual([90, 30])
   })
 })

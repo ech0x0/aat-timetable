@@ -1,4 +1,4 @@
-import { DAYS, DEFAULT_MAX_BLOCK, STEP } from '../model/constants'
+import { DAYS, MIN_DEFAULT_BLOCK, STEP } from '../model/constants'
 import type { Child, PlannerData, ReasonCode, Session, Therapist, Violation, Week } from '../model/types'
 import { therapistTotals } from './totals'
 
@@ -38,14 +38,24 @@ export interface Ctx {
   therapists: Map<string, Therapist>
   children: Map<string, Child>
   compat: Set<string>
+  /** Each child's longest block in the base week, in minutes: the Max. bloc of a child without one. Absent: no base week given. */
+  longest?: Map<string, number>
 }
 
-export function context(data: PlannerData): Ctx {
+/** The checking context. With `base` (the week being replanned), a child without a Max. bloc gets their longest block there. */
+export function context(data: PlannerData, base?: Session[]): Ctx {
+  const longest = base && new Map<string, number>()
+  if (longest && base)
+    for (const c of data.children)
+      for (const day of DAYS)
+        for (const b of childBlocks(base, c.id, day))
+          longest.set(c.id, Math.max(longest.get(c.id) ?? 0, span(b)))
   return {
     data,
     therapists: new Map(data.therapists.map((t) => [t.id, t])),
     children: new Map(data.children.map((c) => [c.id, c])),
     compat: new Set(data.compat.map((c) => `${c.childId}|${c.therapistId}`)),
+    ...(longest && { longest }),
   }
 }
 
@@ -121,8 +131,16 @@ export function capCodes(s: Session, others: Session[], ctx: Ctx): ReasonCode[] 
   return out
 }
 
-/** The child's longest continuous block of therapy (Max. bloc), in minutes. */
-export const maxBlock = (ctx: Ctx, childId: string) => ctx.children.get(childId)?.maxBlockMinutes ?? DEFAULT_MAX_BLOCK
+/**
+ * The child's longest continuous block of therapy (Max. bloc), in minutes: the one the coordinator set,
+ * else the child's longest block in the base week, never below MIN_DEFAULT_BLOCK; so the app never makes
+ * a block longer than the child already does. Undefined: none set and no base week (nothing to check).
+ */
+export function maxBlock(ctx: Ctx, childId: string): number | undefined {
+  const set = ctx.children.get(childId)?.maxBlockMinutes
+  if (set !== undefined) return set
+  return ctx.longest && Math.max(MIN_DEFAULT_BLOCK, ctx.longest.get(childId) ?? 0)
+}
 
 /** The child's blocks that day: runs of back-to-back (or overlapping) sessions, each in start order. */
 export function childBlocks(sessions: Session[], childId: string, day: number): Session[][] {
@@ -136,9 +154,11 @@ export function childBlocks(sessions: Session[], childId: string, day: number): 
   return out
 }
 
+/** Minutes from the start of a block to its end. */
+const span = (block: Session[]) => Math.max(...block.map((s) => s.end)) - block[0].start
+
 /** A block of several sessions longer than the child's Max. bloc (one long session alone is just its length). */
-const isLong = (block: Session[], cap: number) =>
-  block.length > 1 && Math.max(...block.map((s) => s.end)) - block[0].start > cap
+const isLong = (block: Session[], cap: number | undefined) => cap !== undefined && block.length > 1 && span(block) > cap
 
 /** Whether `s`, added to `others`, sits in a block longer than one of its children's Max. bloc. */
 const longBlock = (s: Session, others: Session[], ctx: Ctx) =>
@@ -207,7 +227,7 @@ export function validate(week: Week, data: PlannerData): Violation[] {
       if (s.end > end) [prev, end] = [s, s.end]
     }
   }
-  // Long blocks: back-to-back sessions longer than the child's Max. bloc, on the block's last session.
+  // Long blocks: back-to-back sessions longer than the Max. bloc the coordinator set, on the block's last session.
   for (const c of data.children)
     for (const day of DAYS)
       for (const b of childBlocks(week.sessions, c.id, day))

@@ -13,7 +13,7 @@ Source: `src/engine/generate.ts`, `validate.ts`, `explain.ts`, `accept.ts`, `tot
 7. Therapist caps: 6 h contract → 5 h/day, 25 h/week; 8 h contract → 6.5 h/day, 32.5 h/week. Group time counts once.
 8. Child daily maximum ("Max./zi"), if set.
 9. Times stay on the 30-minute grid, 08:00–18:30; a session's length never changes.
-10. No new block longer than the child's "Max. bloc" (default 90 minutes). A block is a run of the child's back-to-back (or overlapping) sessions that day, of any therapist. Neither button makes one: not by re-placing, closing a gap or merging. A block already in the week is left alone, and so is a session put back at its original day and time (the block there was already in the week). One long session alone is not a block over the limit.
+10. No new block longer than the child's "Max. bloc". When the coordinator set none, it is the child's longest block in the week being replanned, and never below 60 minutes: the app never makes a child's block longer than what the child already does. A block is a run of the child's back-to-back (or overlapping) sessions that day, of any therapist. Neither button makes one: not by re-placing, closing a gap or merging. A block already in the week is left alone, and so is a session put back at its original day and time (the block there was already in the week). One long session alone is not a block over the limit.
 
 Pinned sessions (light purple, including ones placed with Plasează oricum) are never checked or moved.
 
@@ -21,7 +21,7 @@ Pinned sessions (light purple, including ones placed with Plasează oricum) are 
 
 - A child waits more than 30 minutes between two sessions on one day.
 - A child gets fewer hours in the week than their weekly target. The generator never adds sessions.
-- A child has back-to-back sessions longer than their Max. bloc ("Bloc prea lung"). Only ones already in the week: the generator never makes a new one (rule 10).
+- A child has back-to-back sessions longer than the Max. bloc the coordinator set ("Bloc prea lung"). Only for children with a Max. bloc set, and only ones already in the week: the generator never makes a new one (rule 10).
 
 Nothing checks therapist breaks any more; pauses are only the blocks the coordinator draws.
 
@@ -75,5 +75,6 @@ Like Generează, with these differences:
 - The joint search stops after 5,000 checks per round; when it does, nothing says so.
 - When two sessions compete for a place in the week, which one stays does not depend on the order they are listed in: by day, then (for a child's daily maximum) the usual therapist, then the earlier start.
 - A split group's children may land at different times or days; the group is not put back together later.
-- Max. bloc can leave a session Neplasată where an earlier version placed it next to the child's other sessions (most often a long session, which now needs a 30-minute break before or after it).
+- Max. bloc can leave a session Neplasată where an earlier version placed it next to the child's other sessions, making a block longer than the child already had (most often a long session, which then needs a 30-minute break before or after it).
+- De ce nu takes the default Max. bloc from the week it is given, with the session at its own slot, unless it is passed the week being replanned.
 - Per-child approval sees only the week, not the data: it links changes by their sessions (same time, same therapist, same child) and their reasons, so it may link more children than strictly needed, never fewer.

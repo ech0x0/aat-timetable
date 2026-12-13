@@ -71,10 +71,12 @@ const cmp = (a: number[], b: number[]) => a.reduce((r, x, i) => r || x - b[i], 0
  * Why an uncovered `session` fits nowhere, per compatible therapist, and the nearest slots that only bend
  * a cap or a child's wait (up to MAX_CANDIDATES, one per therapist and day): same day first, then the fewest and smallest overruns, then closest in time, the
  * session's own therapist first. Never past an absence, a block, an overlap, incompatibility or the child's
- * availability. `week` holds the sessions placed around it. Deterministic.
+ * availability. `week` holds the sessions placed around it. A child without a Max. bloc gets their longest
+ * block in `baseWeek`, the week being replanned (by default `week` with the session at its own slot).
+ * Deterministic.
  */
-export function explainUncovered(session: Session, week: Session[], data: PlannerData): Explanation {
-  const ctx = context(data)
+export function explainUncovered(session: Session, week: Session[], data: PlannerData, baseWeek: Session[] = [...week, session]): Explanation {
+  const ctx = context(data, baseWeek)
   const others = week.filter((o) => o.id !== session.id)
   const dur = session.end - session.start
   const base = unpinned(session)

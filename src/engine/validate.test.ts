@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CAPS, DAYS, demoData, demoWeek, hm, STEP } from '../model'
 import type { PlannerData, Session } from '../model'
 import { generate } from './generate'
-import { validate } from './validate'
+import { context, maxBlock, validate } from './validate'
 
 describe('demo seed', () => {
   it('references known therapists and children, with 30-minute steps', () => {
@@ -36,9 +36,9 @@ describe('demo seed', () => {
 })
 
 describe('validate', () => {
-  it('reports only warnings on the demo week: child gaps (the sheet omits sessions with other therapists) and long blocks', () => {
+  it('reports only child gaps on the demo week (the sheet omits sessions with other therapists)', () => {
     const codes = new Set(validate(demoWeek, demoData).map((v) => v.code))
-    expect([...codes]).toEqual(['childGap', 'childLongBlock'])
+    expect([...codes]).toEqual(['childGap'])
     // Nothing breaks a rule, so the only changes shorten the children's gaps or even out the load.
     const comfort = ['shortenGap', 'balance', 'merged']
     expect(generate(demoWeek, demoData).every((i) => i.status === 'kept' || i.reasons.every((r) => comfort.includes(r)))).toBe(true)
@@ -93,13 +93,22 @@ describe('validate', () => {
     expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(10), hm(11), 'a'))).toEqual(['childGap'])
   })
 
-  it("warns once about back-to-back sessions longer than the child's Max. bloc, on the block's last session", () => {
+  it("warns once about back-to-back sessions longer than the Max. bloc the coordinator set, on the block's last session", () => {
     const week = { sessions: [s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(9), hm(10), 'a')] }
-    expect(validate(week, data)).toEqual([{ code: 'childLongBlock', sessionId: week.sessions[1].id, childId: 'a', day: 2 }])
-    // Within a longer Max. bloc, or one long session alone, is fine.
-    const longer = { ...data, children: data.children.map((c) => (c.id === 'a' ? { ...c, maxBlockMinutes: 120 } : c)) }
-    expect(validate(week, longer)).toEqual([])
-    expect(codes(s('t1', 2, hm(8), hm(10), 'a'))).toEqual([])
+    const capped = (minutes: number) => ({ ...data, children: data.children.map((c) => (c.id === 'a' ? { ...c, maxBlockMinutes: minutes } : c)) })
+    expect(validate(week, capped(90))).toEqual([{ code: 'childLongBlock', sessionId: week.sessions[1].id, childId: 'a', day: 2 }])
+    // None set (the generator then keeps the child's own longest block), a longer one, or one long session alone: fine.
+    expect(validate(week, data)).toEqual([])
+    expect(validate(week, capped(120))).toEqual([])
+    expect(validate({ sessions: [s('t1', 2, hm(8), hm(10), 'a')] }, capped(90))).toEqual([])
+  })
+
+  it("takes a child's Max. bloc from the base week when none is set, never below 60 minutes", () => {
+    const base = [s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(9), hm(10, 30), 'a'), s('t1', 3, hm(8), hm(8, 30), 'b')]
+    const ctx = context(data, base)
+    expect([maxBlock(ctx, 'a'), maxBlock(ctx, 'b'), maxBlock(ctx, 'c')]).toEqual([150, 60, 60])
+    expect(maxBlock(context({ ...data, children: data.children.map((c) => (c.id === 'a' ? { ...c, maxBlockMinutes: 90 } : c)) }, base), 'a')).toBe(90)
+    expect(maxBlock(context(data), 'a')).toBeUndefined()
   })
 })
 
