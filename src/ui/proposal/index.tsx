@@ -42,6 +42,10 @@ const SYNC_MESSAGES: Partial<Record<SyncStatus, string>> = {
   unreadable: 'Orarul de pe server nu a putut fi citit și a rămas neatins; modificările sunt salvate doar în acest browser.',
 }
 
+/** Shown instead of a proposal when Echilibrează finds nothing to change. */
+export const NOTHING_TO_BALANCE =
+  'Echilibrează nu a găsit nicio schimbare care să îmbunătățească orarul fără a încălca regulile obligatorii (de exemplu, terapeuții sunt aproape plini).'
+
 /** How long "Se generează…" shows, so the click visibly does something even though generating is instant. */
 const GENERATE_BEAT_MS = 450
 
@@ -84,8 +88,11 @@ export function Planner() {
     timer.current = window.setTimeout(() => {
       fresh.current = true
       if (kind === 'optimize') app.optimize()
-      else if (kind === 'balance') app.balance()
-      else app.generate()
+      else if (kind === 'generate') app.generate()
+      else if (!app.balance()) {
+        fresh.current = false // no proposal is coming to scroll to
+        show({ text: NOTHING_TO_BALANCE })
+      }
       setGenerating(false)
     }, GENERATE_BEAT_MS)
   }

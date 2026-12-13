@@ -28,9 +28,9 @@ describe('balanceLines', () => {
         ? { session: { ...s, therapistId: 'l' }, status: 'moved' as const, from: s, reasons: ['balance' as const] }
         : { session: s, status: 'kept' as const, reasons: [] })
     expect(balanceLines(demoWeek, demoData, proposal)).toEqual([
-      'A.A.: 43% → 43%, zile 3 h → 3 h',
-      'L.: 56% → 58%, zile 3 h → 3,5 h',
-      'Ș.: 75% → 74%, zile 3 h → 3 h',
+      'A.A.: 43% → 43%, diferența dintre zile 3 h → 3 h',
+      'L.: 56% → 58%, diferența dintre zile 3 h → 3,5 h',
+      'Ș.: 75% → 74%, diferența dintre zile 3 h → 3 h',
     ])
   })
 })
