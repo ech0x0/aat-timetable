@@ -2110,8 +2110,8 @@ select.ed-cell {
   font-weight: 700;
 }
 
-.btn--danger:hover,
-.btn--danger:active {
+.btn--danger:not(:disabled):hover,
+.btn--danger:not(:disabled):active {
   border-color: var(--uncovered-ink);
   background: var(--uncovered-ink);
 }
