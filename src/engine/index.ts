@@ -1,6 +1,5 @@
 export { validate } from './validate'
 export { generate } from './generate'
-export { unneededPauses } from './pauses'
 export { explainUncovered, BENDABLE } from './explain'
 export type { Explanation } from './explain'
 export type { GenerateOptions } from './generate'

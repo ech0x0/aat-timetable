@@ -11,8 +11,8 @@ const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData =
   blocks: [...data.blocks, { therapistId, day, start: DAY_START, end: DAY_END, kind: 'absent' }],
 })
 
-/** Reasons for moving a session that breaks no rule: shorter waits, a fairer load, a therapist's pause, one longer session. */
-const COMFORT = ['shortenGap', 'balance', 'noPause', 'merged']
+/** Reasons for moving a session that breaks no rule: shorter waits, a fairer load, one longer session. */
+const COMFORT = ['shortenGap', 'balance', 'merged']
 const comfortOnly = (item: Proposal[number]) => item.reasons.every((r) => COMFORT.includes(r))
 
 const weekOf = (p: Proposal): Week => ({ sessions: placedSessions(p) })
@@ -217,14 +217,10 @@ describe('balancing the therapists', () => {
     expect(q[0]).toMatchObject({ status: 'moved', session: { start: hm(12) } })
   })
 
-  it('never takes a therapist\'s break away to shorten a wait of 30 minutes or less', () => {
-    // In the large demo, O.V. waits 30 minutes on Tuesday (allowed). Moving that session to F.T.'s Friday used to
-    // shorten it at the cost of F.T. working 5 hours without a break.
-    for (const [data, base] of [[demoData, demoWeek], [demoLargeData, demoLargeWeek]] as const) {
-      const noPause = (w: Week) => new Set(validate(w, data).filter((v) => v.code === 'noPause').map((v) => `${v.therapistId}|${v.day}`))
-      const before = noPause(base)
-      expect([...noPause(weekOf(generate(base, data, { optimize: true })))].filter((k) => !before.has(k))).toEqual([])
-    }
+  it('never moves a session to another day to shorten a wait of 30 minutes or less', () => {
+    // In the large demo, O.V. waits 30 minutes on Tuesday (allowed): that session stays on Tuesday.
+    const p = generate(demoLargeWeek, absent(demoLargeData, 'bi', 0), { optimize: true, keepTherapist: false })
+    expect(p.find((i) => i.session.id === 'cp-1-870' || i.from?.id === 'cp-1-870')!.session.day).toBe(1)
   })
 
     it('leaves pinned sessions with their therapist', () => {
@@ -480,5 +476,71 @@ describe('pinned sessions', () => {
         i.session.start < hm(17) && hm(16) < i.session.end,
     )
     expect(clash).toEqual([])
+  })
+})
+
+describe('child daily maximum and absences (M9)', () => {
+  const withChild = (data: PlannerData, id: string, patch: Partial<PlannerData['children'][number]>): PlannerData => ({
+    ...data,
+    children: data.children.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+  })
+  const childDay = (w: Week, child: string, day: number) =>
+    w.sessions.filter((s) => s.day === day && s.childIds.includes(child)).reduce((a, s) => a + s.end - s.start, 0)
+
+  it('Demo mic, D.B. max 2 h/day and A.S. absent Tuesday: A.S.\'s Tuesday sessions move to other days, valid, no child over the maximum', () => {
+    const data: PlannerData = { ...withChild(demoData, 'db', { dailyMaxMinutes: 120 }), childAbsences: [{ childId: 'as', day: 1 }] }
+    const before = childDay(demoWeek, 'as', 1)
+    expect(before).toBeGreaterThan(0)
+    for (const opts of [{}, { optimize: true }, { optimize: true, keepTherapist: false }]) {
+      const p = generate(demoWeek, data, opts)
+      const w = weekOf(p)
+      expect(validate(w, data).filter((v) => isHard(v.code))).toEqual([])
+      for (const day of DAYS) expect(childDay(w, 'db', day)).toBeLessThanOrEqual(120)
+      expect(childDay(w, 'as', 1)).toBe(0)
+      expect(p.filter((i) => i.status === 'moved' && i.reasons.includes('childAbsent'))).toHaveLength(3)
+    }
+  })
+
+  it('re-places an absent child\'s sessions on other days, the same therapist first', () => {
+    // A.S. has three sessions on Tuesday (A.A., L., Ș.).
+    const data: PlannerData = { ...demoData, childAbsences: [{ childId: 'as', day: 1 }] }
+    const p = generate(demoWeek, data)
+    checkProposal(demoWeek, p, data)
+    const tuesday = p.filter((i) => i.from?.day === 1 && i.from.childIds.includes('as'))
+    expect(tuesday).toHaveLength(3)
+    for (const i of tuesday) {
+      expect(i.reasons[0]).toBe('childAbsent')
+      expect(i.session.day).not.toBe(1)
+    }
+    expect(tuesday.filter((i) => i.session.therapistId === i.from!.therapistId).length).toBeGreaterThanOrEqual(2)
+  })
+
+  it('never goes over a child\'s daily maximum, and leaves uncovered what cannot fit under it', () => {
+    // D.B. has 2 h on Monday (two sessions) and one 2 h session on Wednesday.
+    const data = withChild(demoData, 'db', { dailyMaxMinutes: 60 })
+    for (const opts of [{}, { optimize: true }]) {
+      const p = generate(demoWeek, data, opts)
+      expect(hardViolations(p, data)).toEqual([])
+      for (const day of DAYS) expect(childDay(weekOf(p), 'db', day)).toBeLessThanOrEqual(60)
+      const wed = p.find((i) => i.from?.id === 'l-2-600' || i.session.id === 'l-2-600')!
+      expect(wed.status).toBe('uncovered')
+      expect(wed.reasons[0]).toBe('childDailyCap')
+    }
+  })
+
+  it('keeps a group\'s slot without the absent member and re-places their part alone', () => {
+    // Large demo: A.B. + A.D. on Tuesday 9:00-10:00.
+    const group = demoLargeWeek.sessions.find((s) => s.day === 1 && s.childIds.length === 2 && s.childIds.includes('ad'))!
+    const data: PlannerData = { ...demoLargeData, childAbsences: [{ childId: 'ad', day: 1 }] }
+    const p = generate(demoLargeWeek, data)
+    expect(p).toHaveLength(demoLargeWeek.sessions.length + 1)
+    expect(hardViolations(p, data)).toEqual([])
+    const i = p.findIndex((x) => x.session.id === group.id)
+    expect(p[i]).toEqual({ session: { ...group, childIds: group.childIds.filter((c) => c !== 'ad') }, status: 'kept', reasons: [] })
+    const part = p[i + 1]
+    expect(part.session.childIds).toEqual(['ad'])
+    expect(part.reasons[0]).toBe('childAbsent')
+    if (part.status === 'moved') expect(part.session.day).not.toBe(1)
+    expect(generate(demoLargeWeek, data)).toEqual(p)
   })
 })

@@ -80,6 +80,21 @@ describe('explainUncovered', () => {
     expect(ex.nearest).toBe(ex.candidates[0])
   })
 
+  it('never bends a child\'s daily maximum or absence', () => {
+    // A.S. may get only 1 h a day and is absent Monday; a 1 h A.S. session already sits on Tuesday to Friday.
+    const data: PlannerData = {
+      ...demoData,
+      children: demoData.children.map((c) => (c.id === 'as' ? { ...c, dailyMaxMinutes: 60 } : c)),
+      childAbsences: [{ childId: 'as', day: 0 }],
+    }
+    const week: Session[] = ([1, 2, 3, 4] as Day[]).map((day) => ({ id: `w${day}`, day, start: hm(9), end: hm(10), therapistId: 'aa', childIds: ['as'] }))
+    const s: Session = { id: 'y', day: 0, start: hm(14), end: hm(15), therapistId: 'l', childIds: ['as'] }
+    const ex = explainUncovered(s, week, data)
+    expect(ex.candidates).toEqual([])
+    for (const t of ex.therapists) expect(t.reasons).toContain('childAbsent')
+    expect(explainUncovered({ ...s, day: 1 }, week, data).therapists.every((t) => t.reasons.includes('childDailyCap'))).toBe(true)
+  })
+
   it('never suggests a slot past an absence, a block, an overlap, incompatibility or availability', () => {
     const cases: [PlannerData, Session[]][] = [
       [as14, demoWeek.sessions],

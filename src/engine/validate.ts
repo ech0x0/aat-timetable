@@ -1,19 +1,19 @@
-import { STEP } from '../model/constants'
+import { DAYS, STEP } from '../model/constants'
 import type { Child, PlannerData, ReasonCode, Session, Therapist, Violation, Week } from '../model/types'
-import { pauseOk } from './pauses'
 import { therapistTotals } from './totals'
 
 /** Display and tie-break order of reason codes. */
 export const CODE_ORDER: ReasonCode[] = [
   'incompatible',
   'blocked',
+  'childAbsent',
   'childUnavailable',
   'therapistOverlap',
   'childOverlap',
   'forbiddenGroup',
   'dailyCap',
   'weeklyCap',
-  'noPause',
+  'childDailyCap',
   'childGap',
   'childHours',
   'childWait',
@@ -25,10 +25,10 @@ export const CODE_ORDER: ReasonCode[] = [
 
 /**
  * Soft codes are reported by validate but never make the generator reject a session: it only moves
- * sessions to fix them when nothing else gets worse (closeGaps, makePauses).
+ * sessions to fix them when nothing else gets worse (closeGaps).
  * The source sheet omits sessions with other therapists, so gaps in a base week are expected.
  */
-export const isHard = (code: ReasonCode) => code !== 'childGap' && code !== 'noPause' && code !== 'childHours'
+export const isHard = (code: ReasonCode) => code !== 'childGap' && code !== 'childHours'
 
 export interface Ctx {
   data: PlannerData
@@ -76,6 +76,7 @@ export function sessionViolations(s: Session, others: Session[], ctx: Ctx, allow
   if (ctx.data.blocks.some((b) => b.therapistId === s.therapistId && b.day === s.day && overlaps(b, s)))
     out.push({ ...base, code: 'blocked' })
   for (const c of s.childIds) {
+    if (ctx.data.childAbsences?.some((a) => a.childId === c && a.day === s.day)) out.push({ ...base, code: 'childAbsent', childId: c })
     if (!ctx.compat.has(`${c}|${s.therapistId}`)) out.push({ ...base, code: 'incompatible', childId: c })
     if (!childAvailable(c, s, ctx)) out.push({ ...base, code: 'childUnavailable', childId: c })
   }
@@ -95,14 +96,24 @@ export function sessionViolations(s: Session, others: Session[], ctx: Ctx, allow
   return out
 }
 
+/** Minutes of sessions the child has that day. */
+const childDayMinutes = (sessions: Session[], childId: string, day: number) =>
+  sessions.filter((s) => s.day === day && s.childIds.includes(childId)).reduce((a, s) => a + s.end - s.start, 0)
+
 /** Cap codes the session `s` causes when added to `others` (which are assumed within the caps). */
 export function capCodes(s: Session, others: Session[], ctx: Ctx): ReasonCode[] {
-  const t = ctx.therapists.get(s.therapistId)
-  if (!t) return []
-  const totals = therapistTotals({ sessions: [...others.filter((o) => o.therapistId === t.id), s] }, t)
   const out: ReasonCode[] = []
-  if (totals.dayOver[s.day]) out.push('dailyCap')
-  if (totals.weekOver) out.push('weeklyCap')
+  const t = ctx.therapists.get(s.therapistId)
+  if (t) {
+    const totals = therapistTotals({ sessions: [...others.filter((o) => o.therapistId === t.id), s] }, t)
+    if (totals.dayOver[s.day]) out.push('dailyCap')
+    if (totals.weekOver) out.push('weeklyCap')
+  }
+  const over = (c: string) => {
+    const max = ctx.children.get(c)?.dailyMaxMinutes
+    return max !== undefined && childDayMinutes([...others, s], c, s.day) > max
+  }
+  if (s.childIds.some(over)) out.push('childDailyCap')
   return out
 }
 
@@ -117,7 +128,8 @@ export function hardCodes(s: Session, others: Session[], ctx: Ctx, allowGroups =
 
 /**
  * Checks a week against every constraint: blocked time, therapist overlap, child overlap,
- * child availability, compatibility, daily/weekly caps, therapist pauses, forbidden groups and child gaps over 30 minutes.
+ * child availability, child absences, compatibility, daily/weekly caps, children's daily maximum, forbidden groups and
+ * child gaps over 30 minutes.
  * An empty result means the week is valid.
  */
 export function validate(week: Week, data: PlannerData): Violation[] {
@@ -135,10 +147,14 @@ export function validate(week: Week, data: PlannerData): Violation[] {
       if (over) out.push({ code: 'dailyCap', sessionId: last(daySessions).id, therapistId: t.id, day: daySessions[0].day })
     })
     if (totals.weekOver) out.push({ code: 'weeklyCap', sessionId: last(own).id, therapistId: t.id })
-    // Pauses: one violation per day without room for one, on its last session (like the caps).
-    for (const day of new Set(own.map((s) => s.day))) {
-      const daySessions = own.filter((s) => s.day === day)
-      if (!pauseOk(t.id, day, daySessions, data)) out.push({ code: 'noPause', sessionId: last(daySessions).id, therapistId: t.id, day })
+  }
+  // A child's daily maximum: one violation per day over it, on that day's last session.
+  for (const c of data.children) {
+    if (c.dailyMaxMinutes === undefined) continue
+    for (const day of DAYS) {
+      const list = week.sessions.filter((s) => s.day === day && s.childIds.includes(c.id))
+      if (childDayMinutes(list, c.id, day) > c.dailyMaxMinutes)
+        out.push({ code: 'childDailyCap', sessionId: list.reduce((a, b) => (b.start > a.start ? b : a)).id, childId: c.id, day })
     }
   }
 
