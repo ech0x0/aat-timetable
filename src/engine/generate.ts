@@ -101,7 +101,7 @@ const union = (reasons: ReasonCode[], more: ReasonCode[]): ReasonCode[] => {
 const WARNING_COST = 10_000
 
 /** A child's waiting on one day: every gap minute, plus WARNING_COST for each gap over MAX_GAP (as validate counts them). */
-function waitCost(child: string, day: number, sessions: Session[]): number {
+export function waitCost(child: string, day: number, sessions: Session[]): number {
   const list = sessions.filter((s) => s.day === day && s.childIds.includes(child)).sort((a, b) => a.start - b.start || a.end - b.end)
   let cost = 0
   let end = list[0]?.end ?? 0
@@ -117,7 +117,7 @@ function waitCost(child: string, day: number, sessions: Session[]): number {
 const absentOn = (ctx: Ctx, childId: string, day: Day) => !!ctx.data.childAbsences?.some((a) => a.childId === childId && a.day === day)
 
 /** A session sharing its therapist's time with another one: an approved group, moved only as a whole (never here). */
-const inGroup = (s: Session, week: Session[]) =>
+export const inGroup = (s: Session, week: Session[]) =>
   week.some((o) => o !== s && o.therapistId === s.therapistId && o.day === s.day && overlaps(o, s))
 
 /**

@@ -1,6 +1,7 @@
 import { DAYS } from '../model/constants'
 import { placedSessions } from '../model/session'
-import type { Proposal, ProposalItem, Session } from '../model/types'
+import type { PlannerData, Proposal, ProposalItem, Session } from '../model/types'
+import { therapistTotals } from './totals'
 import { overlaps } from './validate'
 
 /** One child's part of a proposal, for per-child approval (M11). */
@@ -15,7 +16,7 @@ export interface ChildChange {
 }
 
 /** Reasons for moving a session that broke no rule: its old slot still fits, so the move may be refused. */
-const COMFORT = new Set(['shortenGap', 'makeRoom', 'balance', 'merged'])
+const COMFORT = new Set(['shortenGap', 'makeRoom', 'balance', 'balanceDay', 'merged'])
 /** Stands for the changes that apply whatever is ticked: a session that broke a rule cannot go back. */
 const FORCED = ''
 
@@ -80,12 +81,12 @@ function build(base: Session[], proposal: Proposal, on: (i: ProposalItem) => boo
 
 /**
  * Groups the changed children into sets that are approved or refused together. A child is linked to the
- * others of a shared item (a group), to every change that hands sessions between the same therapists or
- * days (the caps), and to any change whose session would clash with theirs if one were applied without
- * the other. Changes to sessions that broke a rule are always applied, so whatever clashes with them is
+ * others of a shared item (a group), to the changes that take minutes from a therapist's day or week
+ * when theirs adds minutes there past the cap, and to any change whose session would clash with theirs if
+ * one were applied without the other. Changes to sessions that broke a rule are always applied, so whatever clashes with them is
  * too. Linking is symmetric (connected components).
  */
-function components(base: Session[], proposal: Proposal) {
+function components(base: Session[], proposal: Proposal, data?: PlannerData) {
   const parent = new Map<string, string>([[FORCED, FORCED]])
   const find = (x: string): string => {
     while (parent.get(x) !== x) x = parent.get(x)!
@@ -101,17 +102,43 @@ function components(base: Session[], proposal: Proposal) {
   }
   const items = proposal.filter(changed)
   for (const i of items) for (const c of kids(i)) if (!parent.has(c)) parent.set(c, c)
-  /** One child of each therapist that gains or loses minutes on a day: those changes go together. */
-  const byTherapist = new Map<string, string>()
+  /**
+   * Per therapist day ('t|d') and week ('t'): the children of the changes that add minutes there, with the
+   * minutes added, and of those that take minutes away, with the minutes taken. A cap can only break where
+   * changes adding minutes are applied without enough taken away: those are linked to the first changes
+   * taking away enough, never to each other alone. With `data`, enough is what the cap needs (nothing when
+   * every minute added fits anyway); without it, every change taking minutes away there.
+   */
+  const gain = new Map<string, string[]>()
+  const loss = new Map<string, [string, number][]>()
+  const added = new Map<string, number>()
   for (const i of items) {
     const [first, ...rest] = kids(i)
     for (const c of rest) union(first, c)
     if (!(i.status === 'moved' && i.reasons.every((r) => COMFORT.has(r)))) union(first, FORCED)
-    if (i.from && (i.from.therapistId !== i.session.therapistId || i.from.day !== i.session.day))
-      for (const t of [i.from.therapistId, i.session.therapistId]) {
-        if (byTherapist.has(t)) union(byTherapist.get(t)!, first)
-        else byTherapist.set(t, first)
-      }
+    if (!i.from || (i.from.therapistId === i.session.therapistId && i.from.day === i.session.day)) continue
+    const net = new Map<string, number>()
+    for (const [s, sign] of [[i.from, -1], [i.session, 1]] as const)
+      for (const k of [`${s.therapistId}|${s.day}`, s.therapistId]) net.set(k, (net.get(k) ?? 0) + sign * (s.end - s.start))
+    for (const [k, m] of net)
+      if (m > 0) (gain.set(k, [...(gain.get(k) ?? []), first]), added.set(k, (added.get(k) ?? 0) + m))
+      else if (m < 0) loss.set(k, [...(loss.get(k) ?? []), [first, -m]])
+  }
+  /** Minutes over the cap of key `k` with every minute added and none taken away; Infinity without data. */
+  const excess = (k: string) => {
+    const [id, day] = k.split('|')
+    const t = data?.therapists.find((x) => x.id === id)
+    if (!t) return Infinity
+    const x = therapistTotals({ sessions: base }, t)
+    return added.get(k)! + (day === undefined ? x.week - x.weekCap : x.days[+day] - x.dayCap)
+  }
+  for (const [k, gains] of gain) {
+    let over = excess(k)
+    for (const [c, m] of loss.get(k) ?? []) {
+      if (over <= 0) break
+      for (const g of gains) union(g, c)
+      over -= m
+    }
   }
   // A clash is fine when it was already in the base week or is in the whole proposal (an approved group).
   const allowed = new Set([...clashes(base), ...clashes(placedSessions(proposal))].map(([, , k]) => k))
@@ -135,9 +162,13 @@ function components(base: Session[], proposal: Proposal) {
   return { find, root, has: (c: string) => c !== FORCED && parent.has(c) }
 }
 
-/** The changes of a proposal, grouped by child, with the child's waiting before and after and the children linked to them. */
-export function changesByChild(base: Session[], proposal: Proposal): ChildChange[] {
-  const { find } = components(base, proposal)
+/**
+ * The changes of a proposal, grouped by child, with the child's waiting before and after and the children
+ * linked to them. Pass the week's `data` (its blocks and therapists) so changes that only move load
+ * between therapists are linked only where a cap needs it; without it they are linked by therapist.
+ */
+export function changesByChild(base: Session[], proposal: Proposal, data?: PlannerData): ChildChange[] {
+  const { find } = components(base, proposal, data)
   const byChild = new Map<string, Proposal>()
   for (const i of proposal.filter(changed)) for (const c of kids(i)) byChild.set(c, [...(byChild.get(c) ?? []), i])
   const after = placedSessions(proposal)
@@ -153,10 +184,10 @@ export function changesByChild(base: Session[], proposal: Proposal): ChildChange
  * The proposal with only the changes of `accepted` children; every other child's sessions stay as in
  * `base`. A child linked to an accepted one (changesByChild) is applied too, and so are changes to
  * sessions that broke a rule, which cannot go back, so the result never breaks a hard rule the whole
- * proposal does not.
+ * proposal does not. Pass the same `data` as to changesByChild.
  */
-export function applyAccepted(base: Session[], proposal: Proposal, accepted: Set<string>): Proposal {
-  const { find, root, has } = components(base, proposal)
+export function applyAccepted(base: Session[], proposal: Proposal, accepted: Set<string>, data?: PlannerData): Proposal {
+  const { find, root, has } = components(base, proposal, data)
   const on = new Set([FORCED, ...[...accepted].filter(has).map(find)])
   return build(base, proposal, (i) => on.has(root(i))).items
 }
