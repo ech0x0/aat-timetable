@@ -7,7 +7,7 @@ import type { Day, PlannerData, Week } from '../../model'
 import { hasPause } from '../../state'
 import type { DemoName, View } from '../../state'
 import { ImportDialog } from './ImportDialog'
-import { absenceDays, isDemoData, saveBlob, today } from './helpers'
+import { absenceDays, saveBlob, today } from './helpers'
 import { planImport } from './importPlan'
 import type { ImportPlan } from './importPlan'
 
@@ -106,7 +106,7 @@ export function Toolbar(props: Props) {
   }
   function resetDemo(which: DemoName) {
     // A demo replaces everything; the toast can undo it, but only until the next action.
-    if (!isDemoData(data) && !window.confirm('Datele demonstrative vor înlocui terapeuții, copiii, regulile și orarul actual. Continuați?')) return
+    if (!window.confirm('Datele demonstrative vor înlocui terapeuții, copiii, regulile și orarul actual. Continuați?')) return
     onResetDemo(which)
   }
   const fileRef = useRef<HTMLInputElement>(null)

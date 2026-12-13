@@ -1,13 +1,4 @@
-import { demoData } from '../../model'
-import type { Day, PlannerData } from '../../model'
-import { demoLargeData } from '../../model/demoLarge'
-
-// The people and rules, which both weeks share; blocks and sessions change with every absence and are left out.
-const shared = (d: PlannerData) => JSON.stringify([d.therapists, d.children, d.compat, d.groups])
-const DEMOS = [demoData, demoLargeData].map(shared)
-
-/** True when the therapists, children, compatibilities and groups are one of the built-in demos, unchanged. */
-export const isDemoData = (data: PlannerData) => DEMOS.includes(shared(data))
+import type { Day } from '../../model'
 
 /**
  * What the absence button does with the picked days: when every one is already absent it clears them all,

@@ -10,7 +10,7 @@ export const REASONS: Record<ReasonCode, string> = {
   dailyCap: 'S-ar depăși limita zilnică de ore a terapeutului.',
   weeklyCap: 'S-ar depăși limita săptămânală de ore a terapeutului.',
   noPause:
-    'Pauza terapeutului: fie lucrează 5 ore sau mai mult fără o pauză de 30 de minute, fie nu are loc între 11:00 și 15:00 pentru pauza din acea zi. Generează o mută ședința doar dacă asta nu lasă ședințe neacoperite și nu lungește așteptarea copiilor între ședințe (avertisment, nu blochează).',
+    'Pauza terapeutului: fie lucrează 5 ore sau mai mult fără o pauză de 30 de minute, fie nu are loc între 11:00 și 15:00 pentru pauza din acea zi. Generează o mută ședința doar dacă asta nu lasă ședințe neplasate și nu lungește așteptarea copiilor între ședințe (avertisment, nu blochează).',
   forbiddenGroup: 'Copiii din grup nu au voie să lucreze împreună.',
   childGap: 'Copilul așteaptă peste 30 de minute între ședințe (avertisment, nu blochează).',
   childHours: 'Copilul are în săptămână mai puține ore decât ținta lui (avertisment, nu blochează).',
