@@ -239,54 +239,13 @@ textarea {
 }
 
 /*
- * From 60rem the page is a 12-column grid, so the short pieces above the timetable share lines and
- * the first therapist starts on the first screen. The closed sections under the results (the
- * all-placed line, Avertismente, Mesaje de trimis) split one line equally, and
- * the child picker shares a line with the legend. Everything else spans the page. Opening a section
- * grows its own column downward; nothing beside it moves.
+ * One column at every width: each panel spans the page, one under another, so an open section
+ * (Neplasate, Avertismente, Mesaje de trimis) always has the whole width. From 60rem the blocks sit
+ * a step closer, so the first therapist comes up sooner.
  */
 @media (min-width: 60rem) {
   .page {
-    --strip: 12;
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    align-items: start;
     gap: var(--space-3);
-  }
-
-  .page > * {
-    grid-column: 1 / -1;
-    min-inline-size: 0;
-  }
-
-  /* how many closed sections share the line: they are adjacent siblings, so count the chain */
-  .page:has(> :is(.uncovered--ok, .warnings) + .warnings) {
-    --strip: 6;
-  }
-
-  .page:has(> :is(.uncovered--ok, .warnings) + .warnings + .warnings) {
-    --strip: 4;
-  }
-
-  .page > :is(.uncovered--ok, .warnings) {
-    grid-column: span var(--strip);
-  }
-
-  /* while all are closed they stand equally tall, even when one summary wraps */
-  .page:not(:has(> .warnings[open])) > :is(.uncovered--ok, .warnings) {
-    align-self: stretch;
-  }
-
-  /* nothing picked: the picker takes the first third, the legend the rest, behind a divider */
-  .page > .child-filter:not(:has(.child-filter__days)) {
-    grid-column: 1 / span 4;
-  }
-
-  .page > .child-filter:not(:has(.child-filter__days)) + .legend {
-    grid-column: 5 / -1;
-    align-self: center;
-    padding-inline-start: var(--space-4);
-    border-inline-start: 1px solid var(--chrome-line);
   }
 }
 
@@ -2571,7 +2530,7 @@ select.ed-cell {
   background: var(--selection);
 }
 
-/* summary-sized, so it stands level with the closed sections beside it */
+/* summary-sized, one slim line like the closed sections under it */
 .uncovered--ok .uncovered__title {
   margin: 0;
   color: var(--accent-hover);
