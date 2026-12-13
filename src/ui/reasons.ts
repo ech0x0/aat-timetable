@@ -20,8 +20,8 @@ export const REASONS: Record<ReasonCode, string> = {
   childWait: 'Singurele intervale libere ar lăsa copilul să aștepte peste 30 de minute între ședințe; vizita trebuie să rămână continuă.',
   noFreeSlot: 'Nu există niciun interval liber potrivit în săptămână.',
   balance: 'Ședința a trecut la alt terapeut compatibil, la aceeași oră, ca orele să fie împărțite echilibrat.',
-  makeRoom: 'Ședința a fost mutată puțin (cel mult o oră, în aceeași parte a zilei) ca să facă loc altui copil, care altfel ar fi așteptat peste 30 de minute.',
-  balanceDay: 'Ședința a fost mutată în altă zi în care copilul vine oricum, cu același terapeut și la o oră apropiată, ca zilele terapeutului să fie mai echilibrate.',
+  makeRoom: 'Ședința a fost mutată ca să facă loc altui copil, care altfel ar fi așteptat peste 30 de minute.',
+  balanceDay: 'Ședința a fost mutată în altă zi în care copilul vine oricum, ca zilele terapeutului să fie mai echilibrate.',
   shortenGap: 'Ședința a fost mutată lângă celelalte ședințe ale copilului, ca să nu aștepte mult între ele.',
   merged: 'Ședința a fost unită cu cea care urmează imediat, cu același copil și același terapeut, într-o singură ședință mai lungă.',
 }
@@ -50,4 +50,10 @@ export const REASON_TAGS: Record<ReasonCode, string> = {
   balanceDay: 'Zi echilibrată',
   shortenGap: 'Așteptare scurtată',
   merged: 'Unită',
+}
+
+/** On a moved session, a warning code says what the move fixed, not what is wrong. */
+export const MOVED_REASONS: Partial<Record<ReasonCode, string>> = {
+  childLongBlock: 'Ședința a fost mutată sau scurtată ca blocul copilului să nu depășească durata maximă fără pauză.',
+  childHours: 'Ședința a fost prelungită ca copilul să se apropie de ținta lui de ore pe săptămână.',
 }

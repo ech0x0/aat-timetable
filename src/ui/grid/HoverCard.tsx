@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ReasonCode } from '../../model'
-import { REASONS, REASON_TAGS } from '../reasons'
+import { MOVED_REASONS, REASONS, REASON_TAGS } from '../reasons'
 
 export interface CardInfo {
   /** The session as written in the cell: "9.00-10.00 D.B.". */
@@ -70,7 +70,7 @@ export function HoverCard({ info, rect }: { info: CardInfo; rect: DOMRect }) {
         <ul className="hovercard__reasons">
           {info.reasons.map((r) => (
             <li key={r}>
-              <span className="chip">{REASON_TAGS[r]}</span> {REASONS[r]}
+              <span className="chip">{REASON_TAGS[r]}</span> {(info.status === 'moved' && MOVED_REASONS[r]) || REASONS[r]}
             </li>
           ))}
         </ul>
