@@ -24,3 +24,18 @@ export function saveBlob(blob: Blob, name: string) {
   a.click()
   URL.revokeObjectURL(url)
 }
+
+type Keys = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'> & { target: EventTarget | null }
+
+/**
+ * What a key press asks of the history: Ctrl+Z (⌘Z) undoes, Ctrl+Y and Ctrl+Shift+Z redo. Null while typing
+ * (in a field, a list or editable text, which keep their own undo) or inside a dialog.
+ */
+export function historyKey(e: Keys): 'undo' | 'redo' | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return null
+  const el = e.target as { isContentEditable?: boolean; closest?: (selector: string) => unknown } | null
+  if (el?.isContentEditable || el?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"]), dialog')) return null
+  const key = e.key.toLowerCase()
+  if (key === 'z') return e.shiftKey ? 'redo' : 'undo'
+  return key === 'y' && !e.shiftKey ? 'redo' : null
+}

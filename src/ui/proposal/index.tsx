@@ -95,7 +95,7 @@ export function Planner() {
         {
           label: 'Anulează',
           run: () => {
-            if (!app.undo(rec)) show({ tone: 'error', text: 'Nu se mai poate anula: orarul s-a schimbat între timp.' })
+            if (!app.undoRecord(rec)) show({ tone: 'error', text: 'Nu se mai poate anula: orarul s-a schimbat între timp.' })
           },
         },
       ],
@@ -212,6 +212,10 @@ export function Planner() {
           withUndo(app.discard(), 'Ați renunțat la propunere.')
         }}
         onNotify={show}
+        undoLabel={app.undoLabel}
+        redoLabel={app.redoLabel}
+        onUndo={app.undo}
+        onRedo={app.redo}
       />
       <nav className="tabs" aria-label="Secțiuni">
         {/* The grid remounts on its tab, so an old "Arată în orar" request must not scroll it again. */}

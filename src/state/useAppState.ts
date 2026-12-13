@@ -8,11 +8,14 @@ import { backToUsual, editShared, markAbsent, markAbsentDays, onView, propose, s
 import { fetchRemote, putRemote, remoteSaver } from './remote'
 import type { SyncStatus } from './remote'
 import type { AppState, DemoName, NewSession, View, Who } from './store'
+import { commit, redo, replace, startHistory, undo, undoStep } from './history'
+import type { History } from './history'
+import { labels } from './labels'
 
-/** What an undoable action changed: undo() puts `before` back only while the state is still `after`. */
+/** What an undoable action changed: the history before and after it (the same when it changed nothing). */
 export interface UndoRecord {
-  before: AppState
-  after: AppState
+  before: History
+  after: History
 }
 
 /**
@@ -20,8 +23,8 @@ export interface UndoRecord {
  * latest queued state (which may be newer than the last render) and, in StrictMode, twice: it
  * recomputes only for a different input, so `rec` always names the states React stores.
  */
-export function recordingUpdater(f: (s: AppState) => AppState, rec: Partial<UndoRecord>) {
-  return (s: AppState): AppState => {
+export function recordingUpdater<T>(f: (s: T) => T, rec: Partial<{ before: T; after: T }>) {
+  return (s: T): T => {
     if (rec.before !== s || !rec.after) {
       rec.before = s
       rec.after = f(s)
@@ -35,7 +38,8 @@ export function recordingUpdater(f: (s: AppState) => AppState, rec: Partial<Undo
  * there, to the shared copy every browser loads.
  */
 export function useAppState() {
-  const [state, setState] = useState(loadState)
+  const [history, setHistory] = useState(() => startHistory(loadState()))
+  const state = history.state
   const [sync, setSync] = useState<SyncStatus>('loading')
   const [remote] = useState(() => remoteSaver(putRemote, setSync))
   // Set once the server's copy is loaded (or seeded from this browser); until then nothing is sent.
@@ -44,13 +48,13 @@ export function useAppState() {
     saveState(state)
     if (shared.current) remote.save(state)
   }, [state, remote])
-  // The latest rendered state, for undo buttons created by an earlier render (a toast's).
-  const current = useRef(state)
+  // The latest rendered history, for undo buttons created by an earlier render (a toast's).
+  const current = useRef(history)
   useEffect(() => {
-    current.current = state
-  }, [state])
+    current.current = history
+  }, [history])
 
-  // The server's copy replaces this browser's; an empty server is seeded from it.
+  // The server's copy replaces this browser's, and clears the history; an empty server is seeded from it.
   // shortcut: an edit made in the moment before the server answers is replaced; fine while loading takes ms.
   useEffect(() => {
     let live = true
@@ -58,14 +62,14 @@ export function useAppState() {
       if (!live) return
       if (r === 'none' || r === 'offline') return setSync(r === 'none' ? 'local' : 'offline')
       shared.current = true
-      if (r.state === null) return remote.save(current.current)
+      if (r.state === null) return remote.save(current.current.state)
       const loaded = checkState(r.state)
       if (!loaded) {
         shared.current = false // never overwrite a copy we cannot read
         return setSync('unreadable')
       }
       remote.loaded(r.version, loaded)
-      setState(loaded)
+      setHistory(startHistory(loaded))
       setSync('synced')
     })
     return () => {
@@ -73,46 +77,65 @@ export function useAppState() {
     }
   }, [remote])
 
-  // Each undoable action returns its own record, so a toast can only take back its own action.
+  // Each undoable action is one history step and returns its own record, so a toast can only take back its own step.
   // The record is filled when React runs the updater, before any toast button can be clicked.
-  const undoable = (f: (s: AppState) => AppState): UndoRecord => {
+  // `label` names the step from the state before it, for the titles of Anulează and Refă.
+  const undoable = (label: string | ((s: AppState) => string), f: (s: AppState) => AppState): UndoRecord => {
     const rec: Partial<UndoRecord> = {}
-    setState(recordingUpdater(f, rec))
+    setHistory(recordingUpdater((h: History) => commit(h, f(h.state), typeof label === 'string' ? label : label(h.state)), rec))
     return rec as UndoRecord
   }
+  // Not a step: undo and redo leave it alone.
+  const outside = (f: (s: AppState) => AppState) => setHistory((h) => replace(h, f(h.state)))
 
   // Week actions run on the week on screen (see weeks.ts). Any edit makes the open proposal stale, so it is dropped.
-  const onScreen = (f: (s: AppState) => AppState) => undoable((s) => onView(s, f))
+  const onScreen = (label: string | ((s: AppState) => string), f: (s: AppState) => AppState) =>
+    undoable(label, (s) => onView(s, f))
 
   return {
     state,
     sync,
-    toggleAbsent: (who: Who, day: Day) => undoable((s) => markAbsent(s, who, day)),
-    toggleAbsentDays: (who: Who, days: Day[]) => undoable((s) => markAbsentDays(s, who, days)),
-    setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind?: 'roșu' | 'pauză') =>
-      onScreen((s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked, kind), proposal: null })),
-    addSession: (n: NewSession) => onScreen((s) => ({ ...s, week: addSession(s.week, n).week, proposal: null })),
-    removeSession: (id: string) => onScreen((s) => ({ ...s, week: removeSession(s.week, id), proposal: null })),
-    unpin: (id: string) => onScreen((s) => ({ ...s, week: unpin(s.week, id), proposal: null })),
+    /** The titles' names of the step Anulează would take back and the one Refă would put back, or null. */
+    undoLabel: history.past.at(-1)?.label ?? null,
+    redoLabel: history.future[0]?.label ?? null,
+    undo: () => setHistory(undo),
+    redo: () => setHistory(redo),
+    toggleAbsent: (who: Who, day: Day) => undoable((s) => labels.absence(s, who, [day]), (s) => markAbsent(s, who, day)),
+    toggleAbsentDays: (who: Who, days: Day[]) => undoable((s) => labels.absence(s, who, days), (s) => markAbsentDays(s, who, days)),
+    setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind: 'roșu' | 'pauză' = 'roșu') =>
+      onScreen(
+        (s) => labels.block(s, therapistId, day, start, end, blocked, kind),
+        (s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked, kind), proposal: null }),
+      ),
+    addSession: (n: NewSession) => onScreen((s) => labels.addSession(s, n), (s) => ({ ...s, week: addSession(s.week, n).week, proposal: null })),
+    removeSession: (id: string) => onScreen((s) => labels.removeSession(s, id), (s) => ({ ...s, week: removeSession(s.week, id), proposal: null })),
+    unpin: (id: string) => onScreen((s) => labels.unpin(s, id), (s) => ({ ...s, week: unpin(s.week, id), proposal: null })),
     // Keeps the open proposal: it is patched to show the placed session as kept.
-    placeAnyway: (id: string, at: Session) => onScreen((s) => placeAnyway(s, id, at)),
-    editData: (data: PlannerData) => setState((s) => editShared(s, data)),
+    placeAnyway: (id: string, at: Session) => onScreen((s) => labels.placeAnyway(s, at), (s) => placeAnyway(s, id, at)),
+    editData: (data: PlannerData) => undoable(labels.editData, (s) => editShared(s, data)),
     // Generează repairs only what broke; Optimizează may improve the whole week.
-    generate: () => setState((s) => propose(s)),
-    optimize: () => setState((s) => propose(s, true)),
-    setKeepTherapist: (keepTherapist: boolean) => setState((s) => ({ ...s, keepTherapist })),
-    approve: () => onScreen(approve),
-    discard: () => undoable((s) => ({ ...s, proposal: null })),
-    setView: (view: View) => undoable((s) => setView(s, view)),
-    backToUsual: () => undoable(backToUsual),
+    generate: () => undoable(labels.generate, (s) => propose(s)),
+    optimize: () => undoable(labels.optimize, (s) => propose(s, true)),
+    setKeepTherapist: (keepTherapist: boolean) => outside((s) => ({ ...s, keepTherapist })),
+    approve: () => onScreen(labels.approve, approve),
+    discard: () => undoable(labels.discard, (s) => ({ ...s, proposal: null })),
+    setView: (view: View) => undoable(labels.setView(view), (s) => setView(s, view)),
+    backToUsual: () => undoable(labels.backToUsual, backToUsual),
     // A preference, not data: loading other data keeps it.
-    importResult: (result: ImportResult) => undoable((s) => ({ ...applyImport(result), keepTherapist: s.keepTherapist })),
-    resetDemo: (which: DemoName) => undoable((s) => ({ ...resetDemo(which), keepTherapist: s.keepTherapist })),
-    dismissImportWarnings: () => setState((s) => ({ ...s, importWarnings: [] })),
-    /** Reverts the action that made `rec` if nothing has changed since; returns whether it did. */
-    undo: (rec: UndoRecord) => {
-      if (!rec.after || current.current !== rec.after) return false
-      setState(rec.before)
+    importResult: (result: ImportResult) =>
+      undoable(labels.importResult, (s) => ({ ...applyImport(result), keepTherapist: s.keepTherapist })),
+    resetDemo: (which: DemoName) => undoable(labels.resetDemo(which), (s) => ({ ...resetDemo(which), keepTherapist: s.keepTherapist })),
+    dismissImportWarnings: () => outside((s) => ({ ...s, importWarnings: [] })),
+    /**
+     * Takes back the step that made `rec` while it is still the newest one (an action that changed nothing
+     * needs no undoing); returns whether it could.
+     */
+    undoRecord: (rec: UndoRecord) => {
+      if (!rec.after) return false
+      if (rec.after === rec.before) return true
+      const step = rec.after.past.at(-1)!
+      if (!undoStep(current.current, step)) return false
+      setHistory((h) => undoStep(h, step) ?? h)
       return true
     },
   }
