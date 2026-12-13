@@ -48,7 +48,7 @@ describe('Echilibrează', () => {
   )
 
   it('sits beside Optimizează and explains itself; with a proposal open, Păstrează terapeutul copilului is hidden', () => {
-    expect(html(false)).toMatch(/title="Împarte orele terapeuților mai echilibrat: [^"]*">Echilibrează<\/button><button[^>]*>Optimizează/)
+    expect(html(false)).toMatch(/title="Împarte orele terapeuților mai echilibrat și rezolvă avertismentele: [^"]*">Echilibrează<\/button><button[^>]*>Optimizează/)
     expect(html(true)).not.toMatch(/Echilibrează|Păstrează terapeutul copilului/)
   })
 })
