@@ -1,4 +1,4 @@
-# Generator rules (as the code behaves, after M14)
+# Generator rules (as the code behaves, after M15)
 
 Source: `src/engine/generate.ts`, `validate.ts`, `explain.ts`, `accept.ts`, `gaps.ts`, `balance.ts`, `totals.ts`. Audited 2026-12-13.
 
@@ -12,7 +12,7 @@ Source: `src/engine/generate.ts`, `validate.ts`, `explain.ts`, `accept.ts`, `gap
 6. A child is never in two places at once; a therapist never has two sessions at once, unless together they form an approved group.
 7. Therapist caps: 6 h contract → 5 h/day, 25 h/week; 8 h contract → 6.5 h/day, 32.5 h/week. Group time counts once.
 8. Child daily maximum ("Max./zi"), if set.
-9. Times stay on the 30-minute grid, 08:00–18:30; a session's length never changes.
+9. Times stay on the 30-minute grid, 08:00–18:30; a session's length never changes, except that Echilibrează may lengthen a session of a child under their weekly hours (section 4d).
 10. No new block longer than the child's "Max. bloc". When the coordinator set none, it is the child's longest block in the week being replanned, and never below 60 minutes: the app never makes a child's block longer than what the child already does. A block is a run of the child's back-to-back (or overlapping) sessions that day, of any therapist. Neither button makes one: not by re-placing, closing a gap or merging. A block already in the week is left alone, and so is a session put back at its original day and time (the block there was already in the week). One long session alone is not a block over the limit.
 
 Pinned sessions (light purple, including ones placed with Plasează oricum) are never checked or moved.
@@ -52,9 +52,10 @@ Like Generează, with these differences:
 - Any non-pinned, non-group session may also move, but only to end a child's wait over 30 minutes. A shorter gap is rest and stays. The move is at most 60 minutes from where the session was, on the same day, and in the same half of the day (starting before 13:00, or from 13:00 on). A week where no child waits over 30 minutes is left as it is.
 - When no such move of the waiting child's own sessions (one, or two together) ends a wait over 30 minutes, one other child's session that stands in the way (same therapist, same time) may move to make room ("Loc făcut"), by the same limits: at most 60 minutes, the same day and half of the day, with its own therapist, within every child's Max. bloc. Pinned sessions and groups never make room, and neither do re-placed sessions. It is accepted only if the wait ends and no child of a moved session waits longer; less waiting first, then fewer and smaller moves. Example (Demo mic): M.N. 10:00 → 9:00 with Ș. on Wednesday lets M.B.'s 9:00–10:00 and 12:00–12:30 become 10:00–11:00 and 11:00–11:30 (then joined into one session).
 - **Păstrează terapeutul copilului on (default):** a session keeps its therapist; there is no load balancing. Only broken sessions may change therapist.
-- **Off:** any session may go to another compatible therapist at the same time to even out hours. On Demo mare this moves nothing, and rightly: the therapists are 84–96% full, only 2 of the 180 possible hand-overs at the same time find the other therapist free, and both would fill G.V. to 100%, which is less even, not more.
+- **Off:** any session may go to another compatible therapist at the same time to even out hours, but only when that narrows the gap between the two therapists' shares of their weekly cap by at least 1 point: an even swap that only trades their percentages is no move. On Demo mare this moves nothing, and rightly: the therapists are 84–96% full, only 2 of the 180 possible hand-overs at the same time find the other therapist free, and both would fill G.V. to 100%, which is less even, not more.
 - Back-to-back sessions with the same therapist and children are merged into one, only up to the child's Max. bloc; a longer run is merged in parts that fit.
 - Never made worse: hard rules, the children's waiting, the number of days a child comes, pins and groups.
+- Each child's changes (as per-child approval links them, section 4b) must improve the week alone: less waiting (and, with the checkbox off, a more even load). A set that does not is dropped from the proposal. So approving only some children never leaves a half-done change that the next Optimizează undoes (no session flips between two therapists from one run to the next). Merges alone stay.
 
 ## 4b. Per-child approval (after Optimizează or Echilibrează)
 
@@ -63,6 +64,7 @@ Like Generează, with these differences:
 - A session moved to make room and the child it made room for share one checkbox: either alone would put two sessions at the same time with one therapist.
 - A change to a session that broke a rule (an absence, a block) cannot go back, so it is always applied, and so is any change it depends on.
 - The result never breaks a hard rule that the whole proposal does not.
+- Every checkbox, applied alone, improves the week (sections 4 and 4d): a repeated Optimizează or Echilibrează never undoes what was approved. Approving every child, the next run moves nothing more; approving one child per run, the runs end after about one run per child the first proposal changed.
 
 
 ## 4c. Bigger fixes for the waits left (Avertismente)
@@ -73,20 +75,19 @@ Like Generează, with these differences:
 - Smallest: fewest broken limits, then fewest minutes moved (another day counts as 24 h per day), then fewest moves, then the earliest slots. Deterministic. A day with no such fix gets none.
 - Mută oricum applies it as pinned sessions. Example (Demo mic, after Optimizează): D.C. on Thursday, 8:00–10:00 with A.A. and 14:30–16:00 with Ș.
 
-## 4d. Echilibrează (evens out the therapists' load)
+## 4d. Echilibrează (does everything: waits, warnings, then balance)
 
-- Goal: every therapist near the same share of their weekly contract cap, and each therapist's days close together. A therapist's day spread is their longest day minus their shortest, counting only days they work.
-- Imbalance: for each therapist, the share points off the team's mean, squared, plus 8 × their day spread in hours, squared. The team is the therapists with sessions in the week; only they take sessions.
-- Moves, in this order of preference:
-  1. another compatible therapist who already works with the child that week, same day and time ("Echilibrare");
-  2. the same therapist, on another day the child already comes, starting within 60 minutes of the session's original time ("Zi echilibrată");
-  3. any other compatible therapist, same day and time ("Echilibrare").
-  The compatibility list is the only requirement; a familiar therapist is a preference.
-- Step by step, the move that lowers the imbalance most is made, from the first kind that has one. When no single move lowers it, two moves together may (the lower kind first): a day often evens out only when one session leaves it and another comes. A move is made only if it lowers the imbalance.
-- Every hard rule holds (section 1: blocks, caps, availability, Max./zi, Max. bloc). No child waits longer on any day, counting every gap minute; so there is no new wait over 30 minutes either. Pinned sessions and groups stay where they are, and nothing joins a group.
-- Deterministic. Sessions left Neplasate stay Neplasate.
+- First what Optimizează does (section 4, keeping each child's therapist), then everything a move can fix, then the therapists' load.
+- Cost, in order: hard rules (never broken; pins never move); warnings, as few as possible (a wait over 30 minutes, a block over Max. bloc, a child under their weekly hours); then the minutes children still lack of their weekly hours, and the waiting a child has on a day beyond what they had there before; then the balance; then the fewest and smallest changes.
+- Balance: for each therapist, the share points off the team's mean, squared, plus 8 × their day spread in hours, squared. A therapist's day spread is their longest day minus their shortest, counting only days they work. The team is the therapists with sessions in the week; only they take sessions.
+- Changes cost: each moved session, plus its shift and added length; another therapist costs more (an even swap never pays), one the child has not worked with that week more still; another day a little more.
+- Moves, with no gentle limits: any non-pinned, non-group session may go to any time, either half of the day, on any day the child already comes (never a new day for the family), with any compatible therapist. One other session may move anywhere to make room for it ("Loc făcut"), and that is how two sessions swap. A session of a child under their weekly hours ("Sub ținta de ore") may grow by 30 minutes at either end, never longer than the child's Max. bloc.
+- Search: the best move (one session, or two where one makes room) while one lowers the cost; then, from a fixed seed, a few sessions are moved to random valid slots and the search runs again, keeping the best week found (at most 20 such rounds, stopping after 4 without a better week). Deterministic.
+- Every hard rule holds, checked like validate for every move made. No block over Max. bloc is made or made longer; one that is there may be split ("Bloc prea lung"). Pinned sessions and groups stay where they are, and nothing joins a group.
+- Each change says why: "Așteptare scurtată" (its child waits less), "Bloc prea lung" (its child's long block is split), "Sub ținta de ore" (longer), "Echilibrare" (another therapist), "Zi echilibrată" (another day), "Loc făcut" (moved out of the way of another change).
+- Each child's changes must lower the cost alone (as in section 4); a set that does not is dropped. Sessions left Neplasate stay Neplasate.
 - Approved per child, as after Optimizează (section 4b).
-- Demo mic: shares 43%, 56%, 75% become 58%, 58%, 58%; the largest day spread goes from 3 h to 2 h; 9 sessions move, 8 of them to another therapist. Demo mare stays as it is: the therapists are 84–96% full, only 2 of the 180 hand-overs at the same time are free (both would fill G.V. to 100%), and no day move keeps every rule.
+- Demo mic: the 5 waits over 30 minutes (D.C. Thursday included) go; shares 43%, 56%, 75% become 58%, 58%, 58%; the day spreads go from 3 h to 1, 2 and 1 h; 11 sessions move; under 0.5 s. Demo mare has no warning before or after; one hand-over brings the shares from 84–96% to 88–96%; under 0.5 s.
 
 ## 5. De ce nu and Plasează oricum
 
@@ -104,4 +105,5 @@ Like Generează, with these differences:
 - De ce nu takes the default Max. bloc from the week it is given, with the session at its own slot, unless it is passed the week being replanned.
 - The make-room step tries one other session only, never a chain; re-placed sessions never make room.
 - Per-child approval links changes by their sessions (same time, same therapist, same child), their reasons and, when it is given the data, the therapists' caps. Without the data it links every change that moves hours to and from one therapist's day or week. It may link more children than strictly needed, never fewer.
-- Echilibrează looks at one move, or two together, at a time. It can stop where a longer chain of moves would balance better.
+- Echilibrează looks at one move, or two where one makes room, at a time, plus the random restarts. It can stop where a longer chain of moves would balance better. It never gives a child a new day, so a wait or a missing hour that only another day would fix stays (as a warning). It does not place sessions left Neplasate.
+- A set of changes dropped because it does not improve the week alone may have helped together with another set; the proposal is then a little less good than the search found, but every checkbox is safe alone.

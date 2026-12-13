@@ -16,7 +16,7 @@ export interface ChildChange {
 }
 
 /** Reasons for moving a session that broke no rule: its old slot still fits, so the move may be refused. */
-const COMFORT = new Set(['shortenGap', 'makeRoom', 'balance', 'balanceDay', 'merged'])
+const COMFORT = new Set(['shortenGap', 'makeRoom', 'balance', 'balanceDay', 'merged', 'childLongBlock', 'childHours'])
 /** Stands for the changes that apply whatever is ticked: a session that broke a rule cannot go back. */
 const FORCED = ''
 
@@ -190,4 +190,25 @@ export function applyAccepted(base: Session[], proposal: Proposal, accepted: Set
   const { find, root, has } = components(base, proposal, data)
   const on = new Set([FORCED, ...[...accepted].filter(has).map(find)])
   return build(base, proposal, (i) => on.has(root(i))).items
+}
+
+/**
+ * The proposal without the change sets (children linked as changesByChild links them) that do not lower
+ * `cost` when applied alone: with only the changes that always apply (to sessions that broke a rule) and
+ * that set, `cost` must be lower than with only the former. A set of merges only (reason `merged`) stays.
+ * Repeated until every set left passes. So approving any one child's changes improves the week by
+ * itself, and a later run has no reason to undo them (no session goes back and forth between therapists).
+ */
+export function keepImproving(base: Session[], proposal: Proposal, data: PlannerData, cost: (week: Session[]) => number): Proposal {
+  for (;;) {
+    const { root } = components(base, proposal, data)
+    const weekOf = (on: (i: ProposalItem) => boolean) => placedSessions(build(base, proposal, on).items)
+    const floor = cost(weekOf((i) => root(i) === FORCED))
+    const roots = [...new Set(proposal.filter(changed).map(root))].filter((r) => r !== FORCED)
+    const drop = new Set(roots.filter((r) =>
+      !proposal.every((i) => !changed(i) || root(i) !== r || i.reasons.every((x) => x === 'merged')) &&
+      cost(weekOf((i) => root(i) === FORCED || root(i) === r)) >= floor - 1e-9))
+    if (!drop.size) return proposal
+    proposal = build(base, proposal, (i) => !drop.has(root(i))).items
+  }
 }
