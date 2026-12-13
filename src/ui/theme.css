@@ -1916,12 +1916,15 @@ textarea {
 .ed-col-room { inline-size: 8rem; }
 .ed-col-initials { inline-size: 5rem; }
 .ed-col-group { inline-size: 17rem; }
-/* "fără limită" and "Ore/săpt." fit */
+/* "nelimitat" and "Ore/săpt." fit */
 .ed-col-hours { inline-size: 5.5rem; }
-/* the last one, Max. bloc, holds the longest placeholder: "1,5 h (implicit)" */
-.ed-col-hours:nth-last-child(1 of .ed-col-hours) { inline-size: 7rem; }
 .ed-col-action { inline-size: 4rem; }
 .ed-day { inline-size: var(--col-session); }
+/* Narrow screens: the fixed columns give a little width back so two intervals ("8.00-12.00, 16.00-18.00") fit a day. */
+@media (max-width: 85rem) {
+  .ed-col-initials { inline-size: 4rem; }
+  .ed-col-hours { inline-size: 5rem; }
+}
 
 /*
  * The children's sheet spans the page like the timetable: initials, hours and action keep their widths and

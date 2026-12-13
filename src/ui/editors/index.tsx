@@ -260,7 +260,7 @@ function Children({ data, week, onChange }: Props) {
                         <Cell
                           value={c.dailyMaxMinutes ? hours(c.dailyMaxMinutes) : ''}
                           label={`${c.initials}, maximul de ore pe zi`}
-                          placeholder="fără limită"
+                          placeholder="nelimitat"
                           describedBy={hint}
                           parse={parseDailyHours}
                           onCommit={(minutes) => onChange(setChildMinutes(data, c.id, 'dailyMaxMinutes', minutes))}
