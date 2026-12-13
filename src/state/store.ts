@@ -7,6 +7,7 @@ import type { ImportResult } from '../excel'
 import { isSession, shapeError } from '../excel/shape'
 import { uniqueId } from '../excel/util'
 import { CODE_ORDER } from '../engine/validate'
+import type { GapFix } from '../engine/gaps'
 import { effectiveProposal } from './approval'
 
 /** Which week is on screen: the usual week (repeated every week) or this week. */
@@ -232,6 +233,15 @@ export function placeAnyway(state: AppState, id: string, at: Session): AppState 
     proposal: state.proposal?.map((i) =>
       i.status === 'uncovered' && i.session.id === id ? { session: placed, status: 'kept' as const, reasons: [] } : i) ?? null,
   }
+}
+
+/**
+ * "Mută oricum": a long wait's fix (from gapFixes) is applied as is, each moved session pinned at its new slot,
+ * so Generează and Optimizează leave it there. Offered only while no proposal is open.
+ */
+export function moveAnyway(state: AppState, moves: GapFix['moves']): AppState {
+  const to = new Map(moves.map((m): [string, Session] => [m.to.id, { ...m.to, pinned: true }]))
+  return { ...state, week: { ...state.week, sessions: state.week.sessions.map((s) => to.get(s.id) ?? s) }, proposal: null }
 }
 
 /**
