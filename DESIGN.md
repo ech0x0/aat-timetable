@@ -559,6 +559,15 @@ After Optimizează, right under the results bar: each child whose week changes, 
   </ul>
 </details>
 
+<!-- no proposal open: a long wait with a fix -->
+<li class="uncovered__warning">
+  <span class="chip chip--warn">Așteptare lungă</span> Joi D.C.: Copilul așteaptă peste 30 de minute între ședințe …
+  <p class="gap-fix">
+    <span class="gap-fix__text">Cea mai mică schimbare: mută 08:00–10:00 (terapeut A.A.) la 12:00–14:00, cu 4 h mai târziu.</span>
+    <button class="btn gap-fix__move" aria-label="Mută oricum: D.C. joi">Mută oricum</button>
+  </p>
+</li>
+
 <details class="warnings messages">
   <summary class="warnings__summary messages__summary">Mesaje de trimis (7)<span class="warnings__note">pentru familiile și terapeuții cu orar schimbat</span></summary>
   <button class="btn messages__copy-all">Copiază toate<span class="sr-only"> mesajele</span></button>
@@ -579,6 +588,7 @@ After Optimizează, right under the results bar: each child whose week changes, 
 - `.uncovered--ok`: an open proposal with nothing uncovered. Pale green with a green frame, `--radius-md`, and only the title, "Toate ședințele au fost plasate.", at summary size, one slim line like the closed sections under it. With no proposal and nothing unplaced the panel is not shown at all.
 - `.warnings`: soft warnings (child waits, hours) in a native `<details>`, closed by default so the grid stays near the top. Gray, `--radius-md`; the summary is dark amber and bold with a muted `.warnings__note` ("nu blochează orarul"), underlined on hover. Open, it holds the `.uncovered__warnings` box (white here, amber frame, caps at 7.5rem and scrolls), each item starting with a `.chip--warn`.
 - `.warnings__age`: with a proposal open, each warning starts with whether the proposal brought it: "nou" (`--new`, bold dark amber) or "există deja" (muted), 0.75rem, a fixed width so the chips after them line up. `.uncovered__warning--new`: the new warning's row takes the pale `--moved-ghost` amber, edge to edge.
+- `.gap-fix`: with no proposal open, a wait over 30 minutes that has a fix shows it under the warning's sentence: the same row as `.why-not__nearest`, so "Plasează oricum" and "Mută oricum" read as one family. A white row the full width of the warning, `--space-1` above and below, framed in faint amber (`--moved-line` at 45%) to belong to the warning list: the sentence (`.gap-fix__text`, black, starting "Cea mai mică schimbare:") on the left and `.gap-fix__move` ("Mută oricum", outlined and bold like `.why-not__place`) at the right end; on phones the button drops under the sentence. A warning with several fixes stacks one row each.
 - `.messages`: "Mesaje de trimis", texts ready to send to each family and therapist whose week changes, in the same closed section (`.messages__summary` is black, not amber: nothing is wrong). Open: `.messages__copy-all` ("Copiază toate") first, then `.messages__list`, one `.messages__item` per person: a read-only `.messages__text` textarea and its own Copiază. Shown for an open proposal and for an approved current week (compared with the usual week).
 
 ### Chips
