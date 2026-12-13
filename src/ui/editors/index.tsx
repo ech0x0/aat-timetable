@@ -10,6 +10,7 @@ import {
   formatIntervals,
   isCompat,
   parseGroup,
+  parseDailyHours,
   parseIntervals,
   parseName,
   parseWeeklyHours,
@@ -18,8 +19,8 @@ import {
   renameChild,
   sessionsOf,
   setAvailability,
+  setChildMinutes,
   setGroups,
-  setWeeklyMinutes,
   toggleCompat,
   updateTherapist,
 } from './edits'
@@ -67,7 +68,7 @@ function Therapists({ data, week, onChange }: Props) {
     <section className="ed-section" aria-labelledby={head}>
       <h2 id={head}>Terapeuți ({data.therapists.length})</h2>
       {data.therapists.length === 0 ? (
-        <p className="ed-hint">Niciun terapeut încă. Adaugă primul terapeut ca să poți construi orarul.</p>
+        <p className="ed-hint">Niciun terapeut încă. Adăugați primul terapeut ca să puteți construi orarul.</p>
       ) : (
         <div className="ed-scroll">
           <table className="ed-table">
@@ -139,7 +140,7 @@ function Therapists({ data, week, onChange }: Props) {
                         cols={6}
                         action="Șterge terapeutul"
                         message={
-                          `Ștergi terapeutul ${t.name}? ` +
+                          `Ștergeți terapeutul ${t.name}? ` +
                           (n === 0
                             ? 'Nu are ședințe în orar.'
                             : `Are ${count(n, 'ședință', 'ședințe')} în orar, care ${one ? 'trece' : 'trec'} la Neplasate și ${one ? 'va fi reprogramată' : 'vor fi reprogramate'} la următoarea generare.`) +
@@ -189,9 +190,12 @@ function Children({ data, week, onChange }: Props) {
     <section className="ed-section" aria-labelledby={head}>
       <h2 id={head}>Copii și disponibilitate ({data.children.length})</h2>
       <p className="ed-hint" id={hint}>
-        Scrie intervalele ca în orar, de exemplu 8.00-12.00, 14.00-18.30, din 30 în 30 de minute. O celulă goală
-        înseamnă că, în ziua aceea, copilul nu vine. La „Ore/săpt.” scrie câte ore de terapie trebuie să aibă copilul
-        în săptămână (de exemplu 10 sau 7,5); orarul care rămâne sub țintă primește un avertisment.
+        Scrieți intervalele ca în orar, de exemplu 8.00-12.00, sau pe scurt, 8-12, din 30 în 30 de minute. Mai multe
+        intervale se despart prin virgulă: 8-12, 4-6. O oră de la 1 la 6 înseamnă după-amiaza (4-6 este 16.00-18.00).
+        O celulă goală înseamnă că, în ziua aceea, copilul nu vine. La „Ore/săpt.” scrieți câte ore de terapie trebuie
+        să aibă copilul în săptămână (de exemplu 10 sau 7,5); orarul care rămâne sub țintă primește un avertisment. La
+        „Max./zi” scrieți câte ore de terapie poate avea copilul cel mult într-o zi (de exemplu 2); generatorul nu
+        depășește această limită.
       </p>
       {data.children.length > 0 && (
         <div className="ed-scroll">
@@ -203,6 +207,7 @@ function Children({ data, week, onChange }: Props) {
                   <th key={d} scope="col" className="ed-day">{DAY_NAMES[d]}</th>
                 ))}
                 <th scope="col" className="ed-col-hours">Ore/săpt.</th>
+                <th scope="col" className="ed-col-hours">Max./zi</th>
                 <th scope="col" className="ed-col-action"><span className="sr-only">Acțiuni</span></th>
               </tr>
             </thead>
@@ -242,7 +247,17 @@ function Children({ data, week, onChange }: Props) {
                           placeholder="fără țintă"
                           describedBy={hint}
                           parse={parseWeeklyHours}
-                          onCommit={(minutes) => onChange(setWeeklyMinutes(data, c.id, minutes))}
+                          onCommit={(minutes) => onChange(setChildMinutes(data, c.id, 'weeklyMinutes', minutes))}
+                        />
+                      </td>
+                      <td>
+                        <Cell
+                          value={c.dailyMaxMinutes ? hours(c.dailyMaxMinutes) : ''}
+                          label={`${c.initials}, maximul de ore pe zi`}
+                          placeholder="fără limită"
+                          describedBy={hint}
+                          parse={parseDailyHours}
+                          onCommit={(minutes) => onChange(setChildMinutes(data, c.id, 'dailyMaxMinutes', minutes))}
                         />
                       </td>
                       <td>
@@ -251,10 +266,10 @@ function Children({ data, week, onChange }: Props) {
                     </tr>
                     {confirming === c.id && (
                       <Confirm
-                        cols={8}
+                        cols={9}
                         action="Șterge copilul"
                         message={[
-                          `Ștergi copilul ${c.initials}?`,
+                          `Ștergeți copilul ${c.initials}?`,
                           list.length === 0 && 'Nu apare în nicio ședință din orar.',
                           solo > 0 && `${solo === 1 ? 'Se șterge' : 'Se șterg'} ${count(solo, 'ședință', 'ședințe')} din orar.`,
                           group > 0 && `Este scos din ${count(group, 'ședință', 'ședințe')} de grup.`,
@@ -297,8 +312,8 @@ function Compatibility({ data, onChange }: Props) {
       <h2 id={head}>Compatibilități</h2>
       <p className="ed-hint">
         {ready
-          ? 'Bifează terapeuții cu care poate lucra fiecare copil. Un copil fără nicio bifă nu poate fi programat.'
-          : 'Adaugă cel puțin un terapeut și un copil ca să poți bifa compatibilitățile.'}
+          ? 'Bifați terapeuții cu care poate lucra fiecare copil. Un copil fără nicio bifă nu poate fi programat.'
+          : 'Adăugați cel puțin un terapeut și un copil ca să puteți bifa compatibilitățile.'}
       </p>
       {ready && (
         <div className="ed-scroll">
@@ -341,7 +356,7 @@ function Groups(props: Props) {
     <section className="ed-section" aria-labelledby={head}>
       <h2 id={head}>Grupuri</h2>
       <p className="ed-hint">
-        Scrie inițialele legate cu +, de exemplu A.C. + A.S. Pe ultimul rând, scrie un grup nou și apasă Enter.
+        Scrieți inițialele legate cu +, de exemplu A.C. + A.S. Pe ultimul rând, scrieți un grup nou și apăsați Enter.
       </p>
       <div className="ed-pair">
         <GroupList

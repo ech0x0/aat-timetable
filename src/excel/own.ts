@@ -1,6 +1,6 @@
 // Reader for our own export: the data sheets are the source of truth, the "Orar" sheet is only visual.
 import type ExcelJS from 'exceljs'
-import type { Block, BlockKind, ContractHours, Day, Pause, Session, TimeWindow } from '../model/types'
+import type { Block, BlockKind, ChildAbsence, ContractHours, Day, Session, TimeWindow } from '../model/types'
 import type { ImportResult } from './index'
 import { SHEETS } from './export'
 import { AAT_NOTES } from './aat'
@@ -8,7 +8,7 @@ import { AAT_NOTES } from './aat'
 // Our own lossless format may hold long notes; the cap only stops a crafted file from freezing the tab.
 const MAX_CELL = 5000
 import { DAY_KEYS, dayName, norm, parseTime, span, text, toGrid, uniqueId } from './util'
-import { STEP } from '../model/constants'
+import { DAY_END, DAY_START, STEP } from '../model/constants'
 
 export const isOwnExport = (wb: ExcelJS.Workbook) => !!(wb.getWorksheet(SHEETS.therapists) && wb.getWorksheet(SHEETS.sessions))
 
@@ -58,7 +58,15 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
     return [{ id, name, contractHours: +contract as ContractHours, specialty, room }]
   })
 
-  const children = rows(SHEETS.children).flatMap(({ v: [id, initials, avail, target], warn }) => {
+  /** An hours cell ("7,5") as minutes in 30-minute steps up to `max` hours; empty or invalid (with a warning) is none. */
+  const hoursCell = (value: string, max: number, what: string) => {
+    const minutes = Number(value.replace(',', '.')) * 60
+    const ok = Number.isInteger(minutes) && minutes > 0 && minutes % STEP === 0 && minutes <= max * 60
+    if (value && !ok) warnings.push(`${SHEETS.children}: ${what} „${value}” nu este valid și a fost ignorat.`)
+    return value && ok ? minutes : undefined
+  }
+
+  const children = rows(SHEETS.children).flatMap(({ v: [id, initials, avail, target, dailyMax], warn }) => {
     if (!id) return warn('lipsește ID-ul'), []
     const availability: TimeWindow[] = []
     for (const part of avail.split(';').map((p) => p.trim()).filter(Boolean)) {
@@ -67,11 +75,10 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
       if (!w || w.day === null || w.start === null || w.end === null) return warn(`disponibilitatea „${part}” nu a fost recunoscută`), []
       availability.push(w as TimeWindow)
     }
-    // Files exported before weekly targets have no such column: no target.
-    const minutes = Number(target.replace(',', '.')) * 60
-    const ok = Number.isInteger(minutes) && minutes > 0 && minutes % STEP === 0 && minutes <= 50 * 60
-    if (target && !ok) warnings.push(`${SHEETS.children}: ținta de ore „${target}” a copilului ${initials} nu este validă și a fost ignorată.`)
-    return [{ id, initials, availability, ...(target && ok && { weeklyMinutes: minutes }) }]
+    // Files exported before weekly targets or daily maximums have no such column: none.
+    const weeklyMinutes = hoursCell(target, 50, `numărul de ore pe săptămână al copilului ${initials}`)
+    const dailyMaxMinutes = hoursCell(dailyMax, (DAY_END - DAY_START) / 60, `maximul de ore pe zi al copilului ${initials}`)
+    return [{ id, initials, availability, ...(weeklyMinutes && { weeklyMinutes }), ...(dailyMaxMinutes && { dailyMaxMinutes }) }]
   })
 
   const compat = rows(SHEETS.compat).flatMap(({ v: [childId, therapistId], warn }) =>
@@ -105,21 +112,17 @@ export function importOwn(wb: ExcelJS.Workbook): ImportResult {
     })
 
   const week = { sessions: sessions(SHEETS.sessions), ...(wb.getWorksheet(SHEETS.unplaced) ? { unplaced: sessions(SHEETS.unplaced) } : {}) }
-  // Exports made before pauses existed have no Pauze sheet: that is not a missing sheet.
-  const pauses = wb.getWorksheet(SHEETS.pauses)
-    ? rows(SHEETS.pauses).flatMap(({ v: [therapistId, d, m], warn }): Pause[] => {
-        const p = { therapistId, day: day(d), minutes: Number(m) }
-        if (!therapistId || p.day === null || !Number.isInteger(p.minutes) || p.minutes <= 0 || p.minutes > 24 * 60) {
-          return warn('terapeut, zi sau durată invalidă'), []
-        }
-        if (p.minutes % STEP) {
-          warnings.push(`Pauza de ${p.minutes} de minute a terapeutului ${therapistId} a fost rotunjită la ${Math.ceil(p.minutes / STEP) * STEP}.`)
-          p.minutes = Math.ceil(p.minutes / STEP) * STEP
-        }
-        return [p as Pause]
+  // Exports made before child absences existed have no such sheet: that is not a missing sheet.
+  const childAbsences = wb.getWorksheet(SHEETS.childAbsences)
+    ? rows(SHEETS.childAbsences).flatMap(({ v: [childId, d], warn }): ChildAbsence[] => {
+        const a = { childId, day: day(d) }
+        return childId && a.day !== null ? [a as ChildAbsence] : (warn('copil sau zi invalidă'), [])
       })
     : undefined
-  return { data: { therapists, children, compat, groups, blocks, ...(pauses && { pauses }) }, week, warnings }
+  // Older exports may carry flexible pauses, which no longer exist: pauses are drawn on the grid as blocks.
+  const flexible = wb.getWorksheet(SHEETS.pauses) ? rows(SHEETS.pauses).length : 0
+  if (flexible) warnings.push(`Foaia „${SHEETS.pauses}” are ${flexible === 1 ? 'o pauză fără oră, care a fost ignorată' : `${flexible} pauze fără oră, care au fost ignorate`}. Dacă este nevoie, desenați pauzele pe orar.`)
+  return { data: { therapists, children, compat, groups, blocks, ...(childAbsences && { childAbsences }) }, week, warnings }
 }
 
 /**

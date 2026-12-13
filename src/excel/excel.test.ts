@@ -29,9 +29,9 @@ describe('importXlsx: original AAT layout', () => {
     expect(sortCompat(data.compat)).toEqual(sortCompat(demoData.compat))
     expect(data.therapists).toEqual(demoData.therapists)
     expect(data.children).toEqual(demoData.children)
-    // Pauses with no inferable time (A.A. Joi, L. Marți, Ș. Luni/Marți/Vineri) become flexible pauses, and are reported.
-    expect(data.pauses).toEqual(demoData.pauses)
-    expect(warnings.filter((w) => w.includes('„pauză”'))).toHaveLength(5)
+    // Pauses with no inferable time (A.A. Joi, L. Marți, Ș. Luni/Marți/Vineri) are dropped, each with a warning.
+    expect(data).not.toHaveProperty('pauses')
+    expect(warnings.filter((w) => w.includes('„pauză” fără oră; a fost ignorată'))).toHaveLength(5)
     expect(warnings.some((w) => w.startsWith('A.A. – Joi: celule roșii fără oră'))).toBe(true)
   })
 
@@ -68,7 +68,38 @@ describe('exportXlsx', () => {
     expect((await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())).data).toEqual(demoData)
   })
 
-    it('round-trips the demo state', async () => {
+  it('round-trips daily maximums and child absences, and reads older files without them', async () => {
+    const data: PlannerData = {
+      ...demoData,
+      children: demoData.children.map((c) => (c.id === 'db' ? { ...c, dailyMaxMinutes: 120 } : c.id === 'ac' ? { ...c, dailyMaxMinutes: 90, weeklyMinutes: 300 } : c)),
+      childAbsences: [{ childId: 'as', day: 2 }, { childId: 'db', day: 4 }],
+    }
+    expect(await roundTrip(data, demoWeek)).toEqual({ data, week: demoWeek, warnings: [] })
+    expect(await roundTrip({ ...demoData, childAbsences: [] }, demoWeek)).toMatchObject({ data: { childAbsences: [] } })
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(data, demoWeek)).arrayBuffer())
+    wb.getWorksheet(SHEETS.children)!.spliceColumns(5, 1)
+    wb.removeWorksheet(wb.getWorksheet(SHEETS.childAbsences)!.id)
+    const back = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
+    expect(back.warnings).toEqual([])
+    expect(back.data.children.find((c) => c.id === 'ac')).toEqual({ ...demoData.children.find((c) => c.id === 'ac'), weeklyMinutes: 300 })
+    expect(back.data.children.every((c) => !('dailyMaxMinutes' in c))).toBe(true)
+    expect(back.data).not.toHaveProperty('childAbsences')
+  })
+
+  it('drops the flexible pauses of an older own export, with a warning', async () => {
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.load(await (await exportXlsx(demoData, demoWeek)).arrayBuffer())
+    const ws = wb.addWorksheet(SHEETS.pauses)
+    ws.addRow(['ID terapeut', 'Zi', 'Minute'])
+    ws.addRow(['l', 'Marți', 30])
+    ws.addRow(['s', 'Luni', 30])
+    const back = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
+    expect(back.data).toEqual(demoData)
+    expect(back.warnings).toEqual(['Foaia „Pauze” are 2 pauze fără oră, care au fost ignorate. Dacă este nevoie, desenați pauzele pe orar.'])
+  })
+
+  it('round-trips the demo state', async () => {
     const back = await roundTrip(demoData, demoWeek)
     expect(back).toEqual({ data: demoData, week: demoWeek, warnings: [] })
   })
@@ -107,12 +138,10 @@ describe('exportXlsx', () => {
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await (await exportXlsx(demoData, demoWeek)).arrayBuffer())
     wb.getWorksheet(SHEETS.sessions)!.getCell(2, 3).value = '9:15'
-    wb.getWorksheet(SHEETS.pauses)!.getCell(2, 3).value = 45
     const back = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
     // A.A. Luni 9:00-10:00 D.B., its start edited to 9:15: back on the 9:00 row.
     expect(back.week.sessions[0]).toMatchObject({ start: hm(9), end: hm(10) })
-    expect(back.data.pauses![0].minutes).toBe(60)
-    expect(back.warnings).toHaveLength(2)
+    expect(back.warnings).toHaveLength(1)
   })
 
   it('mergeOrar places an unplaced session typed into the Orar sheet, once', async () => {
@@ -135,7 +164,7 @@ describe('exportXlsx', () => {
   it('writes an Orar sheet that re-imports on its own as the AAT layout', async () => {
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await (await exportXlsx(demoData, demoWeek)).arrayBuffer())
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Orar', 'Terapeuți', 'Copii', 'Compatibilități', 'Grupuri', 'Blocaje', 'Pauze', 'Ședințe'])
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Orar', 'Terapeuți', 'Copii', 'Compatibilități', 'Grupuri', 'Blocaje', 'Ședințe'])
     const { data, week } = await importXlsx(await (await exportXlsx(demoData, demoWeek)).arrayBuffer(), 'Orar')
     expect(week.sessions).toEqual(demoWeek.sessions)
     expect(sortBlocks(data.blocks)).toEqual(sortBlocks(demoData.blocks))
@@ -238,6 +267,8 @@ describe('import hardening', () => {
     expect(shapeError({ ...demoData, pauses: undefined }, demoWeek)).toBeNull()
     expect(shapeError({ ...demoData, pauses: [{ therapistId: 'l', day: 1, minutes: 0 }] }, demoWeek)).toBe('Lista de pauze nu este validă.')
     expect(shapeError({ ...demoData, pauses: [{ therapistId: 'l', day: 5, minutes: 30 }] }, demoWeek)).toBe('Lista de pauze nu este validă.')
+    expect(shapeError({ ...demoData, childAbsences: [{ childId: 'as', day: 5 }] }, demoWeek)).toBe('Lista de absențe ale copiilor nu este validă.')
+    expect(shapeError({ ...demoData, children: [{ ...demoData.children[0], dailyMaxMinutes: -30 }] }, demoWeek)).toBe('Lista de copii nu este validă.')
     expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], day: 7 }] })).toBe('Lista de ședințe nu este validă.')
     expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], start: '9' }] })).toBe('Lista de ședințe nu este validă.')
     expect(shapeError({ ...demoData, therapists: {} }, demoWeek)).toBe('Lista de terapeuți nu este validă.')
