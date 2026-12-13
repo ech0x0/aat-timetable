@@ -53,6 +53,12 @@ M6–M8: **Optimizează** is a secondary button beside Generează (its title exp
 6. **Minimal replanning**: Generează repairs only; Optimizează improves the whole week. *Done when:* on Demo mic with L. absent Tuesday, Generează moves only sessions L. had on Tuesday and keeps every other session exactly; Optimizează still shortens waits and balances as before; engine tests cover both.
 7. **Usual week vs current week**: the view switch, absences in the current week only, Revino la săptămâna obișnuită. *Done when:* mark L. absent Tuesday, Generează, Aprobă; the current week shows the change while the usual week is untouched and has no absence; Revino brings the current week back to the usual one; reload keeps both; export writes the week on screen.
 8. **Explained uncovered sessions**: per-therapist reasons and Plasează oricum. *Done when:* with A.S. available only after 14:00 on Demo mic, each uncovered A.S. session says why per compatible therapist, and Plasează oricum (when offered) places it pinned, with undo.
+9. **Child limits, child absences, manual pauses**:
+   - Each child gets an optional daily maximum (`dailyMaxMinutes`, column "Max./zi", same for every day). It is a hard limit: `validate` reports `childDailyCap`, and `generate` and `explainUncovered` never place past it (not bendable).
+   - A child can be marked absent on one or more days, from the same absence picker as therapists (children in their own group). Like a therapist absence, it goes to the current week only. Generează re-places that day's sessions of the child on other days of the same week (`childAbsent`), the same therapist first, with all the usual rules; the ones that don't fit are Neplasate. In a group session the group keeps its slot, and the absent child's part is re-placed as an individual session.
+   - Pauses are manual only: a pause is a `pauză` block drawn on the grid. Removed: flexible pauses (`data.pauses`, the toolbar pause button, the timeless "pauză" import, which becomes a warning), the `noPause` warning, the generator's pause step, and the automatic removal of unneeded pauses on approval. Older saves drop their flexible pauses on load.
+   - Availability cells accept short input: "14-16" is stored and shown as 14.00-16.00. An hour from 1 to 6 means the afternoon ("4-6" is 16.00-18.00). Several intervals are separated by commas, and the cell's hint says so.
+   *Done when:* on Demo mic, setting D.B. to max 2 h/day and A.S. absent Wednesday, then Generează, moves A.S.'s Wednesday sessions to other days, puts no child over their daily maximum, and passes `validate`; the pause button and noPause are gone; typing "8-12, 4-6" gives 08.00-12.00, 16.00-18.00; and export → import keeps the daily maximum and the child absences.
 
 ## File ownership
 Each path is owned by exactly one task. Only the owner edits it; anything needed from a file you don't own goes to the owner (or crew-lead for shared files). Task tests live next to the code they test.
@@ -67,6 +73,9 @@ Each path is owned by exactly one task. Only the owner edits it; anything needed
 | **M6 Minimal replanning** (builder) | `src/engine/generate.ts`, `src/engine/generate.test.ts`, `src/state/**`, `src/ui/toolbar/**` |
 | **M7 Usual/current week** (builder) | `src/state/**`, `src/ui/proposal/**`, `src/ui/toolbar/**` |
 | **M8 Explained uncovered** (builder) | `src/engine/explain.ts`, `src/engine/explain.test.ts`, `src/engine/index.ts`, `src/ui/proposal/**`, `src/ui/reasons.ts`, `src/state/**` |
+| **M9 Engine** (builder) | `src/engine/**` |
+| **M9 State and UI** (builder) | `src/state/**`, `src/ui/toolbar/**`, `src/ui/proposal/**`, `src/ui/results/**`, `src/ui/grid/**` |
+| **M9 Editors and Excel** (builder) | `src/ui/editors/**`, `src/excel/**`, `src/model/demo.ts` (pauses only) |
 | **Styling, all milestones** (crew-designer) | `src/ui/theme.css`, `DESIGN.md` |
 | **Shared** (crew-lead) | `src/model/types.ts`, `src/model/constants.ts`, `src/model/demo.ts`, `src/model/index.ts`, `src/ui/App.tsx`, `src/main.tsx`, `index.html`, `public/**`, `package.json`, `package-lock.json`, `tsconfig*.json`, `vite.config.ts`, `PLAN.md`, `CLAUDE.md`, `.gitignore`, `README.md` |
 

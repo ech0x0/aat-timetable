@@ -12,6 +12,8 @@ export const REASONS: Record<ReasonCode, string> = {
   noPause:
     'Pauza terapeutului: fie lucrează 5 ore sau mai mult fără o pauză de 30 de minute, fie nu are loc între 11:00 și 15:00 pentru pauza din acea zi. Generează o mută ședința doar dacă asta nu lasă ședințe neplasate și nu lungește așteptarea copiilor între ședințe (avertisment, nu blochează).',
   forbiddenGroup: 'Copiii din grup nu au voie să lucreze împreună.',
+  childDailyCap: 'Copilul ar depăși numărul maxim de ore pe zi stabilit pentru el.',
+  childAbsent: 'Copilul este absent în această zi; ședința se mută în altă zi a săptămânii.',
   childGap: 'Copilul așteaptă peste 30 de minute între ședințe (avertisment, nu blochează).',
   childHours: 'Copilul are în săptămână mai puține ore decât ținta lui (avertisment, nu blochează).',
   childWait: 'Singurele intervale libere ar lăsa copilul să aștepte peste 30 de minute între ședințe; vizita trebuie să rămână continuă.',
@@ -32,6 +34,8 @@ export const REASON_TAGS: Record<ReasonCode, string> = {
   weeklyCap: 'Limită săptămânală',
   noPause: 'Fără pauză',
   forbiddenGroup: 'Grup interzis',
+  childDailyCap: 'Maxim zilnic al copilului',
+  childAbsent: 'Copil absent',
   childGap: 'Așteptare lungă',
   childHours: 'Sub ținta de ore',
   childWait: 'Așteptare prea lungă',

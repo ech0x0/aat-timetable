@@ -43,6 +43,14 @@ export interface Child {
   availability: TimeWindow[]
   /** Therapy the child should get each week, in minutes; absent when the coordinator set none. */
   weeklyMinutes?: Minutes
+  /** Most therapy the child may get on any one day, in minutes; a hard limit the generator respects. Absent: no limit. */
+  dailyMaxMinutes?: Minutes
+}
+
+/** A child who does not come on that day; per week, like blocks (marked in the current week). */
+export interface ChildAbsence {
+  childId: string
+  day: Day
 }
 
 export interface Compat {
@@ -64,6 +72,8 @@ export interface PlannerData {
   blocks: Block[]
   /** Flexible pauses; missing in data saved before they existed. */
   pauses?: Pause[]
+  /** Days a child does not come, per week like blocks; missing in data saved before they existed. */
+  childAbsences?: ChildAbsence[]
 }
 
 export interface Session {
@@ -95,6 +105,8 @@ export type ReasonCode =
   | 'weeklyCap'
   | 'noPause' // no room for the therapist's pause, or 5+ hours of sessions without one (a warning; moves make room when they can)
   | 'forbiddenGroup'
+  | 'childDailyCap' // the child would get more than their daily maximum that day
+  | 'childAbsent' // the child is marked absent that day
   | 'childGap' // gap over 30 minutes between a child's sessions
   | 'childHours' // the child gets fewer hours in the week than their weekly target (a warning)
   | 'childWait' // the only free slots would leave the child waiting over 30 minutes (why a session stays uncovered)
