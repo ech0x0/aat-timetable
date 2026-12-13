@@ -93,7 +93,7 @@ export function sessionViolations(s: Session, others: Session[], ctx: Ctx, allow
   const shared = sameTime.filter((o) => o.therapistId === s.therapistId)
   if (shared.length) {
     const status = groupStatus([...s.childIds, ...shared.flatMap((o) => o.childIds)], ctx)
-    const code: ReasonCode = !allowGroups ? 'therapistOverlap' : status === 'forbidden' ? 'forbiddenGroup' : 'groupNotApproved'
+    const code: ReasonCode = allowGroups && status === 'forbidden' ? 'forbiddenGroup' : 'therapistOverlap'
     if (!allowGroups || status !== 'ok') out.push({ ...base, code, otherSessionId: shared[0].id })
   }
   return out
