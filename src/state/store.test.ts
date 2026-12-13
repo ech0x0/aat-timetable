@@ -17,7 +17,7 @@ describe('store actions', () => {
 
   it('removes on approval a fixed pause the new week no longer needs, and keeps the others', () => {
     // Generating moves L.'s Monday 11:00-12:00 session away, so the 12:00-13:00 pause starts L.'s day.
-    const state = { ...initialState(), proposal: generate(demoWeek, demoData, { optimize: true }) }
+    const state = { ...initialState(), proposal: generate(demoWeek, demoData, { optimize: true, keepTherapist: false }) }
     const after = approve(state)
     const lunch = (d: PlannerData) => d.blocks.filter((b) => b.therapistId === 'l' && b.day === 0 && b.kind === 'pauză')
     expect(lunch(demoData)).toHaveLength(1)
@@ -28,7 +28,7 @@ describe('store actions', () => {
   })
 
     it('approves a merged session once, even after the proposal went through JSON (reload or server)', () => {
-    const fresh = { ...initialState(), proposal: generate(demoWeek, demoData, { optimize: true }) }
+    const fresh = { ...initialState(), proposal: generate(demoWeek, demoData, { optimize: true, keepTherapist: false }) }
     expect(fresh.proposal.some((i) => i.reasons.includes('merged'))).toBe(true)
     const stored = JSON.parse(JSON.stringify(fresh))
     const week = approve(stored).week
@@ -170,7 +170,7 @@ describe('loadState', () => {
 
   it('loads a proposal with a balance hand-over', () => {
     stub(null)
-    const state = { ...initialState(), proposal: generate(demoWeek, demoData, { optimize: true }) }
+    const state = { ...initialState(), proposal: generate(demoWeek, demoData, { optimize: true, keepTherapist: false }) }
     expect(state.proposal.some((i) => i.reasons.includes('balance'))).toBe(true)
     saveState(state)
     expect(loadState()).toEqual(state)
