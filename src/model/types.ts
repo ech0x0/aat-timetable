@@ -24,7 +24,6 @@ export interface Block {
   kind: BlockKind
 }
 
-/** A pause the therapist needs that day, of `minutes`, at a time the generator picks (PAUSE_WINDOW). */
 export interface TimeWindow {
   day: Day
   start: Minutes
