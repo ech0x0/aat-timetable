@@ -80,6 +80,22 @@ describe('explainUncovered', () => {
     expect(ex.nearest).toBe(ex.candidates[0])
   })
 
+  it('does not count a wait at the original day and time, as generate does not', () => {
+    // a waits an hour between 09-10 with y and the uncovered 11-12 with x (absent); that wait was already in the week.
+    const all = DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END }))
+    const data: PlannerData = {
+      therapists: ['x', 'y'].map((id) => ({ id, name: id, contractHours: 8 as const, specialty: '', room: '' })),
+      children: [{ id: 'a', initials: 'a', availability: all }],
+      compat: ['x', 'y'].map((therapistId) => ({ childId: 'a', therapistId })),
+      groups: { allowed: [], forbidden: [] },
+      blocks: [{ therapistId: 'x', day: 0, start: DAY_START, end: DAY_END, kind: 'absent' }],
+    }
+    const week: Session[] = [{ id: 'w', day: 0, start: hm(9), end: hm(10), therapistId: 'y', childIds: ['a'] }]
+    const s: Session = { id: 's', day: 0, start: hm(11), end: hm(12), therapistId: 'x', childIds: ['a'] }
+    expect(explainUncovered(s, week, data).nearest).toEqual({ session: { ...s, therapistId: 'y' }, bends: [] })
+    expect(explainUncovered(s, week, data).therapists.find((t) => t.therapistId === 'y')).toMatchObject({ reasons: [], slot: { start: hm(11) } })
+  })
+
   it('never bends a child\'s daily maximum or absence', () => {
     // A.S. may get only 1 h a day and is absent Monday; a 1 h A.S. session already sits on Tuesday to Friday.
     const data: PlannerData = {

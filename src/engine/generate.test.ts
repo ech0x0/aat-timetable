@@ -536,11 +536,86 @@ describe('child daily maximum and absences (M9)', () => {
     expect(p).toHaveLength(demoLargeWeek.sessions.length + 1)
     expect(hardViolations(p, data)).toEqual([])
     const i = p.findIndex((x) => x.session.id === group.id)
-    expect(p[i]).toEqual({ session: { ...group, childIds: group.childIds.filter((c) => c !== 'ad') }, status: 'kept', reasons: [] })
+    // Same slot, one child fewer: a change, from the whole group.
+    expect(p[i]).toEqual({ session: { ...group, childIds: group.childIds.filter((c) => c !== 'ad') }, status: 'moved', from: group, reasons: ['childAbsent'] })
     const part = p[i + 1]
     expect(part.session.childIds).toEqual(['ad'])
     expect(part.reasons[0]).toBe('childAbsent')
     if (part.status === 'moved') expect(part.session.day).not.toBe(1)
     expect(generate(demoLargeWeek, data)).toEqual(p)
+  })
+})
+
+describe('audit decisions', () => {
+  const t = (id: string): Therapist => ({ id, name: id, contractHours: 8, specialty: '', room: '' })
+  const all = DAYS.map((day) => ({ day, start: DAY_START, end: DAY_END }))
+  const one = (id: string, therapistId: string, childIds: string[], day: Day, h: number): Session =>
+    ({ id, therapistId, childIds, day, start: hm(h), end: hm(h + 1) })
+  const setup = (therapists: string[], compat: [string, string][], patch: Partial<PlannerData> = {}): PlannerData => ({
+    therapists: therapists.map(t),
+    children: [...new Set(compat.map(([c]) => c))].map((id) => ({ id, initials: id, availability: all })),
+    compat: compat.map(([childId, therapistId]) => ({ childId, therapistId })),
+    groups: { allowed: [], forbidden: [] },
+    blocks: [],
+    ...patch,
+  })
+  const away = (therapistId: string, days: readonly Day[] = DAYS) => days.map((day) => ({ therapistId, day, start: DAY_START, end: DAY_END, kind: 'absent' as const }))
+
+  it('Generează keeps the therapist the search found; only Optimizează evens out the load', () => {
+    // x is absent Monday; y (first in the list) is free at a's time but busy all week, z is free.
+    const data = setup(['x', 'y', 'z'], [['a', 'x'], ['a', 'y'], ['a', 'z'], ['b', 'y']], { blocks: away('x', [0]) })
+    const busy = DAYS.map((day) => ({ ...one(`b${day}`, 'y', ['b'], day, 10), end: hm(14) }))
+    const base: Week = { sessions: [one('s', 'x', ['a'], 0, 9), ...busy] }
+    const p = generate(base, data)
+    checkProposal(base, p, data)
+    expect(p[0]).toMatchObject({ status: 'moved', reasons: ['blocked'], session: { therapistId: 'y', day: 0, start: hm(9) } })
+    const q = generate(base, data, { optimize: true, keepTherapist: false })
+    expect(q.some((i) => i.reasons.includes('balance'))).toBe(true)
+  })
+
+  describe("a child's daily maximum keeps the session with the child's usual therapist", () => {
+    const data = setup(['x', 'y'], [['a', 'x'], ['a', 'y']], { children: [{ id: 'a', initials: 'a', availability: all, dailyMaxMinutes: 60 }] })
+    const monday = [one('early', 'x', ['a'], 0, 9), one('late', 'y', ['a'], 0, 11)]
+    const kept = (sessions: Session[]) => generate({ sessions }, data).filter((i) => i.status === 'kept').map((i) => i.session.id)
+
+    it('keeps the later session when it is with the usual therapist, whatever the base order', () => {
+      // y has the most minutes with a in the base week.
+      const sessions = [...monday, one('tue', 'y', ['a'], 1, 9), one('wed', 'y', ['a'], 2, 9)]
+      expect(kept(sessions)).toContain('late')
+      expect(kept(sessions)).not.toContain('early')
+      expect(kept([...sessions].reverse()).sort()).toEqual(kept(sessions).sort())
+    })
+
+    it('keeps the earlier start on a tie, whatever the base order', () => {
+      expect(kept(monday)).toEqual(['early'])
+      expect(kept([...monday].reverse())).toEqual(['early'])
+    })
+  })
+
+  it('splits a group that fits nowhere whole into one moved session per child, from the group', () => {
+    // Only x suits both children together, and x is absent all week; y suits a, z suits b.
+    const data = setup(['x', 'y', 'z'], [['a', 'x'], ['b', 'x'], ['a', 'y'], ['b', 'z']], { groups: { allowed: [['a', 'b']], forbidden: [] }, blocks: away('x') })
+    const group = one('g', 'x', ['a', 'b'], 0, 9)
+    const p = generate({ sessions: [group] }, data)
+    expect(hardViolations(p, data)).toEqual([])
+    expect(p).toEqual([
+      { session: { ...group, id: 'g-a', childIds: ['a'], therapistId: 'y' }, status: 'moved', from: group, reasons: ['blocked', 'groupSplit'] },
+      { session: { ...group, id: 'g-b', childIds: ['b'], therapistId: 'z' }, status: 'moved', from: group, reasons: ['blocked', 'groupSplit'] },
+    ])
+    expect(generate({ sessions: [group] }, data)).toEqual(p)
+    // With a free therapist for the whole group, it stays one group.
+    const whole = { ...data, compat: [...data.compat, { childId: 'a', therapistId: 'z' }] }
+    expect(generate({ sessions: [group] }, whole)).toMatchObject([{ status: 'moved', session: { therapistId: 'z', childIds: ['a', 'b'] } }])
+  })
+
+  it("gives a Neplasată session its own reasons and its best slot's blockers, not every code of the week", () => {
+    // x is absent; y is red all week but Monday 09-10, where b has a session. a does not come on Tuesday.
+    const data = setup(['x', 'y'], [['a', 'x'], ['a', 'y'], ['b', 'y']], {
+      children: [{ id: 'a', initials: 'a', availability: all.filter((w) => w.day !== 1) }, { id: 'b', initials: 'b', availability: all }],
+      blocks: [...away('x'), { therapistId: 'y', day: 0, start: DAY_START, end: hm(9), kind: 'roșu' }, { therapistId: 'y', day: 0, start: hm(10), end: DAY_END, kind: 'roșu' },
+        ...([1, 2, 3, 4] as Day[]).map((day) => ({ therapistId: 'y', day, start: DAY_START, end: DAY_END, kind: 'roșu' as const }))],
+    })
+    const p = generate({ sessions: [one('s', 'x', ['a'], 0, 9), one('o', 'y', ['b'], 0, 9)] }, data)
+    expect(p[0]).toMatchObject({ status: 'uncovered', reasons: ['blocked', 'therapistOverlap'] })
   })
 })

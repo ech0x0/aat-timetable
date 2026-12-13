@@ -49,10 +49,11 @@ export function waitOver(s: Session, week: Session[]): number {
   return worst
 }
 
-function score(s: Session, week: Session[], ctx: Ctx): Scored {
+function score(s: Session, orig: Session, week: Session[], ctx: Ctx): Scored {
   // No approved-group sharing: a suggested slot never overlaps another session of the therapist.
   const codes = hardCodes(s, week, ctx, false)
-  const wait = waitOver(s, week)
+  // As in generate: at the original day and time any wait was already in the week, so it is no new one.
+  const wait = s.day === orig.day && s.start === orig.start ? 0 : waitOver(s, week)
   if (wait > 0) codes.push('childWait')
   const t = ctx.therapists.get(s.therapistId)
   let over = wait
@@ -80,7 +81,7 @@ export function explainUncovered(session: Session, week: Session[], data: Planne
   const slots = (therapistId: string, day: Day) => {
     const out: Scored[] = []
     for (let start = DAY_START; start + dur <= DAY_END; start += STEP)
-      out.push(score({ ...base, therapistId, day, start, end: start + dur }, others, ctx))
+      out.push(score({ ...base, therapistId, day, start, end: start + dur }, session, others, ctx))
     return out
   }
   const compatible = data.therapists.filter((t) => isCompatible({ therapistId: t.id, childIds: session.childIds }, ctx))
