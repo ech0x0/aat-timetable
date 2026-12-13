@@ -36,3 +36,19 @@ describe('Anulează and Refă', () => {
     expect(html).toMatch(/<button class="btn" disabled="" title="Nu este nimic de refăcut"[^>]*>Refă<\/button>/)
   })
 })
+
+describe('Echilibrează', () => {
+  const html = (hasProposal: boolean) => renderToStaticMarkup(
+    <Toolbar
+      data={demoData} hasProposal={hasProposal} view="usual" absentWeek={() => null} generating={false}
+      exportWeek={demoWeek} exportData={demoData} onImport={() => {}} onResetDemo={() => {}} onToggleAbsent={() => {}}
+      onGenerate={() => {}} onOptimize={() => {}} onBalance={() => {}} onApprove={() => {}} onDiscard={() => {}} onNotify={() => {}}
+      keepTherapist onKeepTherapist={() => {}} undoLabel={null} redoLabel={null} onUndo={() => {}} onRedo={() => {}}
+    />,
+  )
+
+  it('sits beside Optimizează and explains itself; with a proposal open, Păstrează terapeutul copilului is hidden', () => {
+    expect(html(false)).toMatch(/title="Împarte orele terapeuților mai echilibrat: [^"]*">Echilibrează<\/button><button[^>]*>Optimizează/)
+    expect(html(true)).not.toMatch(/Echilibrează|Păstrează terapeutul copilului/)
+  })
+})

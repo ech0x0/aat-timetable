@@ -1,6 +1,6 @@
 // The usual week and the current week side by side. One lens (focus/unfocus) shows either as the
 // { data, week, proposal, unplacedReasons } shape the actions and the UI were written for.
-import { generate } from '../engine'
+import { balanceWeek, generate } from '../engine'
 import type { Block, ChildAbsence, Day, PlannerData, Session } from '../model/types'
 import { pruneWeek } from '../ui/editors/edits'
 import { isAbsent, releaseDay, toggleAbsent } from './store'
@@ -104,7 +104,14 @@ export function propose(s: AppState, optimize = false): AppState {
   const x = focus(s)
   const proposal = generate(x.week, x.data, { optimize, keepTherapist: s.keepTherapist })
   // After Optimizează every changed child starts ticked; Generează stays all or nothing.
-  return { ...s, proposal, accepted: optimize ? allAccepted({ ...x, proposal }) : null }
+  return { ...s, proposal, accepted: optimize ? allAccepted({ ...x, proposal }) : null, proposalKind: optimize ? 'optimize' : 'generate' }
+}
+
+/** Echilibrează for the week on screen: approved per child like Optimizează, every changed child ticked. */
+export function proposeBalance(s: AppState): AppState {
+  const x = focus(s)
+  const proposal = balanceWeek(x.week, x.data)
+  return { ...s, proposal, accepted: allAccepted({ ...x, proposal }), proposalKind: 'balance' }
 }
 
 const sameSession = (a: Session, b: Session) =>

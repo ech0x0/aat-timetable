@@ -4,7 +4,7 @@ import { explainUncovered, gapFixes, validate } from '../../engine'
 import type { GapFix } from '../../engine'
 import { childMinutes, isHard } from '../../engine/validate'
 import { absentIn, approve, effectiveProposal, focus as weekOf, involves, proposalChanges, useAppState, weekDiff } from '../../state'
-import type { AppState, SyncStatus, View, Who } from '../../state'
+import type { AppState, ProposalKind, SyncStatus, View, Who } from '../../state'
 import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
 import type { GridEdit, RevealRequest } from '../grid'
@@ -74,7 +74,7 @@ export function Planner() {
     if (tab === 'orar') scrollTopSmooth() // the results bar is at the top
   }, [proposal, tab])
 
-  function generate(optimize = false) {
+  function generate(kind: ProposalKind = 'generate') {
     if (generating) return
     // The proposal shows only on Orar; left on Date it could be approved unseen.
     setReveal(null)
@@ -83,7 +83,8 @@ export function Planner() {
     setFocus(null)
     timer.current = window.setTimeout(() => {
       fresh.current = true
-      if (optimize) app.optimize()
+      if (kind === 'optimize') app.optimize()
+      else if (kind === 'balance') app.balance()
       else app.generate()
       setGenerating(false)
     }, GENERATE_BEAT_MS)
@@ -171,7 +172,7 @@ export function Planner() {
   const approved = approve(shown)
   // What Aprobă applies (after Optimizează, only the ticked children's changes): the results, the panel and the grid show it.
   const toApprove = effectiveProposal(shown)
-  // After Optimizează, the changes by child for the per-child checkboxes; null after Generează (all or nothing).
+  // After Optimizează or Echilibrează, the changes by child for the per-child checkboxes; null after Generează (all or nothing).
   const changes = proposal && shown.accepted ? proposalChanges(shown) : null
 
   const switchView = (to: View) => {
@@ -206,7 +207,8 @@ export function Planner() {
         onToggleAbsent={toggleAbsent}
         onToggleAbsentDays={toggleAbsentDays}
         onGenerate={() => generate()}
-        onOptimize={() => generate(true)}
+        onOptimize={() => generate('optimize')}
+        onBalance={() => generate('balance')}
         keepTherapist={app.state.keepTherapist}
         onKeepTherapist={app.setKeepTherapist}
         onApprove={() => {
@@ -256,7 +258,7 @@ export function Planner() {
           }}
         />
         <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
-        {toApprove && <ResultsBar proposal={toApprove} week={week} data={data} focus={focus} onFocus={setFocus} />}
+        {toApprove && <ResultsBar proposal={toApprove} week={week} data={data} focus={focus} onFocus={setFocus} balance={shown.proposalKind === 'balance'} />}
         {changes && (
           <ChildApproval data={data} changes={changes} accepted={shown.accepted ?? []} onToggle={app.setAccepted} onAll={app.setAllAccepted} />
         )}

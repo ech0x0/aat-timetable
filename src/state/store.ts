@@ -10,6 +10,9 @@ import { CODE_ORDER } from '../engine/validate'
 import type { GapFix } from '../engine/gaps'
 import { effectiveProposal } from './approval'
 
+/** What made the open proposal: Generează (approved whole), Optimizează or Echilibrează (both approved per child). */
+export type ProposalKind = 'generate' | 'optimize' | 'balance'
+
 /** Which week is on screen: the usual week (repeated every week) or this week. */
 export type View = 'usual' | 'current'
 
@@ -42,6 +45,8 @@ export interface AppState {
    * Generează, which is approved all or nothing. Only meaningful while `proposal` is open.
    */
   accepted: string[] | null
+  /** What made the open proposal; only meaningful while `proposal` is open. */
+  proposalKind: ProposalKind
 }
 
 const KEY = 'aat-orar-v1'
@@ -54,7 +59,7 @@ const dropPauses = (data: PlannerData): PlannerData => {
 }
 
 export const initialState = (): AppState => ({
-  data: dropPauses(demoData), week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [], view: 'usual', current: null, keepTherapist: true, accepted: null,
+  data: dropPauses(demoData), week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [], view: 'usual', current: null, keepTherapist: true, accepted: null, proposalKind: 'generate',
 })
 
 /** Which built-in dataset to load: the AAT demo sheet (3 therapists, 10 children) or the larger invented one. */
@@ -94,6 +99,8 @@ export function checkState(x: unknown): AppState | null {
   const keepTherapist = s?.keepTherapist ?? true
   // Saved before per-child approval: the proposal is approved whole.
   const accepted = s?.accepted ?? null
+  // Saved before Echilibrează: a per-child proposal came from Optimizează.
+  const proposalKind = s?.proposalKind ?? (accepted ? 'optimize' : 'generate')
   // Flexible pauses (saved before M9) are dropped.
   const current = c && { week: c.week, blocks: c.blocks, childAbsences: c.childAbsences ?? [], unplacedReasons: c.unplacedReasons ?? {} }
   if (
@@ -104,10 +111,11 @@ export function checkState(x: unknown): AppState | null {
     (view === 'usual' || view === 'current') &&
     typeof keepTherapist === 'boolean' &&
     (accepted === null || (Array.isArray(accepted) && accepted.every((id) => typeof id === 'string'))) &&
+    ['generate', 'optimize', 'balance'].includes(proposalKind as string) &&
     (c === null || (typeof c === 'object' && !!current && !shapeError({ ...(s.data as object), blocks: current.blocks }, current.week) &&
       isChildAbsences(current.childAbsences) && isReasons(current.unplacedReasons)))
   ) {
-    return { data: dropPauses(s.data as PlannerData), week: s.week, proposal, unplacedReasons, importWarnings, view, current, keepTherapist, accepted } as AppState
+    return { data: dropPauses(s.data as PlannerData), week: s.week, proposal, unplacedReasons, importWarnings, view, current, keepTherapist, accepted, proposalKind } as AppState
   }
   return null
 }
@@ -246,7 +254,7 @@ export function moveAnyway(state: AppState, moves: GapFix['moves']): AppState {
 
 /**
  * The proposal becomes the base week: all of it after Generează, only the ticked children's changes after
- * Optimizează. Uncovered sessions are kept in `week.unplaced` at their original slot, with their reasons,
+ * Optimizează or Echilibrează. Uncovered sessions are kept in `week.unplaced` at their original slot, with their reasons,
  * so the next generate() retries them.
  */
 export function approve(state: AppState): AppState {

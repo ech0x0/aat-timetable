@@ -137,6 +137,7 @@ describe('store actions', () => {
       current: null,
       keepTherapist: true,
       accepted: null,
+      proposalKind: 'generate',
     })
   })
 

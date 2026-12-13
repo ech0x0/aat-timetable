@@ -40,6 +40,7 @@ export const labels = {
   editData: 'modificarea din Date',
   generate: 'propunerea generată',
   optimize: 'propunerea optimizată',
+  balance: 'Echilibrează',
   // After Optimizează, how many of the changed children were ticked: "Aprobă 4 din 6 copii".
   approve: (s: AppState) => {
     if (!s.proposal || !s.accepted) return 'aprobarea propunerii'
