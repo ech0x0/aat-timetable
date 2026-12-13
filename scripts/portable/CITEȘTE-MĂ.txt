@@ -1,0 +1,9 @@
+Orar AAT, versiune portabilă: nu se instalează nimic.
+
+Pornire: dublu clic pe „Pornește Orar AAT.bat” (Windows) sau pe „porneste-orar-aat.sh” (Linux).
+Se deschide o fereastră, iar browserul arată orarul la http://localhost:5173.
+Oprire: închideți fereastra. Dacă orarul rulează deja, a doua pornire doar deschide browserul.
+Datele sunt în dosarul „date” (fișierul orar.db), lângă lansator. Pentru o copie de siguranță, copiați dosarul „date” cu orarul oprit.
+Windows SmartScreen („Windows a protejat PC-ul”): apăsați „Mai multe informații” → „Rulează oricum”.
+Dacă Windows Firewall întreabă, puteți alege Anulare: orarul merge oricum pe acest calculator.
+Fără parolă, alte calculatoare îl pot deschide doar din rețeaua locală.
