@@ -3,8 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm, placedSessions } from '../model'
 import type { Day, PlannerData, Proposal, Session, Week } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
+import { balanceWeek, loads, spread } from './balance'
 import { explainUncovered } from './explain'
-import { generate } from './generate'
+import { generate, waitCost } from './generate'
 import { childBlocks, isHard, validate } from './validate'
 
 /**
@@ -258,5 +259,104 @@ describe('generator quality on fixed scenarios', () => {
   it('logs the table', () => {
     const table = `${''.padEnd(30)} ${METRICS.map((k) => k.slice(0, 3)).join(' ')}\n${rows.join('\n')}\n`
     if (process.env.QUALITY_LOG) writeFileSync(process.env.QUALITY_LOG, table)
+  })
+})
+
+const BALANCE_METRICS = ['share', 'spread', 'moved', 'therapist'] as const
+
+/** Share spread (points between the fullest and emptiest therapist), worst day spread (minutes), sessions moved, therapist changes. */
+function balanceMetrics(week: Session[], p: Proposal, data: PlannerData): number[] {
+  const l = loads(placedSessions(p), data).filter((x) => week.some((s) => s.therapistId === x.therapistId))
+  const shares = l.map((x) => x.share * 100)
+  const moved = p.filter((i) => i.status === 'moved')
+  return [Math.round(Math.max(...shares) - Math.min(...shares)), Math.max(...l.map((x) => spread(x.days))),
+    moved.length, moved.filter((i) => i.session.therapistId !== i.from!.therapistId).length]
+}
+
+// Echilibrează on each base week and on each scenario's week after Generează: share and spread before, then
+// BALANCE_METRICS after. Recorded with M14. Demo mare is full (84-96%): of 180 hand-overs at the same time
+// only 2 are free, both filling G.V. to 100%, and no day move keeps every rule, so nothing moves.
+const BALANCE: Record<string, [number[], number[]]> = {
+  'demo': [[32, 180], [0, 120, 9, 8]],
+  'large': [[12, 150], [12, 150, 0, 0]],
+  'demo aa absent d0': [[38, 240], [6, 180, 8, 6]],
+  'demo aa absent d1': [[40, 180], [5, 150, 9, 9]],
+  'demo aa absent d2': [[42, 240], [3, 180, 11, 10]],
+  'demo aa absent d3': [[38, 180], [6, 180, 9, 9]],
+  'demo aa absent d4': [[45, 180], [6, 150, 8, 8]],
+  'demo l absent d0': [[38, 240], [6, 150, 9, 8]],
+  'demo l absent d1': [[29, 180], [8, 150, 5, 5]],
+  'demo l absent d2': [[38, 240], [4, 180, 9, 8]],
+  'demo l absent d3': [[38, 180], [3, 150, 12, 10]],
+  'demo l absent d4': [[38, 180], [4, 150, 11, 10]],
+  'demo s absent d0': [[18, 240], [1, 120, 7, 7]],
+  'demo s absent d1': [[4, 240], [0, 150, 4, 4]],
+  'demo s absent d2': [[18, 270], [0, 180, 6, 3]],
+  'demo s absent d3': [[15, 180], [1, 120, 2, 2]],
+  'demo s absent d4': [[17, 180], [4, 120, 5, 3]],
+  'large bi absent d0': [[21, 150], [21, 150, 0, 0]],
+  'large bi absent d1': [[26, 150], [26, 150, 0, 0]],
+  'large bi absent d2': [[21, 150], [21, 150, 0, 0]],
+  'large bi absent d3': [[21, 150], [21, 150, 0, 0]],
+  'large bi absent d4': [[21, 150], [21, 150, 0, 0]],
+  'large cp absent d0': [[22, 150], [22, 150, 0, 0]],
+  'large cp absent d1': [[22, 150], [22, 150, 0, 0]],
+  'large cp absent d2': [[26, 150], [26, 150, 0, 0]],
+  'large cp absent d3': [[22, 150], [22, 150, 0, 0]],
+  'large cp absent d4': [[26, 150], [26, 150, 0, 0]],
+  'large dm absent d0': [[24, 150], [24, 150, 0, 0]],
+  'large dm absent d1': [[24, 150], [24, 150, 0, 0]],
+  'large dm absent d2': [[24, 150], [24, 150, 0, 0]],
+  'large dm absent d3': [[24, 150], [24, 150, 0, 0]],
+  'large dm absent d4': [[20, 150], [20, 150, 0, 0]],
+  'large er absent d0': [[28, 120], [28, 120, 0, 0]],
+  'large er absent d1': [[27, 150], [27, 150, 0, 0]],
+  'large er absent d2': [[21, 60], [21, 60, 0, 0]],
+  'large er absent d3': [[27, 150], [27, 150, 0, 0]],
+  'large er absent d4': [[27, 150], [27, 150, 0, 0]],
+  'large ft absent d0': [[28, 150], [28, 150, 0, 0]],
+  'large ft absent d1': [[28, 150], [28, 150, 0, 0]],
+  'large ft absent d2': [[28, 150], [28, 150, 0, 0]],
+  'large ft absent d3': [[24, 150], [24, 150, 0, 0]],
+  'large ft absent d4': [[28, 150], [28, 150, 0, 0]],
+  'large gv absent d0': [[16, 150], [16, 150, 0, 0]],
+  'large gv absent d1': [[16, 150], [16, 150, 0, 0]],
+  'large gv absent d2': [[20, 150], [20, 150, 0, 0]],
+  'large gv absent d3': [[20, 150], [20, 150, 0, 0]],
+  'large gv absent d4': [[16, 150], [16, 150, 0, 0]],
+  'demo l+s absent d0-3': [[72, 60], [72, 60, 0, 0]],
+  'demo as after 14:00': [[29, 180], [8, 150, 6, 5]],
+  'demo as child absent d1': [[32, 210], [6, 120, 6, 4]],
+  'demo db max 1h': [[32, 180], [2, 120, 9, 8]],
+  'demo db max 1h, as absent d1': [[32, 180], [4, 60, 9, 8]],
+  'large ad child absent d1': [[12, 150], [12, 150, 1, 1]],
+  'large cl child absent d3': [[12, 150], [12, 150, 0, 0]],
+}
+
+describe('Echilibrează quality on fixed scenarios', () => {
+  const rows: string[] = []
+  const weeks = [
+    { name: 'demo', week: demoWeek.sessions, data: demoData },
+    { name: 'large', week: demoLargeWeek.sessions, data: demoLargeData },
+    ...scenarios.map((sc) => ({ name: sc.name, week: placedSessions(generate(sc.base, sc.data)), data: sc.data })),
+  ]
+  for (const { name, week, data } of weeks)
+    it(`${name} balance is no worse than the baseline`, () => {
+      const p = balanceWeek({ sessions: week }, data)
+      const after = placedSessions(p)
+      const before = balanceMetrics(week, week.map((session) => ({ session, status: 'kept', reasons: [] })), data)
+      const got = balanceMetrics(week, p, data)
+      rows.push(`${name.padEnd(30)} ${before.slice(0, 2).map((x) => String(x).padStart(4)).join(' ')} -> ${got.map((x) => String(x).padStart(4)).join(' ')}`)
+      expect(validate({ sessions: after }, data).filter((v) => isHard(v.code)).length).toBeLessThanOrEqual(validate({ sessions: week }, data).filter((v) => isHard(v.code)).length)
+      for (const c of data.children) for (const d of DAYS) expect(waitCost(c.id, d, after), `${name} ${c.id} d${d}`).toBeLessThanOrEqual(waitCost(c.id, d, week))
+      expect(before.slice(0, 2), name).toEqual(BALANCE[name][0])
+      // Never less balanced than before, and no worse than the baseline.
+      expect(got[0]).toBeLessThanOrEqual(before[0])
+      expect(got[1]).toBeLessThanOrEqual(before[1])
+      BALANCE_METRICS.forEach((k, j) => expect(got[j], `${name} ${k}`).toBeLessThanOrEqual(BALANCE[name][1][j]))
+    })
+  it('logs the table', () => {
+    const table = `${''.padEnd(30)} sha  spr -> sha  spr  mov  the\n${rows.join('\n')}\n`
+    if (process.env.BALANCE_LOG) writeFileSync(process.env.BALANCE_LOG, table)
   })
 })

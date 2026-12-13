@@ -81,6 +81,24 @@ describe('per-child approval', () => {
     expect(placedSessions(applyAccepted([a, b], p, new Set()))).toEqual([p[0].session, p[1].session])
   })
 
+  it('links hand-overs between therapists only where a cap needs it, given the data', () => {
+    // T. (5 h a day) is full on Monday: X. may come to T. only with A. leaving. Z. moves to Tuesday with U.
+    const full = ['a', 'b', 'c', 'd', 'e'].map((c, k) => at(`${c}1`, 8 + k, c))
+    const [x, z] = [at('x1', 15, 'x', 'u'), at('z1', 16, 'z', 'u')]
+    const base = [...full, x, z]
+    const p: Proposal = [
+      { session: { ...full[0], therapistId: 'u' }, status: 'moved', from: full[0], reasons: ['balance'] },
+      ...full.slice(1).map((session) => ({ session, status: 'kept' as const, reasons: [] })),
+      { session: { ...x, therapistId: 't' }, status: 'moved', from: x, reasons: ['balance'] },
+      { session: { ...z, day: 1 }, status: 'moved', from: z, reasons: ['balanceDay'] },
+    ]
+    const data = { ...demoData, therapists: [{ id: 't', name: 'T.', contractHours: 6, specialty: '', room: '' }, { id: 'u', name: 'U.', contractHours: 8, specialty: '', room: '' }] } satisfies PlannerData
+    expect(changesByChild(base, p, data).map((c) => [c.childId, c.linked])).toEqual([['a', ['x']], ['x', ['a']], ['z', []]])
+    // Without the data the caps are unknown: every change moving U.'s Monday minutes goes together.
+    expect(changesByChild(base, p).map((c) => c.linked.length)).toEqual([2, 2, 2])
+    expect(placedSessions(applyAccepted(base, p, new Set(['x']), data)).filter((s) => s.therapistId === 't')).toHaveLength(5)
+  })
+
   it("counts a child's waiting before and after", () => {
     const [x, y] = [at('x', 9, 'a'), at('y', 11, 'a')]
     const p: Proposal = [{ session: x, status: 'kept', reasons: [] }, move(y, 10)]
