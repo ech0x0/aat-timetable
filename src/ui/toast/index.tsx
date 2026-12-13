@@ -17,13 +17,25 @@ export type ShowToast = (toast: Omit<Toast, 'id'>) => void
 
 const MAX = 3
 
-/** Toast list state: `show` adds one at the bottom (the oldest goes past three), `dismiss` removes one. */
+/** A toast's kind is its text before the first colon ("Absență marcată în săptămâna curentă: …"), or none. */
+const kindOf = (t: Pick<Toast, 'text'>) => (t.text.includes(':') ? t.text.slice(0, t.text.indexOf(':')) : null)
+
+/**
+ * The list with `toast` added at the bottom: it replaces older toasts of its kind (their "Anulează" no longer
+ * works once a newer action changed the week), and the oldest goes past three.
+ */
+export function addToast(list: Toast[], toast: Toast): Toast[] {
+  const kind = kindOf(toast)
+  return [...list.filter((t) => kind === null || kindOf(t) !== kind), toast].slice(-MAX)
+}
+
+/** Toast list state: `show` adds one (see addToast), `dismiss` removes one. */
 export function useToasts() {
   const [toasts, setToasts] = useState<Toast[]>([])
   const next = useRef(1)
   const show: ShowToast = useCallback((t) => {
     const id = next.current++
-    setToasts((list) => [...list, { ...t, id }].slice(-MAX))
+    setToasts((list) => addToast(list, { ...t, id }))
   }, [])
   const dismiss = useCallback((id: number) => setToasts((list) => list.filter((t) => t.id !== id)), [])
   return { toasts, show, dismiss }

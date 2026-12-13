@@ -1,6 +1,9 @@
+import { useState } from 'react'
+import { exportPersonTimetable } from '../../excel'
 import { DAY_NAMES, DAYS } from '../../model'
 import type { PlannerData, Proposal, Week } from '../../model'
 import { hours, sheetTime, shownWeek } from '../grid/layout'
+import { saveBlob, today } from '../toolbar/helpers'
 import { childDays } from './childDays'
 
 interface Props {
@@ -22,6 +25,21 @@ const duration = (m: number) => (m < 60 ? `${m} min` : `${hours(m)} h`)
  */
 export function ChildFilter({ data, week, proposal, childId, onSelect }: Props) {
   const child = data.children.find((c) => c.id === childId)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  // The child's own timetable for the week on screen (the proposal, if one is open), to send to the family.
+  async function exportChild() {
+    if (!child) return
+    setBusy(true)
+    setError('')
+    try {
+      saveBlob(await exportPersonTimetable(data, shownWeek(week, proposal), { kind: 'child', id: child.id }), `orar-${child.initials}-${today()}.xlsx`)
+    } catch (e) {
+      setError(`Exportul orarului nu a reușit: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
   const days = child ? childDays(child.id, week, proposal) : []
   const therapist = (id: string) => data.therapists.find((t) => t.id === id)
   const initials = (ids: string[]) => ids.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(', ')
@@ -43,6 +61,12 @@ export function ChildFilter({ data, week, proposal, childId, onSelect }: Props) 
           ))}
         </select>
       </label>
+      {child && (
+        <button className="btn child-filter__export" aria-busy={busy} disabled={busy} onClick={() => void exportChild()}>
+          {busy ? 'Se exportă…' : 'Exportă orarul'}
+        </button>
+      )}
+      {error && <p className="child-filter__error" role="alert">{error}</p>}
       {child && (
         <>
           <p className="child-filter__total">
