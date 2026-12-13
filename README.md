@@ -2,7 +2,7 @@
 
 Generator automat de orare pentru ședințele de terapie (Asociația Autism Transilvania, Code & Cookies 2026).
 
-A small Node server (`server/index.mjs`, no dependencies) serves the app and keeps the shared timetable in SQLite, so every browser sees the same week. Each browser also keeps a copy in localStorage. Without the server (`npm run dev` or plain static hosting) the app works from localStorage alone, and Excel import/export still moves data between people.
+Un server Node mic (`server/index.mjs`, fără dependențe) servește aplicația și păstrează orarul comun în SQLite, ca toate browserele să vadă aceeași săptămână. Fiecare browser păstrează și o copie în localStorage. Fără server (`npm run dev` sau găzduire statică simplă), aplicația lucrează doar din localStorage, iar importul și exportul Excel mută în continuare datele de la o persoană la alta.
 
 ## Ce face (pentru coordonator)
 
@@ -13,64 +13,83 @@ A small Node server (`server/index.mjs`, no dependencies) serves the app and kee
 - O ședință **neacoperită** arată la **De ce nu**, pentru fiecare terapeut compatibil, de ce nu a încăput, și, dacă există, cea mai apropiată variantă care doar depășește o limită. **Plasează oricum** o pune acolo (se poate anula).
 - Nimic nu se schimbă definitiv până la **Aprobă**; **Renunță** aruncă propunerea.
 
-## Pe orice calculator (Windows sau Linux), fără instalare
+## Versiunea portabilă (orice calculator, fără instalare)
 
-`npm run package` face trei arhive în `release/`: `orar-aat-windows-x64.zip`, `orar-aat-linux-x64.tar.gz` (PC obișnuit) și `orar-aat-linux-arm64.tar.gz` (Raspberry Pi și alte ARM). Fiecare conține tot ce trebuie, inclusiv Node.
-
-1. Copiați arhiva potrivită pe calculator și dezarhivați-o.
-2. Dublu clic pe **Pornește Orar AAT.bat** (Windows) sau pe **porneste-orar-aat.sh** (Linux).
-
-Se deschide o fereastră și browserul arată orarul la http://localhost:5173. Închideți fereastra ca să-l opriți. Datele sunt în dosarul `date/` de lângă lansator. Detalii în `CITEȘTE-MĂ.txt` din arhivă.
-
-## Run locally
-
-Needs Node.js 22.13 or newer.
+### Construirea arhivelor
 
 ```sh
 npm install
-npm run dev        # http://localhost:5173 (this browser only, no server)
-npm run build && npm start   # http://localhost:5173 with the shared database in data/orar.db
+npm run package
 ```
 
-`npm start` reads `PORT` (5173, the same as `npm run dev`: run one at a time or set `PORT`), `HOST` (0.0.0.0), `DB` (data/orar.db), `ROOT` (dist), `PASSWORD`, `ALLOWED_HOSTS` and `TRUST_PROXY` (set to 1 only behind a reverse proxy on the same machine).
+Comanda compilează aplicația și face trei arhive în `release/`, fiecare cu Node inclus, deci pe calculatorul țintă nu trebuie instalat nimic:
 
-### Shared database
+| Arhivă | Pentru |
+|---|---|
+| `orar-aat-windows-x64.zip` | Windows 10/11, 64 de biți |
+| `orar-aat-linux-x64.tar.gz` | Linux pe PC obișnuit (Intel/AMD) |
+| `orar-aat-linux-arm64.tar.gz` | Linux pe ARM (de exemplu Raspberry Pi cu sistem de 64 de biți) |
 
-- **With `PASSWORD` set**, the server accepts connections from anywhere and every request needs the password (the browser asks once; any user name works). After 10 wrong passwords an address is refused for 15 minutes. Over the internet, put HTTPS in front (Caddy: `orar.example.ro { reverse_proxy localhost:5173 }`, with `TRUST_PROXY=1` for the server), or the password travels in clear text.
-- **`TRUST_PROXY=1`** says a reverse proxy on the same machine (Caddy, nginx, a tunnel) sets `X-Forwarded-For`: the server then uses the last address in it for the lockout and the local-network check. Set it only when such a proxy is the sole way in, since a client that reaches the server directly over loopback can write that header itself. Without it the header is ignored (the lockout uses the connecting address), and with no `PASSWORD` any request carrying `X-Forwarded-For` or `Forwarded` is refused, so a proxy cannot make internet visitors look local.
-- **Without `PASSWORD`**, only the local network can connect: requests from public IP addresses are refused, and so are Host names other than IPs, `localhost`, single-word names and `.local`/`.lan`/`.home.arpa` (list a domain in `ALLOWED_HOSTS` if you need one). Anyone on the network can read and change the timetable.
-- **Two people editing at once:** each save names the version it was based on. If someone else saved first, the server refuses it and the app says to reload; nothing is overwritten.
-- **History:** the last 100 saved versions are kept in the `versions` table. To restore one: `sqlite3 orar.db "select version, saved_at from versions"`, then insert the old `state` again as a new, higher version.
+Prima rulare descarcă Node de pe nodejs.org (apoi îl păstrează în `.cache/node/`) și îi verifică suma SHA-256. Pe calculatorul care construiește trebuie să existe `unzip`, `tar` și `xz`. Pentru macOS nu există arhivă: folosiți [Rulare locală](#rulare-locală).
 
-## Build and host
+### Pornirea pe calculatorul care ține orarul
+
+1. Copiați arhiva potrivită pe calculator și dezarhivați-o (pe Linux: `tar -xzf orar-aat-linux-x64.tar.gz`).
+2. Dublu clic pe **Pornește Orar AAT.bat** (Windows) sau pe **porneste-orar-aat.sh** (Linux; din terminal: `./porneste-orar-aat.sh`).
+3. Se deschide o fereastră, iar browserul arată orarul la http://localhost:5173. Închideți fereastra ca să-l opriți. Dacă orarul rulează deja, a doua pornire doar deschide browserul.
+
+Pe Windows, dacă apare SmartScreen („Windows a protejat PC-ul”), apăsați **Mai multe informații** → **Rulează oricum**. Dacă Windows Firewall întreabă, permiteți accesul în rețelele private ca să-l poată deschide și alte dispozitive; cu **Anulare**, orarul merge doar pe acest calculator.
+
+Datele sunt în `date/orar.db`, lângă lansator. Pentru o copie de siguranță, copiați dosarul `date/` cu orarul oprit. La o versiune nouă, dezarhivați-o și mutați în ea dosarul `date/` din cea veche.
+
+### Deschiderea de pe alte dispozitive (telefon, tabletă, alt calculator)
+
+Cât timp lansatorul rulează, orice dispozitiv din aceeași rețea poate deschide orarul în browser, fără nimic instalat, la `http://<adresa-calculatorului>:5173`. Adresa se află cu `ipconfig` pe Windows (rândul „IPv4 Address”) sau cu `hostname -I` pe Linux, de exemplu `http://192.168.1.20:5173`. Toate dispozitivele văd și modifică același orar.
+
+Fără parolă, se pot conecta doar dispozitivele din rețeaua locală. Pentru o parolă sau alt port, porniți lansatorul dintr-un terminal cu variabilele setate:
 
 ```sh
-npm run build      # static site in dist/
+PASSWORD=parola PORT=8080 ./porneste-orar-aat.sh        # Linux
+set "PASSWORD=parola" & set "PORT=8080" & "Pornește Orar AAT.bat"   # Windows (cmd)
 ```
 
-`dist/` is plain static files (about 1 MB). Served by `npm start` it uses the shared database. Copied to any other web server (nginx, Caddy, or `python3 -m http.server -d dist`) it still works, with each browser keeping its own data.
+Pentru acces din afara rețelei, citiți întâi [Baza de date comună](#baza-de-date-comună).
 
-### Raspberry Pi / Void Linux
+## Rulare locală
 
-From a clone on the Pi:
+Necesită Node.js 22.13 sau mai nou.
 
 ```sh
-sudo ./deploy/install-void.sh          # http://<pi>:5173/ ; PORT=8081 to change (1024 or higher)
-sudo NEW_PASSWORD=1 ./deploy/install-void.sh   # change the password
-git pull && sudo ./deploy/install-void.sh   # update
+npm install
+npm run dev        # http://localhost:5173 (doar acest browser, fără server)
+npm run build && npm start   # http://localhost:5173 cu baza de date comună în data/orar.db
 ```
 
-`PORT` and `TRUST_PROXY` are remembered like the password: an update keeps them unless you pass them again (`TRUST_PROXY=` with an empty value turns it off). The script says when `TRUST_PROXY` is on.
+`npm start` citește `PORT` (5173, la fel ca `npm run dev`: rulați câte unul odată sau setați `PORT`), `HOST` (0.0.0.0), `DB` (data/orar.db), `ROOT` (dist), `PASSWORD`, `ALLOWED_HOSTS` și `TRUST_PROXY` (setați-l la 1 doar în spatele unui reverse proxy de pe aceeași mașină).
 
-### Updating an existing Pi
+### Baza de date comună
 
-`git pull && sudo ./deploy/install-void.sh` keeps the database, password, port and `TRUST_PROXY`. If the Pi sits behind Caddy, nginx or a tunnel on the same machine, run it once with `TRUST_PROXY=1`: without it, proxied requests are refused when there is no password, and with a password all visitors share one lockout (so ten wrong tries by one person lock everyone out).
+- **Cu `PASSWORD` setat**, serverul acceptă conexiuni de oriunde și fiecare cerere are nevoie de parolă (browserul o cere o dată; orice nume de utilizator merge). După 10 parole greșite, o adresă este refuzată timp de 15 minute. Pe internet, puneți HTTPS în față (Caddy: `orar.example.ro { reverse_proxy localhost:5173 }`, cu `TRUST_PROXY=1` pentru server), altfel parola circulă necriptată.
+- **`TRUST_PROXY=1`** spune că un reverse proxy de pe aceeași mașină (Caddy, nginx, un tunel) setează `X-Forwarded-For`: serverul folosește atunci ultima adresă din el pentru blocare și pentru verificarea rețelei locale. Setați-l doar când un astfel de proxy este singura cale de acces, pentru că un client care ajunge direct la server prin loopback poate scrie singur acest header. Fără el, header-ul este ignorat (blocarea folosește adresa conexiunii), iar fără `PASSWORD` orice cerere care conține `X-Forwarded-For` sau `Forwarded` este refuzată, ca un proxy să nu poată face vizitatorii de pe internet să pară locali.
+- **Fără `PASSWORD`**, se pot conecta doar cei din rețeaua locală: cererile de la adrese IP publice sunt refuzate, la fel și numele de Host care nu sunt IP-uri, `localhost`, nume dintr-un singur cuvânt sau `.local`/`.lan`/`.home.arpa` (adăugați un domeniu în `ALLOWED_HOSTS` dacă aveți nevoie de el). Oricine din rețea poate citi și modifica orarul.
+- **Două persoane care editează simultan:** fiecare salvare numește versiunea de la care a pornit. Dacă altcineva a salvat primul, serverul o refuză și aplicația cere reîncărcarea paginii; nimic nu este suprascris.
+- **Istoric:** ultimele 100 de versiuni salvate sunt păstrate în tabelul `versions`. Pentru a restaura una: `sqlite3 orar.db "select version, saved_at from versions"`, apoi inserați din nou vechiul `state` ca versiune nouă, mai mare.
 
-It installs `nodejs`, builds, copies the app to `/srv/aat-timetable` and adds the runit service `aat-timetable`, running as the user `_aattimetable`. The first run asks for the password (empty means local network only) and keeps it in `/etc/sv/aat-timetable/password`, readable by root only. The database is `/var/lib/aat-timetable/orar.db` and survives updates. Installs made before the shared database used darkhttpd and `/srv/www/aat-timetable`; those can be removed (`xbps-remove darkhttpd`, `rm -r /srv/www/aat-timetable`).
+## Compilare și găzduire
 
-## Check
+```sh
+npm run build      # site static în dist/
+```
+
+`dist/` conține fișiere statice simple (circa 1 MB). Servit de `npm start`, folosește baza de date comună. Copiat pe orice alt server web (nginx, Caddy sau `python3 -m http.server -d dist`), funcționează în continuare, fiecare browser păstrându-și propriile date.
+
+## Verificare
 
 ```sh
 npm run typecheck
 npm test
 ```
+
+## Licență
+
+MIT, vezi [LICENSE](LICENSE).
