@@ -86,3 +86,15 @@ describe('EditDialog: a pinned session that breaks a rule', () => {
     expect(html).toContain('Timp blocat')
   })
 })
+
+describe('Grid: child absences', () => {
+  it('marks the absent child\'s sessions that day, and the day heading while the child is filtered', () => {
+    const data = { ...demoData, childAbsences: [{ childId: 'as', day: 1 as const }] }
+    const tuesday = demoWeek.sessions.filter((s) => s.day === 1 && s.childIds.includes('as')).length
+    const html = renderToStaticMarkup(<Grid data={data} week={demoWeek} highlightChildId="as" />)
+    expect(html.match(/tt-session--child-absent/g)).toHaveLength(tuesday)
+    expect(html).toContain('tt-day tt-day--child-absent')
+    expect(html).toContain('A.S. absent')
+    expect(renderToStaticMarkup(<Grid data={data} week={demoWeek} />)).not.toContain('tt-day--child-absent')
+  })
+})

@@ -7,10 +7,18 @@ const render = (keepTherapist: boolean) => renderToStaticMarkup(
   <Toolbar
     data={demoData} hasProposal={false} view="usual" absentWeek={() => null} generating={false}
     exportWeek={demoWeek} exportData={demoData} onImport={() => {}} onResetDemo={() => {}} onToggleAbsent={() => {}}
-    onTogglePause={() => {}} onGenerate={() => {}} onOptimize={() => {}} onApprove={() => {}} onDiscard={() => {}} onNotify={() => {}}
+    onGenerate={() => {}} onOptimize={() => {}} onApprove={() => {}} onDiscard={() => {}} onNotify={() => {}}
     keepTherapist={keepTherapist} onKeepTherapist={() => {}}
   />,
 )
+
+describe('absence picker', () => {
+  it('lists children in their own group, and has no pause button', () => {
+    const html = render(true)
+    expect(html).toContain('<optgroup label="Copii"><option value="child:ac">A.C.</option>')
+    expect(html).not.toMatch(/Adaugă pauză|Scoate pauza/)
+  })
+})
 
 describe('Păstrează terapeutul copilului', () => {
   it('shows the checkbox beside Optimizează, ticked or not as saved, with a title that explains it', () => {

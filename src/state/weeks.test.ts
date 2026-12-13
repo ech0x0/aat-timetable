@@ -40,7 +40,7 @@ describe('usual week and current week', () => {
     expect(onView(fresh, (x) => x)).toBe(fresh)
     const edited = onView(fresh, (x) => ({ ...x, data: setBlocked(x.data, 'aa', 2, 600, 660, true) }))
     expect(edited.current!.week).toBe(demoWeek)
-    expect(edited.data).toEqual(demoData)
+    expect(edited.data).toEqual(initialState().data)
     expect(weekDiff(edited)).toEqual({ absences: [], sessions: 0, blocks: true })
     expect(unfocus(edited, focus(edited))).toEqual(edited)
     const f = { ...focus(edited), week: { sessions: [] } }
@@ -97,6 +97,54 @@ describe('usual week and current week', () => {
     expect(again.view).toBe('current')
     expect(absentIn(again, 'l', 1)).toBe('current')
     expect(isAbsent(again.data, 'l', 1)).toBe(false)
+  })
+})
+
+describe('child absences', () => {
+  const as = { childId: 'as' }
+
+  it('a child absence goes to the current week only; Generează, Aprobă and Revino bring the usual week back', () => {
+    const usual = initialState()
+    const absent = markAbsent(usual, as, 2)
+    expect(absent.view).toBe('current')
+    expect(absentIn(absent, as, 2)).toBe('current')
+    // The lens shows the absence in the current week's data only.
+    expect(focus(absent).data.childAbsences).toEqual([{ childId: 'as', day: 2 }])
+    expect(absent.data.childAbsences).toBeUndefined()
+    expect(isAbsent(focus(absent, 'usual').data, as, 2)).toBe(false)
+    expect(weekDiff(absent)).toEqual({ absences: [{ childId: 'as', day: 2 }], sessions: 0, blocks: false })
+    const approved = onView(propose(absent), approve)
+    expect(approved.week).toBe(usual.week)
+    expect(isAbsent(focus(approved).data, as, 2)).toBe(true)
+    const back = backToUsual(approved)
+    expect(focus(back).week).toBe(demoWeek)
+    expect(isAbsent(focus(back).data, as, 2)).toBe(false)
+    expect(weekDiff(back)).toBeNull()
+  })
+
+  it('marks several days in one step, releases the child\'s pins that day, and clears them again', () => {
+    const pinned = { ...initialState(), week: { sessions: demoWeek.sessions.map((s) => ({ ...s, pinned: true as const })) } }
+    const s = markAbsentDays(pinned, as, [1, 3])
+    expect(([1, 3] as const).every((d) => absentIn(s, as, d) === 'current')).toBe(true)
+    // A.S. comes on Tuesday in Demo mic.
+    const tue = focus(s).week.sessions.filter((x) => x.day === 1)
+    expect(tue.some((x) => x.childIds.includes('as'))).toBe(true)
+    for (const x of tue) expect(x.pinned).toBe(x.childIds.includes('as') ? undefined : true)
+    expect(([1, 3] as const).some((d) => absentIn(markAbsentDays(s, as, [1, 3]), as, d))).toBe(false)
+  })
+
+  it('a reload keeps them; a save without them loads with none', () => {
+    const s = markAbsent(initialState(), as, 2)
+    expect(checkState(json(s))).toEqual(json(s))
+    const { childAbsences: _, ...oldCurrent } = json(s.current!)
+    expect(checkState({ ...json(s), current: oldCurrent })!.current!.childAbsences).toEqual([])
+    expect(checkState({ ...json(s), current: { ...oldCurrent, childAbsences: [{ childId: 1, day: 2 }] } })).toBeNull()
+  })
+
+  it('removing a child drops their absences', () => {
+    const s = markAbsent(initialState(), as, 2)
+    const data = { ...focus(s).data, children: demoData.children.filter((c) => c.id !== 'as') }
+    expect(focus(editShared(s, data)).data.childAbsences).toEqual([])
   })
 })
 

@@ -5,7 +5,6 @@ import type { PlannerData, Proposal, ReasonCode, Week } from '../../model'
 // [label, the violation codes it counts]
 const METRICS: [string, ReasonCode[]][] = [
   ['Așteptări de peste 30 de minute', ['childGap']],
-  ['Zile de terapeut fără pauză', ['noPause']],
   ['Depășiri ale limitei de ore', ['dailyCap', 'weeklyCap']],
 ]
 

@@ -4,8 +4,7 @@ import type { ShowToast } from '../toast'
 import type { ImportResult, Person, Timetable } from '../../excel'
 import { DAY_NAMES, DAYS } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
-import { hasPause } from '../../state'
-import type { DemoName, View } from '../../state'
+import type { DemoName, View, Who } from '../../state'
 import { ImportDialog } from './ImportDialog'
 import { absenceDays, saveBlob, today } from './helpers'
 import { planImport } from './importPlan'
@@ -17,20 +16,19 @@ interface Props {
   /** The week on screen; exports write it. */
   view: View
   /** The week whose absence "Anulează absența" would clear (see absentIn), or null: the button marks one. */
-  absentWeek: (therapistId: string, day: Day) => View | null
+  absentWeek: (who: Who, day: Day) => View | null
   /** True while a proposal is being generated: the button says so and shimmers. */
   generating: boolean
   /** The week the export writes: the open proposal if there is one, else the base week. */
   exportWeek: Week
-  /** The data the export writes: with an open proposal, without the pauses approving it removes. */
+  /** The data the export writes. */
   exportData: PlannerData
   onImport: (result: ImportResult) => void
   onResetDemo: (which: DemoName) => void
-  onToggleAbsent: (therapistId: string, day: Day) => void
+  /** Marks or clears an absence of a therapist or a child. */
+  onToggleAbsent: (who: Who, day: Day) => void
   /** Marks or clears several days at once, as one action with one toast; without it each day goes to onToggleAbsent. */
-  onToggleAbsentDays?: (therapistId: string, days: Day[]) => void
-  /** Adds or removes the therapist's flexible pause that day. */
-  onTogglePause: (therapistId: string, day: Day) => void
+  onToggleAbsentDays?: (who: Who, days: Day[]) => void
   onGenerate: () => void
   /** Optimizează: a proposal that may improve the whole week. Without it the button is not shown. */
   onOptimize?: () => void
@@ -52,12 +50,15 @@ const DEMOS: [DemoName, string, string][] = [
 const escapeHtml = (value: string) =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;')
 
+/** The absence picker's value: a therapist id, or "child:<id>" for a child. */
+const CHILD = 'child:'
+
 /**
- * Top bar: Excel import/export and loading one of the two demos; mark a therapist absent on a day, then generate,
+ * Top bar: Excel import/export and loading one of the two demos; mark a therapist or a child absent on a day, then generate,
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onTogglePause, onGenerate, onOptimize, keepTherapist, onKeepTherapist, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onGenerate, onOptimize, keepTherapist, onKeepTherapist, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -78,9 +79,13 @@ export function Toolbar(props: Props) {
     menu.addEventListener('toggle', place)
     return () => menu.removeEventListener('toggle', place)
   }, [])
-  const [picked, setTherapistId] = useState(data.therapists[0]?.id ?? '')
-  // After an import or reset the picked therapist may be gone.
-  const therapistId = data.therapists.some((t) => t.id === picked) ? picked : (data.therapists[0]?.id ?? '')
+  const [picked, setPicked] = useState(data.therapists[0]?.id ?? '')
+  // After an import or reset the picked therapist or child may be gone.
+  const pickedWho: Who | null = picked.startsWith(CHILD)
+    ? data.children.some((c) => CHILD + c.id === picked) ? { childId: picked.slice(CHILD.length) } : null
+    : data.therapists.some((t) => t.id === picked) ? { therapistId: picked } : null
+  const who: Who | null = pickedWho ?? (data.therapists[0] ? { therapistId: data.therapists[0].id } : null)
+  const whoValue = !who ? '' : 'childId' in who ? CHILD + who.childId : who.therapistId
   // One person's timetable, to send to them alone; the value is "child:<id>" or "therapist:<id>".
   const [pickedPerson, setPerson] = useState('')
   const people = [
@@ -88,21 +93,19 @@ export function Toolbar(props: Props) {
     ...data.therapists.map((t) => ({ value: `therapist:${t.id}`, label: t.name })),
   ]
   const person = people.find((p) => p.value === pickedPerson) ?? people[0]
-  const who = (): Person => {
+  const personOf = (): Person => {
     const at = person.value.indexOf(':')
     return { kind: person.value.slice(0, at) as Person['kind'], id: person.value.slice(at + 1) }
   }
   const [pickedDays, setPickedDays] = useState<Day[]>([0])
-  const absentFrom = (d: Day) => (therapistId ? absentWeek(therapistId, d) : null)
+  const absentFrom = (d: Day) => (who ? absentWeek(who, d) : null)
   const absence = absenceDays(pickedDays, (d) => absentFrom(d) !== null)
-  // Pauses only on the picked days the therapist works.
-  const pauseDays = pickedDays.filter((d) => absentFrom(d) === null)
-  const pauseAll = pauseDays.length > 0 && pauseDays.every((d) => hasPause(data, therapistId, d))
   const pickDay = (d: Day, on: boolean) =>
     setPickedDays((list) => (on ? [...list, d].sort((a, b) => a - b) : list.filter((x) => x !== d)))
   function toggleAbsence() {
-    if (onToggleAbsentDays) onToggleAbsentDays(therapistId, absence.days)
-    else absence.days.forEach((d) => onToggleAbsent(therapistId, d))
+    if (!who) return
+    if (onToggleAbsentDays) onToggleAbsentDays(who, absence.days)
+    else absence.days.forEach((d) => onToggleAbsent(who, d))
   }
   function resetDemo(which: DemoName) {
     // A demo replaces everything; the toast can undo it, but only until the next action.
@@ -273,14 +276,14 @@ export function Toolbar(props: Props) {
               </label>
               <button
                 className="btn"
-                onClick={() => download('person', () => exportPersonTimetable(data, exportWeek, who()), `orar-${person.label}`, 'xlsx', 'Exportul orarului')}
+                onClick={() => download('person', () => exportPersonTimetable(data, exportWeek, personOf()), `orar-${person.label}`, 'xlsx', 'Exportul orarului')}
               >
                 Excel <span className="export-formats__hint">un fișier de trimis</span>
               </button>
               <button
                 className="btn"
                 onClick={() => {
-                  const table = personTimetable(data, exportWeek, who())
+                  const table = personTimetable(data, exportWeek, personOf())
                   printTimetables(table.title, [table])
                 }}
               >
@@ -300,13 +303,20 @@ export function Toolbar(props: Props) {
       </div>
       </div>
       <div className="toolbar__group" role="group" aria-labelledby="absence-label">
-        <span className="toolbar__label" id="absence-label">Absență și pauză</span>
+        <span className="toolbar__label" id="absence-label">Absență</span>
         <label>
-          <span className="sr-only">Terapeut</span>
-          <select value={therapistId} onChange={(e) => setTherapistId(e.target.value)}>
-            {data.therapists.map((t) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
+          <span className="sr-only">Terapeut sau copil</span>
+          <select value={whoValue} onChange={(e) => setPicked(e.target.value)}>
+            <optgroup label="Terapeuți">
+              {data.therapists.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </optgroup>
+            <optgroup label="Copii">
+              {data.children.map((c) => (
+                <option key={c.id} value={CHILD + c.id}>{c.initials}</option>
+              ))}
+            </optgroup>
           </select>
         </label>
         <fieldset className="toolbar__days">
@@ -321,7 +331,7 @@ export function Toolbar(props: Props) {
         </fieldset>
         <button
           className="btn"
-          disabled={!therapistId || !pickedDays.length}
+          disabled={!who || !pickedDays.length}
           title={
             absence.clear && absence.days.some((d) => absentFrom(d) === 'usual')
               ? 'Absența e în săptămâna obișnuită; se anulează din ambele săptămâni'
@@ -331,17 +341,6 @@ export function Toolbar(props: Props) {
         >
           {absence.clear ? 'Anulează absența' : 'Marchează absent'}
         </button>
-        {/* An absent day has no pause to add or remove. */}
-        {pauseDays.length > 0 && (
-          <button
-            className="btn"
-            disabled={!therapistId}
-            title="Generează alege ora pauzei, între 11:00 și 15:00"
-            onClick={() => pauseDays.filter((d) => hasPause(data, therapistId, d) === pauseAll).forEach((d) => onTogglePause(therapistId, d))}
-          >
-            {pauseAll ? 'Scoate pauza' : 'Adaugă pauză'}
-          </button>
-        )}
       </div>
       <div className="toolbar__group toolbar__group--end">
         {hasProposal ? (
@@ -355,7 +354,7 @@ export function Toolbar(props: Props) {
               <button
                 className="btn"
                 disabled={generating}
-                title="Poate muta ședințe oriunde în săptămână, ca să scurteze așteptarea copiilor, să echilibreze orele terapeuților și să facă loc pauzelor"
+                title="Poate muta ședințe oriunde în săptămână, ca să scurteze așteptarea copiilor și să echilibreze orele terapeuților"
                 onClick={onOptimize}
               >
                 Optimizează
