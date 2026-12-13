@@ -72,6 +72,8 @@ M6–M8: **Optimizează** is a secondary button beside Generează (its title exp
    - `gapFixes(week, data): GapFix[]` (`src/engine/gaps.ts`): for each wait over 30 minutes still in the week, the smallest fix (one or two sessions moved) that keeps every hard rule and Max. bloc but may move more than an hour, cross 13:00, or go to another day the child already comes (`bends`). Smallest: fewest bends, then fewest minutes moved.
    - In Avertismente, each such wait shows the fix in words ("mută 14:30–16:00 la 12:30–14:00, cu 2 h mai devreme") with **Mută oricum**; it applies the moves as pinned sessions in one undo step. Only when no proposal is open.
    *Done when:* on Demo mic, Optimizează leaves no wait over 30 minutes on M.B.'s Wednesday, links M.B. and M.N.; the remaining D.C. Thursday wait offers a fix with its bends, and Mută oricum applies it, passes `validate` without that warning, and one Anulează reverts it.
+13. **Portable release**: `npm run package` builds `release/orar-aat-windows-x64.zip`, `release/orar-aat-linux-x64.tar.gz` and `release/orar-aat-linux-arm64.tar.gz`. Each holds the official Node runtime (pinned version, checksum-verified), `server/index.mjs`, `dist/`, a launcher (`Pornește Orar AAT.bat` / `porneste-orar-aat.sh`) and a short `CITEȘTE-MĂ.txt`. Unpack, double-click: the server starts on port 5173 in a visible window, the browser opens http://localhost:5173, closing the window stops it. Data lives in `date/orar.db` next to the launcher. Same network rules as the Pi (no password: local network only). No service, no installer, no admin rights.
+   *Done when:* the Linux x64 package, unpacked in a fresh folder, starts with its launcher and serves the app and `/api/state` on localhost:5173; the Windows package does the same under Wine; a second launch while running just opens the browser.
 
 ## File ownership
 Each path is owned by exactly one task. Only the owner edits it; anything needed from a file you don't own goes to the owner (or crew-lead for shared files). Task tests live next to the code they test.
@@ -95,6 +97,7 @@ Each path is owned by exactly one task. Only the owner edits it; anything needed
 | **M11 Editors and Excel** (builder) | `src/ui/editors/**`, `src/excel/**` |
 | **M12 Engine** (builder) | `src/engine/**`, `docs/generator-rules.md` |
 | **M12 Warnings UI** (builder) | `src/ui/proposal/**`, `src/state/**` |
+| **M13 Portable release** (builder) | `scripts/**`, `server/index.mjs`, `.gitignore` (release/ line only) |
 | **Styling, all milestones** (crew-designer) | `src/ui/theme.css`, `DESIGN.md` |
 | **Shared** (crew-lead) | `src/model/types.ts`, `src/model/constants.ts`, `src/model/demo.ts`, `src/model/index.ts`, `src/ui/App.tsx`, `src/main.tsx`, `index.html`, `public/**`, `package.json`, `package-lock.json`, `tsconfig*.json`, `vite.config.ts`, `PLAN.md`, `CLAUDE.md`, `.gitignore`, `README.md` |
 
@@ -114,4 +117,5 @@ Notes:
 Note: the async `importXlsx`/`exportXlsx` signatures return Promises (exceljs is async).
 
 ## Deploy target
+Any Linux or Windows machine: the portable release (M13), unpack and double-click.
 Local first (`npm run dev`, then `npm run build && npm start`). On the user's Raspberry Pi: `deploy/install-void.sh` runs `server/index.mjs` under runit; with a password (HTTP Basic, lockout after 10 failures) it is reachable from the internet, without one only from the local network.
