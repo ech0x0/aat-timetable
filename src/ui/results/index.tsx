@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
-import type { Proposal, ProposalStatus } from '../../model'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { PlannerData, Proposal, ProposalStatus, Week } from '../../model'
 import { moves, placedSessions } from '../../model'
+import { benefits } from './benefits'
 
 /** Which proposal status the grid brings forward (the others are dimmed), or none. */
 export type StatusFocus = ProposalStatus | null
@@ -54,13 +55,17 @@ interface Props {
   proposal: Proposal
   focus: StatusFocus
   onFocus: (focus: StatusFocus) => void
+  /** The base week the proposal was made from, and its data: with both, the bar shows what changes before and after. */
+  week?: Week
+  data?: PlannerData
 }
 
 /**
  * The proposal at a glance: three counters (kept, moved, uncovered). Picking one brings those
  * sessions forward in the grid and dims the rest; picking it again shows everything.
  */
-export function ResultsBar({ proposal, focus, onFocus }: Props) {
+export function ResultsBar({ proposal, focus, onFocus, week, data }: Props) {
+  const summary = useMemo(() => (week && data ? benefits(week, data, proposal) : null), [week, data, proposal])
   // Sessions, not items: the generator can join several items into one session (see moves).
   const placed = placedSessions(proposal).length
   const moved = moves(proposal).size
@@ -88,6 +93,26 @@ export function ResultsBar({ proposal, focus, onFocus }: Props) {
           )
         })}
       </div>
+      {summary && (
+        <dl className="results__summary" aria-label="Înainte și după propunere">
+          {summary.rows.map(([label, before, after]) => (
+            <div
+              key={label}
+              className={`results__metric${after < before ? ' results__metric--better' : after > before ? ' results__metric--worse' : ''}`}
+            >
+              <dt>{label}</dt>
+              <dd>
+                <span aria-hidden="true">{before} → {after}</span>
+                <span className="sr-only">înainte {before}, după {after}</span>
+              </dd>
+            </div>
+          ))}
+          <div className="results__metric">
+            <dt>Familii de anunțat</dt>
+            <dd>{summary.families}</dd>
+          </div>
+        </dl>
+      )}
       <p className="results__hint">
         {focus ? 'Apăsați din nou pe număr pentru a vedea toate ședințele.' : 'Apăsați pe un număr pentru a evidenția acele ședințe în orar.'}
       </p>

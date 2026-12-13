@@ -25,6 +25,12 @@ export function Legend({ hasProposal }: { hasProposal: boolean }) {
           </li>
         ))}
       </ul>
+      {/* The grid is editable only without a proposal. */}
+      {!hasProposal && (
+        <p className="legend__hint">
+          Trageți peste celulele libere sau roșii pentru a adăuga o ședință fixată, a bloca sau a debloca ore; apăsați pe o ședință pentru a o elimina sau a o elibera.
+        </p>
+      )}
     </section>
   )
 }
