@@ -36,6 +36,7 @@ export const labels = {
   removeSession: (s: AppState, id: string) => `eliminarea ședinței${sessionById(s, id)}`,
   unpin: (s: AppState, id: string) => `eliberarea ședinței${sessionById(s, id)}`,
   placeAnyway: (s: AppState, at: Session) => `plasarea oricum a ședinței ${session(s, at)}`,
+  moveAnyway: (s: AppState, childId: string, day: Day) => `Mută oricum: așteptarea lui ${childName(s, childId)} ${dayName(day)}`,
   editData: 'modificarea din Date',
   generate: 'propunerea generată',
   optimize: 'propunerea optimizată',

@@ -1,6 +1,7 @@
 import { DAY_NAMES, placedSessions } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Violation, Week } from '../../model'
-import { explainUncovered, validate } from '../../engine'
+import { explainUncovered, gapFixes, validate } from '../../engine'
+import type { GapFix } from '../../engine'
 import { childMinutes, isHard } from '../../engine/validate'
 import { absentIn, approve, effectiveProposal, focus as weekOf, involves, proposalChanges, useAppState, weekDiff } from '../../state'
 import type { AppState, SyncStatus, View, Who } from '../../state'
@@ -12,6 +13,7 @@ import { REASONS, REASON_TAGS } from '../reasons'
 import { changeMessages } from './messages'
 import type { Message } from './messages'
 import { whyNot } from './whyNot'
+import { gapFixText } from './gapFix'
 import { ChildApproval } from './approval'
 import { count } from '../editors/edits'
 import { Toolbar } from '../toolbar'
@@ -268,6 +270,10 @@ export function Planner() {
           onPlace={(s: Session, at: Session) => {
             withUndo(app.placeAnyway(s.id, at), `Ședință plasată oricum și fixată: ${slot(at)}.`)
           }}
+          onMove={(fix: GapFix) => {
+            const what = fix.moves.length > 1 ? 'Ședințe mutate oricum și fixate' : 'Ședință mutată oricum și fixată'
+            withUndo(app.moveAnyway(fix), `${what}: ${fix.moves.map((m) => slot(m.to)).join('; ')}.`)
+          }}
         />
         <EmptyState data={data} week={week} />
         <ChildFilter data={data} week={week} proposal={toApprove} childId={childId} onSelect={setChildId} />
@@ -363,6 +369,8 @@ interface PanelProps {
   onReveal?: (session: Session) => void
   /** "Plasează oricum": put the uncovered session at `at`, one of the nearest slots that only bend a limit. */
   onPlace?: (session: Session, at: Session) => void
+  /** "Mută oricum": apply a long wait's smallest fix. Offered only while no proposal is open. */
+  onMove?: (fix: GapFix) => void
 }
 
 /** A warning, as far as telling whether the base week already had it goes. */
@@ -374,7 +382,7 @@ const warningKey = (v: Violation) => [v.code, v.day, v.childId, v.therapistId].j
  * "De ce nu" folded away; the reason codes are only a tooltip, as "De ce nu" says the same in full.
  * Child waits are soft, so they sit apart in a closed "Avertismente" section, each marked new or not.
  */
-export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, onReveal, onPlace }: PanelProps) {
+export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, onReveal, onPlace, onMove }: PanelProps) {
   const missing = proposal
     ? proposal.filter((i) => i.status === 'uncovered').map(({ session, reasons }) => ({ session, reasons }))
     : (week.unplaced ?? []).map((session) => ({
@@ -392,6 +400,12 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, on
     : null
   const changed = messages ? changeMessages(data, messages.before, shown.sessions) : []
   if (!proposal && !missing.length && !warnings.length && !changed.length) return null
+  // Each long wait's fix sits under the first warning of that child and day (a day may have two waits).
+  const fixes = !proposal && onMove && warnings.some((v) => v.code === 'childGap') ? gapFixes(week.sessions, data) : []
+  const fixesFor = (v: Violation, i: number) =>
+    v.code === 'childGap' && warnings.findIndex((w) => w.code === 'childGap' && w.childId === v.childId && w.day === v.day) === i
+      ? fixes.filter((f) => f.childId === v.childId && f.day === v.day)
+      : []
 
   const initials = (ids: string[]) =>
     ids.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
@@ -455,6 +469,18 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, on
                   <span className="chip chip--warn">{REASON_TAGS[v.code]}</span>{' '}
                   {v.day !== undefined && DAY_NAMES[v.day]} {v.childId ? initials([v.childId]) : v.therapistId ? therapist(v.therapistId) : ''}: {REASONS[v.code]}
                   {v.code === 'childHours' && v.childId && ` ${hoursOf(v.childId)}`}
+                  {fixesFor(v, i).map((f, j) => (
+                    <p key={j} className="gap-fix">
+                      <span className="gap-fix__text">{gapFixText(f, data)}</span>{' '}
+                      <button
+                        className="btn gap-fix__move"
+                        aria-label={`Mută oricum: ${initials([f.childId])} ${DAY_NAMES[f.day].toLowerCase()}`}
+                        onClick={() => onMove!(f)}
+                      >
+                        Mută oricum
+                      </button>
+                    </p>
+                  ))}
                 </li>
               )
             })}

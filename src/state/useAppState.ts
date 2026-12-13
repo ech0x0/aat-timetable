@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Day, Minutes, PlannerData, Session } from '../model/types'
 import type { ImportResult } from '../excel'
 import {
-  addSession, applyImport, approve, checkState, loadState, placeAnyway, removeSession, resetDemo, saveState, setBlocked, unpin,
+  addSession, applyImport, approve, checkState, loadState, moveAnyway, placeAnyway, removeSession, resetDemo, saveState, setBlocked, unpin,
 } from './store'
 import { backToUsual, editShared, markAbsent, markAbsentDays, onView, propose, setView } from './weeks'
 import { fetchRemote, putRemote, remoteSaver } from './remote'
@@ -10,6 +10,7 @@ import type { SyncStatus } from './remote'
 import type { AppState, DemoName, NewSession, View, Who } from './store'
 import { commit, redo, replace, startHistory, undo, undoStep } from './history'
 import type { History } from './history'
+import type { GapFix } from '../engine/gaps'
 import { labels } from './labels'
 import { setAccepted, setAllAccepted } from './approval'
 
@@ -113,6 +114,7 @@ export function useAppState() {
     unpin: (id: string) => onScreen((s) => labels.unpin(s, id), (s) => ({ ...s, week: unpin(s.week, id), proposal: null })),
     // Keeps the open proposal: it is patched to show the placed session as kept.
     placeAnyway: (id: string, at: Session) => onScreen((s) => labels.placeAnyway(s, at), (s) => placeAnyway(s, id, at)),
+    moveAnyway: (fix: GapFix) => onScreen((s) => labels.moveAnyway(s, fix.childId, fix.day), (s) => moveAnyway(s, fix.moves)),
     editData: (data: PlannerData) => undoable(labels.editData, (s) => editShared(s, data)),
     // Generează repairs only what broke; Optimizează may improve the whole week.
     generate: () => undoable(labels.generate, (s) => propose(s)),
