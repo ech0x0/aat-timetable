@@ -2,9 +2,13 @@ import { DAY_END, DAY_START, DAYS, STEP } from '../model/constants'
 import type { Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Therapist, Week } from '../model/types'
 import { placedSessions, unpinned } from '../model/session'
 import { therapistTotals } from './totals'
-import { capCodes, context, hardCodes, isCompatible, overlaps, type Ctx } from './validate'
+import { capCodes, context, hardCodes, isCompatible, maxBlock, overlaps, type Ctx } from './validate'
 
 const MAX_GAP = 30
+/** The furthest Optimizează moves a session that broke no rule, in minutes. */
+const GENTLE_SHIFT = 60
+/** Morning (0) or afternoon (1): Optimizează never moves a session across 13:00. */
+const half = (s: Session) => (s.start < 13 * 60 ? 0 : 1)
 
 /** Minutes between `s` and the nearest of `child`'s sessions that day, or null if it has none. */
 function gapTo(child: string, s: Session, placed: Session[]): number | null {
@@ -19,6 +23,15 @@ function gapTo(child: string, s: Session, placed: Session[]): number | null {
 
 /** How far a re-placed session moved from its original slot: 0 same day and time, 1 same day, 2 another day. */
 const shift = (s: Session, orig: Session) => (s.day !== orig.day ? 2 : s.start !== orig.start ? 1 : 0)
+
+/**
+ * hardCodes of `s` re-placing `orig`. At the original day and time the child's block is the one already
+ * in the week, so a block over the child's Max. bloc there is no new one (as for waits, see isNear).
+ */
+const placeCodes = (s: Session, orig: Session, others: Session[], ctx: Ctx, allowGroups: boolean) => {
+  const codes = hardCodes(s, others, ctx, allowGroups)
+  return shift(s, orig) ? codes : codes.filter((c) => c !== 'childLongBlock')
+}
 
 /**
  * Whether `s`, re-placing `orig`, leaves no child waiting over MAX_GAP next to `others` (which must not hold
@@ -71,7 +84,7 @@ function blockers(s: Session, week: Session[], ctx: Ctx, repair: boolean): Reaso
   let best: ReasonCode[] | undefined
   for (const c of candidates(s, week, ctx, repair)) {
     if (c.s.therapistId === s.therapistId && c.s.day === s.day && c.s.start === s.start) continue
-    const codes = hardCodes(c.s, week, ctx, c.allowGroups)
+    const codes = placeCodes(c.s, s, week, ctx, c.allowGroups)
     if (!c.near) codes.push('childWait')
     if (!best || codes.length < best.length) best = codes
   }
@@ -109,12 +122,13 @@ const inGroup = (s: Session, week: Session[]) =>
 
 /**
  * Moves sessions while that shortens the children's waiting between sessions: gaps over 30 minutes
- * first, then any gap. Prefers the same day, the smallest shift and the same therapist; another day
- * only where every child of the session already comes, so no family gets an extra trip. Pinned
- * sessions and groups stay; `may` limits where a session goes, and with `keep` it keeps its therapist.
- * Returns a copy of `placed`, index for index.
+ * first, then any gap (with `longOnly`, only to remove a gap over 30 minutes: shorter ones are rest).
+ * Prefers the same day, the smallest shift and the same therapist; another day only where every child
+ * of the session already comes, so no family gets an extra trip. Never into a block longer than a
+ * child's Max. bloc (hardCodes). Pinned sessions and groups stay; `may` limits where a session goes,
+ * and with `keep` it keeps its therapist. Returns a copy of `placed`, index for index.
  */
-function closeGaps(placed: Session[], ctx: Ctx, movable: (i: number) => boolean, may: May, keep: boolean): Session[] {
+function closeGaps(placed: Session[], ctx: Ctx, movable: (i: number) => boolean, may: May, keep: boolean, longOnly: boolean): Session[] {
   const week = [...placed]
   // Each accepted move lowers the children's total waitCost, so the loop ends.
   for (let changed = true; changed; ) {
@@ -139,7 +153,9 @@ function closeGaps(placed: Session[], ctx: Ctx, movable: (i: number) => boolean,
           if (!may(i, at)) continue
           const delta = cost([...others, at]) - before
           // Another day is a bigger change for a family than a short wait: only to end a wait over MAX_GAP.
-          if (delta >= 0 || (day !== s.day && delta > -WARNING_COST)) continue
+          // Gap minutes stay below WARNING_COST, so the long waits are the cost's multiples of it.
+          const fewerLong = Math.floor((before + delta) / WARNING_COST) < Math.floor(before / WARNING_COST)
+          if (delta >= 0 || ((longOnly || day !== s.day) && !fewerLong)) continue
           // Therapists in preference order: the first one free at this time is the best for it.
           const t = therapists.find((t) => !hardCodes({ ...at, therapistId: t.id }, others, ctx, false).length)
           if (!t) continue
@@ -160,11 +176,11 @@ type May = (i: number, to: Session) => boolean
 
 /**
  * Joins back-to-back sessions of the same therapist, children, day and note into one longer session
- * (closing gaps often puts a child's two sessions with one therapist end to end). Pinned sessions stay
- * as placed by hand. Returns a copy of `placed`, index for index, where every session of a chain is
- * the same merged object.
+ * (closing gaps often puts a child's two sessions with one therapist end to end), never past a child's
+ * Max. bloc: a longer chain is joined in parts that fit. Pinned sessions stay as placed by hand.
+ * Returns a copy of `placed`, index for index, where every session of a chain is the same merged object.
  */
-function mergeRuns(placed: Session[]): Session[] {
+function mergeRuns(placed: Session[], ctx: Ctx): Session[] {
   const week = [...placed]
   const key = (s: Session) => JSON.stringify([s.therapistId, s.day, [...s.childIds].sort(), s.note ?? ''])
   const groups = new Map<string, number[]>()
@@ -178,7 +194,8 @@ function mergeRuns(placed: Session[]): Session[] {
       for (const i of chain) week[i] = merged
     }
     for (const i of indices.slice(1)) {
-      if (week[i].start === week[chain.at(-1)!].end) chain.push(i)
+      const cap = Math.min(...week[i].childIds.map((c) => maxBlock(ctx, c) ?? Infinity))
+      if (week[i].start === week[chain.at(-1)!].end && week[i].end - week[chain[0]].start <= cap) chain.push(i)
       else (flush(), (chain = [i]))
     }
     flush()
@@ -216,7 +233,7 @@ function rebalance(placed: Session[], ctx: Ctx): Session[] {
       for (const t of ctx.data.therapists) {
         if (t.id === s.therapistId) continue
         const moved = { ...s, therapistId: t.id }
-        if (hardCodes(moved, others, ctx, false).length) continue
+        if (placeCodes(moved, s, others, ctx, false).length) continue
         const before = cost(s.therapistId) + cost(t.id)
         week[i] = moved
         const delta = cost(s.therapistId) + cost(t.id) - before
@@ -262,7 +279,7 @@ function replacer(week: (Session | null)[], origin: Map<number, Session>, ctx: C
     const now = [...state.values()]
     const list = candidates(orig, now, ctx, repair).filter((c) => (groups || !c.allowGroups) && pick(c.s))
     const ok = (s: Session, allowGroups: boolean, among: Session[]) =>
-      ++spent <= BUDGET && !hardCodes(s, among, ctx, allowGroups).length && isNear(s, orig, among, repair)
+      ++spent <= BUDGET && !placeCodes(s, orig, among, ctx, allowGroups).length && isNear(s, orig, among, repair)
     for (const c of list) if (c.near && ok(c.s, c.allowGroups, now)) yield new Map(state).set(idx, c.s)
     if (!depth) return
     // Sessions that are not re-placed stay, so a slot they block is out at once.
@@ -270,7 +287,7 @@ function replacer(week: (Session | null)[], origin: Map<number, Session>, ctx: C
     const movable = [...state.keys()].filter((j) => origin.has(j) && !chain.has(j)).sort((a, b) => a - b)
     for (const c of list) {
       if (spent > BUDGET) return
-      if (hardCodes(c.s, fixed, ctx, c.allowGroups).length) continue
+      if (placeCodes(c.s, orig, fixed, ctx, c.allowGroups).length) continue
       for (const j of movable) {
         const r = state.get(j)!
         if (r.day !== c.s.day || (r.therapistId !== c.s.therapistId && !r.childIds.some((x) => c.s.childIds.includes(x)))) continue
@@ -369,12 +386,15 @@ export interface GenerateOptions {
  * mergeRuns): their items then share one session, so read the week with placedSessions().
  * Without `optimize` (Generează) those steps move only the re-placed sessions, never further from their
  * original slot and never to another therapist, nothing is balanced and nothing is merged: every session
- * that still fits is kept exactly as it is. With `optimize` (Optimizează) they improve the whole week;
- * with `keepTherapist` (the default) every session keeps its therapist while they do. Deterministic, and
+ * that still fits is kept exactly as it is. With `optimize` (Optimizează) they improve the whole week,
+ * gently: a session moves only to end a wait over 30 minutes, at most GENTLE_SHIFT minutes, the same day
+ * and half of the day; with `keepTherapist` (the default) every session keeps its therapist while they
+ * do. No step makes a new block longer than a child's Max. bloc. Deterministic, and
  * which base sessions stay does not depend on their order in the array.
  */
 export function generate(base: Week, data: PlannerData, { optimize = false, keepTherapist = true }: GenerateOptions = {}): Proposal {
-  const ctx = context(data)
+  // A child without a Max. bloc keeps the longest block they have in this week.
+  const ctx = context(data, base.sessions)
   const placed: Session[] = []
   const items = new Map<Session, ProposalItem>()
   const toMove: { s: Session; reasons: ReasonCode[] }[] = []
@@ -414,7 +434,8 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   const broken = new Map<Session, ReasonCode[]>()
   for (const s of order) {
     const caps = capCodes(s, fits.filter((p) => !p.pinned), ctx)
-    const reasons = hardCodes(s, fits, ctx).filter((c) => !['dailyCap', 'weeklyCap', 'childDailyCap'].includes(c) || caps.includes(c))
+    // A block over a child's Max. bloc already in the week stays: only new ones are refused.
+    const reasons = hardCodes(s, fits, ctx).filter((c) => (!['dailyCap', 'weeklyCap', 'childDailyCap'].includes(c) || caps.includes(c)) && c !== 'childLongBlock')
     if (reasons.length) broken.set(s, reasons)
     else fits.push(s)
   }
@@ -432,7 +453,7 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   for (const s of unplaced) toMove.push({ s, reasons: hardCodes(s, placed, ctx) })
 
   for (const { s, reasons } of toMove) {
-    const found = candidates(s, placed, ctx, !optimize).find((c) => !hardCodes(c.s, placed, ctx, c.allowGroups).length)?.s
+    const found = candidates(s, placed, ctx, !optimize).find((c) => !placeCodes(c.s, s, placed, ctx, c.allowGroups).length)?.s
     if (found) {
       origin.set(placed.length, s)
       placed.push(found)
@@ -452,10 +473,14 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   // never takes a re-placed session further from its original slot (another day is further than another
   // time). Repairing, a session keeps the therapist the search found: it changes therapist only where the
   // search needs it, and only Optimizează (without keepTherapist) evens out the load.
+  // Optimizează is gentle: a session moves only to end a wait over 30 minutes, at most GENTLE_SHIFT minutes
+  // from where it was, the same day and the same half of the day.
   const movable = (i: number) => optimize || origin.has(i)
-  const may: May = (i, to) => optimize || !origin.has(i) || shift(to, origin.get(i)!) <= shift(placed[i], origin.get(i)!)
+  const may: May = optimize
+    ? (i, to) => to.day === placed[i].day && Math.abs(to.start - placed[i].start) <= GENTLE_SHIFT && half(to) === half(placed[i])
+    : (i, to) => !origin.has(i) || shift(to, origin.get(i)!) <= shift(placed[i], origin.get(i)!)
   const keep = !optimize || keepTherapist
-  const gapless = closeGaps(placed, ctx, movable, may, keep)
+  const gapless = closeGaps(placed, ctx, movable, may, keep, optimize)
   const balanced = keep ? gapless : rebalance(gapless, ctx)
   // The brief: a re-placed session never leaves a child waiting over 30 minutes. One that still does once
   // the waits were shortened is uncovered instead (dropping one can strand another, hence the loop).
@@ -494,7 +519,7 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   const left = final.flatMap((s, i) => (s ? [i] : []))
   const merged: Session[] = []
   const kept = left.map((i) => final[i]!)
-  ;(optimize ? mergeRuns(kept) : kept).forEach((m, k) => (merged[left[k]] = m))
+  ;(optimize ? mergeRuns(kept, ctx) : kept).forEach((m, k) => (merged[left[k]] = m))
   // A session can end up back where it was after others moved around it; that is no change.
   const same = (a: Session, b: Session) => a.day === b.day && a.start === b.start && a.end === b.end && a.therapistId === b.therapistId
   for (const [s, item] of items) {

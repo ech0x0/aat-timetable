@@ -51,9 +51,10 @@ export function waitOver(s: Session, week: Session[]): number {
 
 function score(s: Session, orig: Session, week: Session[], ctx: Ctx): Scored {
   // No approved-group sharing: a suggested slot never overlaps another session of the therapist.
-  const codes = hardCodes(s, week, ctx, false)
-  // As in generate: at the original day and time any wait was already in the week, so it is no new one.
-  const wait = s.day === orig.day && s.start === orig.start ? 0 : waitOver(s, week)
+  // As in generate: at the original day and time any wait or long block was already in the week, so it is no new one.
+  const same = s.day === orig.day && s.start === orig.start
+  const codes = hardCodes(s, week, ctx, false).filter((c) => !same || c !== 'childLongBlock')
+  const wait = same ? 0 : waitOver(s, week)
   if (wait > 0) codes.push('childWait')
   const t = ctx.therapists.get(s.therapistId)
   let over = wait
@@ -70,10 +71,12 @@ const cmp = (a: number[], b: number[]) => a.reduce((r, x, i) => r || x - b[i], 0
  * Why an uncovered `session` fits nowhere, per compatible therapist, and the nearest slots that only bend
  * a cap or a child's wait (up to MAX_CANDIDATES, one per therapist and day): same day first, then the fewest and smallest overruns, then closest in time, the
  * session's own therapist first. Never past an absence, a block, an overlap, incompatibility or the child's
- * availability. `week` holds the sessions placed around it. Deterministic.
+ * availability. `week` holds the sessions placed around it. A child without a Max. bloc gets their longest
+ * block in `baseWeek`, the week being replanned (by default `week` with the session at its own slot).
+ * Deterministic.
  */
-export function explainUncovered(session: Session, week: Session[], data: PlannerData): Explanation {
-  const ctx = context(data)
+export function explainUncovered(session: Session, week: Session[], data: PlannerData, baseWeek: Session[] = [...week, session]): Explanation {
+  const ctx = context(data, baseWeek)
   const others = week.filter((o) => o.id !== session.id)
   const dur = session.end - session.start
   const base = unpinned(session)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CAPS, DAYS, demoData, demoWeek, hm, STEP } from '../model'
 import type { PlannerData, Session } from '../model'
 import { generate } from './generate'
-import { validate } from './validate'
+import { context, maxBlock, validate } from './validate'
 
 describe('demo seed', () => {
   it('references known therapists and children, with 30-minute steps', () => {
@@ -81,7 +81,7 @@ describe('validate', () => {
     expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t1', 1, hm(9, 30), hm(10), 'c'))).toEqual(['forbiddenGroup', 'forbiddenGroup'])
     // Not approved is not forbidden: forbiddenGroup is only for a forbidden set.
     expect(codes(s('t1', 1, hm(9), hm(10), 'b'), s('t1', 1, hm(9), hm(10), 'c'))).toEqual(['therapistOverlap', 'therapistOverlap'])
-    expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t2', 1, hm(9, 30), hm(11), 'a'))).toEqual(['childOverlap', 'childOverlap'])
+    expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t2', 1, hm(9, 30), hm(10), 'a'))).toEqual(['childOverlap', 'childOverlap'])
     expect(codes(s('t1', 1, hm(9), hm(10), 'b', 'c'))).toEqual(['groupNotApproved'])
     expect(codes(s('t1', 1, hm(9), hm(10), 'a', 'c'))).toEqual(['forbiddenGroup'])
   })
@@ -91,6 +91,24 @@ describe('validate', () => {
     expect(codes(...DAYS.map((d) => s('t2', d, hm(8), hm(15), 'b')))).toEqual([...DAYS.map(() => 'dailyCap'), 'weeklyCap'])
     expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(9, 30), hm(10), 'a'))).toEqual([])
     expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(10), hm(11), 'a'))).toEqual(['childGap'])
+  })
+
+  it("warns once about back-to-back sessions longer than the Max. bloc the coordinator set, on the block's last session", () => {
+    const week = { sessions: [s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(9), hm(10), 'a')] }
+    const capped = (minutes: number) => ({ ...data, children: data.children.map((c) => (c.id === 'a' ? { ...c, maxBlockMinutes: minutes } : c)) })
+    expect(validate(week, capped(90))).toEqual([{ code: 'childLongBlock', sessionId: week.sessions[1].id, childId: 'a', day: 2 }])
+    // None set (the generator then keeps the child's own longest block), a longer one, or one long session alone: fine.
+    expect(validate(week, data)).toEqual([])
+    expect(validate(week, capped(120))).toEqual([])
+    expect(validate({ sessions: [s('t1', 2, hm(8), hm(10), 'a')] }, capped(90))).toEqual([])
+  })
+
+  it("takes a child's Max. bloc from the base week when none is set, never below 60 minutes", () => {
+    const base = [s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(9), hm(10, 30), 'a'), s('t1', 3, hm(8), hm(8, 30), 'b')]
+    const ctx = context(data, base)
+    expect([maxBlock(ctx, 'a'), maxBlock(ctx, 'b'), maxBlock(ctx, 'c')]).toEqual([150, 60, 60])
+    expect(maxBlock(context({ ...data, children: data.children.map((c) => (c.id === 'a' ? { ...c, maxBlockMinutes: 90 } : c)) }, base), 'a')).toBe(90)
+    expect(maxBlock(context(data), 'a')).toBeUndefined()
   })
 })
 
@@ -106,7 +124,7 @@ describe('child daily maximum and absences', () => {
 
   it('flags a child over their daily maximum once per day, on the last session', () => {
     const capped = { ...data, children: data.children.map((c) => (c.id === 'a' ? { ...c, dailyMaxMinutes: 120 } : c)) }
-    const week = { sessions: [at('x', 0, hm(9), hm(10), 'a'), at('y', 0, hm(10), hm(11, 30), 'a', 'b'), at('z', 1, hm(9), hm(11), 'a')] }
+    const week = { sessions: [at('x', 0, hm(9), hm(10), 'a'), at('y', 0, hm(10, 30), hm(12), 'a', 'b'), at('z', 1, hm(9), hm(11), 'a')] }
     expect(validate(week, capped)).toEqual([{ code: 'childDailyCap', sessionId: 'y', childId: 'a', day: 0 }])
     expect(validate(week, data)).toEqual([])
   })

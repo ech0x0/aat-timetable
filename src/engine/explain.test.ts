@@ -126,7 +126,9 @@ describe('explainUncovered', () => {
         for (const n of explainUncovered(s, rest, data).candidates) {
           offered++
           expect(sessionViolations(n.session, rest, ctx, false)).toEqual([])
-          expect(hardCodes(n.session, rest, ctx, false).every((c) => BENDABLE.includes(c))).toBe(true)
+          // At the session's own day and time, a long block was already in the week (as in generate).
+          const same = n.session.day === s.day && n.session.start === s.start
+          expect(hardCodes(n.session, rest, ctx, false).every((c) => BENDABLE.includes(c) || (same && c === 'childLongBlock'))).toBe(true)
           expect(n.bends.every((c) => BENDABLE.includes(c))).toBe(true)
         }
       }
