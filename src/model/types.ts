@@ -109,6 +109,7 @@ export type ReasonCode =
   | 'childWait' // the only free slots would leave the child waiting over 30 minutes (why a session stays uncovered)
   | 'noFreeSlot'
   | 'balance' // handed to another therapist at the same time, to even out the load
+  | 'makeRoom' // moved (within the gentle limits) to free a slot that removes another child's wait over 30 minutes
   | 'shortenGap' // moved next to the child's other sessions, so the child waits less
   | 'merged' // joined with the next session of the same children and therapist into one longer session
 

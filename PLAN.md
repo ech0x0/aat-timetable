@@ -67,6 +67,11 @@ M6–M8: **Optimizează** is a secondary button beside Generează (its title exp
    - Per-child approval: after Optimizează the panel lists each affected child with their changes, the gain ("așteptare: 1 h 30 → 0") and the largest shift, each with a checkbox (ticked by default). Children whose changes depend on each other share one checkbox. Aprobă applies only the ticked children (`applyAccepted`); everyone else stays exactly as before. Generează keeps all-or-nothing.
    - Contract: `changesByChild(base, proposal): ChildChange[]` and `applyAccepted(base, proposal, accepted: Set<childId>): Proposal` in `src/engine/accept.ts`; `applyAccepted` never returns a week with a hard violation.
    *Done when:* on Demo mic, Optimizează moves no session by more than 60 minutes or across 13:00, makes no child's block longer than their cap, and leaves Demo mare unchanged when no child waits over 30 minutes; unticking one child and pressing Aprobă keeps that child's sessions exactly as before while the others change, and the result passes `validate`.
+12. **Make room and bigger fixes** (why some waits survived Optimizează: `.crew` analysis of Demo mic):
+   - Optimizează may move one other session to make room for a fix that removes a wait over 30 minutes (reason `makeRoom`), by the same limits (≤ 60 min, same day, same half, same therapist when "Păstrează terapeutul copilului" is on, within Max. bloc), and only if no child then waits longer. The two children are linked in per-child approval. Demo mic: M.N. 10:00 → 9:00 with Ș. lets M.B. take 10:00–11:00 and 11:00–11:30 on Wednesday.
+   - `gapFixes(week, data): GapFix[]` (`src/engine/gaps.ts`): for each wait over 30 minutes still in the week, the smallest fix (one or two sessions moved) that keeps every hard rule and Max. bloc but may move more than an hour, cross 13:00, or go to another day the child already comes (`bends`). Smallest: fewest bends, then fewest minutes moved.
+   - In Avertismente, each such wait shows the fix in words ("mută 14:30–16:00 la 12:30–14:00, cu 2 h mai devreme") with **Mută oricum**; it applies the moves as pinned sessions in one undo step. Only when no proposal is open.
+   *Done when:* on Demo mic, Optimizează leaves no wait over 30 minutes on M.B.'s Wednesday, links M.B. and M.N.; the remaining D.C. Thursday wait offers a fix with its bends, and Mută oricum applies it, passes `validate` without that warning, and one Anulează reverts it.
 
 ## File ownership
 Each path is owned by exactly one task. Only the owner edits it; anything needed from a file you don't own goes to the owner (or crew-lead for shared files). Task tests live next to the code they test.
@@ -88,6 +93,8 @@ Each path is owned by exactly one task. Only the owner edits it; anything needed
 | **M11 Engine** (builder) | `src/engine/**` |
 | **M11 Approval UI** (builder) | `src/ui/proposal/**`, `src/ui/results/**`, `src/state/**` |
 | **M11 Editors and Excel** (builder) | `src/ui/editors/**`, `src/excel/**` |
+| **M12 Engine** (builder) | `src/engine/**`, `docs/generator-rules.md` |
+| **M12 Warnings UI** (builder) | `src/ui/proposal/**`, `src/state/**` |
 | **Styling, all milestones** (crew-designer) | `src/ui/theme.css`, `DESIGN.md` |
 | **Shared** (crew-lead) | `src/model/types.ts`, `src/model/constants.ts`, `src/model/demo.ts`, `src/model/index.ts`, `src/ui/App.tsx`, `src/main.tsx`, `index.html`, `public/**`, `package.json`, `package-lock.json`, `tsconfig*.json`, `vite.config.ts`, `PLAN.md`, `CLAUDE.md`, `.gitignore`, `README.md` |
 

@@ -20,6 +20,7 @@ export const REASONS: Record<ReasonCode, string> = {
   childWait: 'Singurele intervale libere ar lăsa copilul să aștepte peste 30 de minute între ședințe; vizita trebuie să rămână continuă.',
   noFreeSlot: 'Nu există niciun interval liber potrivit în săptămână.',
   balance: 'Ședința a trecut la alt terapeut compatibil, la aceeași oră, ca orele să fie împărțite echilibrat.',
+  makeRoom: 'Ședința a fost mutată puțin (cel mult o oră, în aceeași parte a zilei) ca să facă loc altui copil, care altfel ar fi așteptat peste 30 de minute.',
   shortenGap: 'Ședința a fost mutată lângă celelalte ședințe ale copilului, ca să nu aștepte mult între ele.',
   merged: 'Ședința a fost unită cu cea care urmează imediat, cu același copil și același terapeut, într-o singură ședință mai lungă.',
 }
@@ -44,6 +45,7 @@ export const REASON_TAGS: Record<ReasonCode, string> = {
   childWait: 'Așteptare prea lungă',
   noFreeSlot: 'Niciun interval liber',
   balance: 'Echilibrare',
+  makeRoom: 'Loc făcut',
   shortenGap: 'Așteptare scurtată',
   merged: 'Unită',
 }
