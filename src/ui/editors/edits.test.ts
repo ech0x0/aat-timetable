@@ -9,6 +9,7 @@ import {
   setChildMinutes,
   addTherapist,
   count,
+  overDailyMax,
   formatGroup,
   formatIntervals,
   parseGroup,
@@ -188,5 +189,18 @@ describe('weekly hours target', () => {
     const daily = setChildMinutes(set, 'as', 'dailyMaxMinutes', 120)
     expect(daily.children.find((c) => c.id === 'as')).toMatchObject({ weeklyMinutes: 600, dailyMaxMinutes: 120 })
     expect(setChildMinutes(daily, 'as', 'dailyMaxMinutes', undefined)).toEqual(set)
+  })
+})
+
+describe('overDailyMax', () => {
+  const week = { sessions: [{ id: 's1', day: 1 as const, start: hm(10, 0), end: hm(12, 0), therapistId: 't', childIds: ['c'] }] }
+  const child = { id: 'c', initials: 'C.', availability: [] }
+
+  it('names a session longer than the daily maximum, and goes away once it fits', () => {
+    expect(overDailyMax(week, child)).toEqual([])
+    expect(overDailyMax(week, { ...child, dailyMaxMinutes: 60 })).toEqual([
+      'Ședința de marți 10.00-12.00 (2 h) depășește maximul zilnic de 1 h al copilului; scurtați-o sau împărțiți-o.',
+    ])
+    expect(overDailyMax(week, { ...child, dailyMaxMinutes: 120 })).toEqual([])
   })
 })
