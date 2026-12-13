@@ -102,12 +102,14 @@ export function useAppState() {
     // Generează repairs only what broke; Optimizează may improve the whole week.
     generate: () => setState((s) => propose(s)),
     optimize: () => setState((s) => propose(s, true)),
+    setKeepTherapist: (keepTherapist: boolean) => setState((s) => ({ ...s, keepTherapist })),
     approve: () => onScreen(approve),
     discard: () => undoable((s) => ({ ...s, proposal: null })),
     setView: (view: View) => undoable((s) => setView(s, view)),
     backToUsual: () => undoable(backToUsual),
-    importResult: (result: ImportResult) => undoable(() => applyImport(result)),
-    resetDemo: (which: DemoName) => undoable(() => resetDemo(which)),
+    // A preference, not data: loading other data keeps it.
+    importResult: (result: ImportResult) => undoable((s) => ({ ...applyImport(result), keepTherapist: s.keepTherapist })),
+    resetDemo: (which: DemoName) => undoable((s) => ({ ...resetDemo(which), keepTherapist: s.keepTherapist })),
     dismissImportWarnings: () => setState((s) => ({ ...s, importWarnings: [] })),
     /** Reverts the action that made `rec` if nothing has changed since; returns whether it did. */
     undo: (rec: UndoRecord) => {

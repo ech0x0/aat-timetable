@@ -10,11 +10,17 @@ import { REASON_TAGS } from '../reasons'
 const range = (x: { start: number; end: number }) => `${formatTime(x.start)}–${formatTime(x.end)}`
 const dayName = (d: number) => DAY_NAMES[d].toLowerCase()
 
+/** A slot "Plasează oricum" offers: where, with whom and what it bends, and whether it is on another day than the session. */
+export interface Candidate {
+  otherDay: boolean
+  text: string
+}
+
 /**
  * Plain-Romanian lines for an uncovered session: "De ce nu" per compatible therapist, with the numbers behind
- * each reason, and the nearest slot that only bends a limit. `week` holds the sessions placed around it.
+ * each reason, and the nearest slots that only bend a limit. `week` holds the sessions placed around it.
  */
-export function whyNot(session: Session, week: Session[], data: PlannerData, ex: Explanation): { lines: string[]; nearest?: string } {
+export function whyNot(session: Session, week: Session[], data: PlannerData, ex: Explanation): { lines: string[]; candidates: Candidate[] } {
   const others = week.filter((o) => o.id !== session.id)
   const kids = (ids: string[]) => ids.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
   const name = (id: string) => data.therapists.find((t) => t.id === id)?.name ?? id
@@ -67,17 +73,15 @@ export function whyNot(session: Session, week: Session[], data: PlannerData, ex:
       })
     : [`Niciun terapeut nu este compatibil cu ${kids(session.childIds)}${session.childIds.length > 1 ? ' împreună' : ''}`]
 
-  const n = ex.nearest
-  if (!n) return { lines }
-  const tot = totals(n.session)
-  const bend = (code: ReasonCode) =>
-    code === 'dailyCap' && tot ? `depășește limita zilnică cu ${hours(tot.days[n.session.day] - tot.dayCap)} h`
-      : code === 'weeklyCap' && tot ? `depășește limita săptămânală cu ${hours(tot.week - tot.weekCap)} h`
-      : code === 'childWait' ? wait(n.session)
-      : REASON_TAGS[code].toLowerCase()
-  const bends = n.bends.length ? ` (${n.bends.map(bend).join(', ')})` : ''
-  return {
-    lines,
-    nearest: `Cea mai apropiată variantă: ${dayName(n.session.day)} ${range(n.session)} cu ${name(n.session.therapistId)}${bends}`,
+  const candidate = ({ session: n, bends }: Explanation['candidates'][number]) => {
+    const tot = totals(n)
+    const bend = (code: ReasonCode) =>
+      code === 'dailyCap' && tot ? `depășește limita zilnică cu ${hours(tot.days[n.day] - tot.dayCap)} h`
+        : code === 'weeklyCap' && tot ? `depășește limita săptămânală cu ${hours(tot.week - tot.weekCap)} h`
+        : code === 'childWait' ? wait(n)
+        : REASON_TAGS[code].toLowerCase()
+    const why = bends.length ? ` (${bends.map(bend).join(', ')})` : ''
+    return { otherDay: n.day !== session.day, text: `${dayName(n.day)} ${range(n)} cu ${name(n.therapistId)}${why}` }
   }
+  return { lines, candidates: ex.candidates.map(candidate) }
 }

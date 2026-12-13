@@ -16,9 +16,14 @@ export interface Explanation {
    * (so the UI can name the busy hour or the hours over the cap).
    */
   therapists: { therapistId: string; reasons: ReasonCode[]; slot: Session }[]
-  /** The best slot in the week that breaks only BENDABLE rules, if any. */
+  /** The best slot in the week that breaks only BENDABLE rules, if any (the first of `candidates`). */
   nearest?: { session: Session; bends: ReasonCode[] }
+  /** Up to MAX_CANDIDATES such slots, best first, at most one per therapist and day. */
+  candidates: { session: Session; bends: ReasonCode[] }[]
 }
+
+/** How many slots "Plasează oricum" offers for one session. */
+const MAX_CANDIDATES = 3
 
 interface Scored {
   s: Session
@@ -61,8 +66,8 @@ function score(s: Session, week: Session[], ctx: Ctx): Scored {
 const cmp = (a: number[], b: number[]) => a.reduce((r, x, i) => r || x - b[i], 0)
 
 /**
- * Why an uncovered `session` fits nowhere, per compatible therapist, and the nearest slot that only bends
- * a cap or a child's wait: same day first, then the fewest and smallest overruns, then closest in time, the
+ * Why an uncovered `session` fits nowhere, per compatible therapist, and the nearest slots that only bend
+ * a cap or a child's wait (up to MAX_CANDIDATES, one per therapist and day): same day first, then the fewest and smallest overruns, then closest in time, the
  * session's own therapist first. Never past an absence, a block, an overlap, incompatibility or the child's
  * availability. `week` holds the sessions placed around it. Deterministic.
  */
@@ -94,10 +99,18 @@ export function explainUncovered(session: Session, week: Session[], data: Planne
     x.s.day === session.day ? 0 : 1, x.codes.length, x.over, Math.abs(x.s.day - session.day), x.s.day,
     Math.abs(x.s.start - session.start), rank(x.s.therapistId), x.s.start,
   ]
-  const nearest = compatible
+  // One per therapist and day, so the choices differ by more than half an hour.
+  const seen = new Set<string>()
+  const candidates = compatible
     .flatMap((t) => DAYS.flatMap((day) => slots(t.id, day)))
     .filter((x) => x.hard === 0)
-    .sort((a, b) => cmp(key(a), key(b)))[0]
+    .sort((a, b) => cmp(key(a), key(b)))
+    .filter((x) => {
+      const k = `${x.s.therapistId}|${x.s.day}`
+      return !seen.has(k) && !!seen.add(k)
+    })
+    .slice(0, MAX_CANDIDATES)
+    .map((x) => ({ session: x.s, bends: x.codes }))
 
-  return { therapists, ...(nearest && { nearest: { session: nearest.s, bends: nearest.codes } }) }
+  return { therapists, ...(candidates[0] && { nearest: candidates[0] }), candidates }
 }

@@ -10,7 +10,7 @@ const absent = (d: PlannerData, therapistId: string, day: Day): PlannerData => (
 })
 
 describe('whyNot', () => {
-  it('says per therapist why not, with numbers, and names the nearest slot and the limit it bends', () => {
+  it('says per therapist why not, with numbers, and names the nearest slots, the limit each bends and which are on another day', () => {
     const as14: PlannerData = {
       ...demoData,
       children: demoData.children.map((c) => (c.id === 'as' ? { ...c, availability: DAYS.map((day) => ({ day, start: hm(14), end: DAY_END })) } : c)),
@@ -20,7 +20,11 @@ describe('whyNot', () => {
     const s: Session = { id: 'y', day: 1, start: hm(14), end: hm(15), therapistId: 'l', childIds: ['as'] }
     expect(whyNot(s, week, data, explainUncovered(s, week, data))).toEqual({
       lines: ['A.A.: ar lucra 7 h din 6,5 h marți', 'L.: absent marți', 'Ș.: absent marți'],
-      nearest: 'Cea mai apropiată variantă: marți 14:00–15:00 cu A.A. (depășește limita zilnică cu 0,5 h)',
+      candidates: [
+        { otherDay: false, text: 'marți 14:00–15:00 cu A.A. (depășește limita zilnică cu 0,5 h)' },
+        { otherDay: true, text: 'luni 14:00–15:00 cu L.' },
+        { otherDay: true, text: 'luni 14:00–15:00 cu A.A.' },
+      ],
     })
   })
 

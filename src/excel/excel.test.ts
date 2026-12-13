@@ -175,6 +175,7 @@ describe('exportXlsx', () => {
     const mine = demoWeek.sessions.filter((s) => s.therapistId === t.id)
     const table = personTimetable(demoData, demoWeek, { kind: 'therapist', id: t.id })
     expect(table.head).toEqual(['Zi', 'Început', 'Sfârșit', 'Copii', 'Notă'])
+    expect(table.title).toBe(`Orar – terapeut ${t.name}${t.room ? ` (${t.room})` : ''}`)
     expect(table.rows).toHaveLength(mine.length)
     const first = [...mine].sort((a, b) => a.day - b.day || a.start - b.start)[0]
     expect(table.rows[0][1]).toBe(`${String(Math.floor(first.start / 60)).padStart(2, '0')}:${String(first.start % 60).padStart(2, '0')}`)
@@ -185,6 +186,8 @@ describe('exportXlsx', () => {
     expect(wb.worksheets).toHaveLength(1)
     expect(wb.worksheets[0].getCell(1, 1).value).toBe(`Orarul lui ${child.initials}`)
     expect(wb.worksheets[0].rowCount).toBe(demoWeek.sessions.filter((s) => s.childIds.includes(child.id)).length + 2)
+    // The therapist beside the child's initials is marked as one.
+    expect(demoData.therapists.map((x) => `terapeut ${x.name}`)).toContain(wb.worksheets[0].getCell(3, 4).value)
   })
 
   it('exports child timetables as CSV', async () => {
@@ -192,6 +195,9 @@ describe('exportXlsx', () => {
     expect(csv.startsWith('\uFEFF"Copil"')).toBe(true)
     expect(csv).toContain('"Zi"')
     expect(csv).toContain('"Terapeut"')
+    const t = demoData.therapists[0]
+    expect(csv).toContain(`"terapeut ${t.name}"`)
+    expect(csv).not.toMatch(new RegExp(`,"${t.name.replace(/\./g, '\\.')}",`))
   })
 
   it('defuses CSV fields a spreadsheet would run as formulas', async () => {
