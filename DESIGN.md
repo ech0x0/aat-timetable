@@ -702,6 +702,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 
 - `.ed`: the editors' root, sections stacked with `--space-6` between them. It has no padding of its own: it sits in `.page`, so its left edge and the rules between sections line up with the timetable's. `.ed-section`: one editor; consecutive sections are divided by a thin chrome rule.
 - `.ed-hint`: muted one- or two-line instructions under a heading (the input format, what an empty cell means), at most 90 characters wide and wrapped without a lone last word. Inputs that follow the format point at it with `aria-describedby`.
+- `.ed-warning`: a row under a child whose Max./zi is shorter than one of their sessions; its list is in `--warn-ink`.
 - `.ed-scroll`: horizontal scroll container around a wide table. `.ed-table` keeps its column widths (`max-content`) and never squeezes cells.
 - `.ed-table`: the sheet. Header cells are bold sheet text over a strong rule. Column widths come from classes on the header cells: `.ed-col-name`, `.ed-col-contract`, `.ed-col-caps`, `.ed-col-text`, `.ed-col-room`, `.ed-col-initials`, `.ed-col-group`, `.ed-col-hours` (5.5rem: an hours figure such as "Ore/săpt." or "Max./zi", wide enough for the "fără limită" placeholder), `.ed-col-action` (5rem), and `.ed-day` (olive, uppercase, like the timetable's day headers). The children's sheet (initials, five days, Ore/săpt., Max./zi, action) fits a 1280px window without scrolling.
 - `.ed-therapist`: a therapist as a column header (the compatibility matrix), in the name-column pink.
