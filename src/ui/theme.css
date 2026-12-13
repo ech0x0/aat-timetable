@@ -241,7 +241,7 @@ textarea {
 /*
  * From 60rem the page is a 12-column grid, so the short pieces above the timetable share lines and
  * the first therapist starts on the first screen. The closed sections under the results (the
- * all-placed line, Avertismente, Mesaje de trimis, Pauze care se scot) split one line equally, and
+ * all-placed line, Avertismente, Mesaje de trimis) split one line equally, and
  * the child picker shares a line with the legend. Everything else spans the page. Opening a section
  * grows its own column downward; nothing beside it moves.
  */
@@ -266,10 +266,6 @@ textarea {
 
   .page:has(> :is(.uncovered--ok, .warnings) + .warnings + .warnings) {
     --strip: 4;
-  }
-
-  .page:has(> :is(.uncovered--ok, .warnings) + .warnings + .warnings + .warnings) {
-    --strip: 3;
   }
 
   .page > :is(.uncovered--ok, .warnings) {
@@ -362,8 +358,8 @@ textarea {
 
 /*
  * The absence days: five checkboxes joined into one strip, as tall as the select beside them.
- * A picked day takes the pale green of a selected range; a day the therapist is already absent
- * carries a small red cell, the legend's "Blocat sau absent" mark.
+ * A picked day takes the pale green of a selected range; a day the therapist or child is already
+ * absent carries a small red cell, the legend's "Blocat sau absent" mark.
  */
 .toolbar__days {
   display: flex;
@@ -610,7 +606,7 @@ textarea {
     order: 1;
   }
 
-  /* last lines: the absence controls, the selects sharing one line and the two buttons the next */
+  /* last line: the absence controls; the select and the days share it, the button wraps when it must */
   .toolbar > .toolbar__group:not(.toolbar__group--end) {
     order: 2;
     flex: 1 1 100%;
@@ -1188,6 +1184,26 @@ textarea {
   box-shadow: inset 0 0 0 2px var(--uncovered-line);
 }
 
+/*
+ * A child of the session is absent that day: the entry is struck through, as a cancelled line in
+ * a sheet. No fill, so it reads on white, amber and purple alike and never looks like a status.
+ */
+.tt-session--child-absent {
+  color: var(--ink-soft);
+  text-decoration: line-through 1px;
+}
+
+/*
+ * The heading of a day the picked child is absent: "MARȚI · A.S. absent", the note in the UI face.
+ * Longhands, so the line height stays the header's.
+ */
+.tt-day__absent {
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+  font-weight: 400;
+  text-transform: none;
+}
+
 /* Filter by child: the picked child's cells, framed like a selected range; the status fill stays */
 .tt-session--highlight {
   /* the usual cell padding, measured from inside the 2px frame */
@@ -1319,6 +1335,10 @@ textarea {
     border-block: 0;
     font-size: 0;
     line-height: 0;
+  }
+
+  .tt-day__absent {
+    font-size: 0;
   }
 
   /* gone on phones: the name column (each block has a head row instead) and the week total under it */
@@ -1919,7 +1939,9 @@ textarea {
 .ed-col-room { inline-size: 8rem; }
 .ed-col-initials { inline-size: 6.5rem; }
 .ed-col-group { inline-size: 17rem; }
-.ed-col-action { inline-size: 5.5rem; }
+/* "fără limită" and "Ore/săpt." fit; with five days and the action column the children's sheet fits 1280px */
+.ed-col-hours { inline-size: 5.5rem; }
+.ed-col-action { inline-size: 5rem; }
 .ed-day { inline-size: var(--col-session); }
 
 /* Row headers: therapist names keep the sheet's pink, children the gray of row numbers */
