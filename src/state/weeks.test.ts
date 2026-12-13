@@ -180,4 +180,10 @@ describe('Păstrează terapeutul copilului', () => {
     expect(checkState(json(old))!.keepTherapist).toBe(true)
     expect(checkState(json({ ...initialState(), keepTherapist: 'da' }))).toBeNull()
   })
+
+  it('loads a save from before M9 that still holds the noPause warning', () => {
+    const s = initialState()
+    const old = { ...json(s), unplacedReasons: { x: ['noPause', 'dailyCap'] } }
+    expect(checkState(old)!.unplacedReasons).toEqual({ x: ['dailyCap'] })
+  })
 })

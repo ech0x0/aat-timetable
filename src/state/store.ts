@@ -76,7 +76,8 @@ const isItem = (x: unknown) => {
  * It may come from an older build or a manual edit; fields that older builds did not store get their defaults.
  */
 export function checkState(x: unknown): AppState | null {
-  const s = x as Record<string, unknown> | null
+  // shortcut: drops the pre-M9 'noPause' code from every array in the save (a child or therapist id equal to 'noPause' would go too); remove once no save older than M9 remains.
+  const s = JSON.parse(JSON.stringify(x ?? null), (_, v) => (Array.isArray(v) ? v.filter((c) => c !== 'noPause') : v)) as Record<string, unknown> | null
   const proposal = s?.proposal ?? null
   const unplacedReasons = s?.unplacedReasons ?? {}
   const importWarnings = s?.importWarnings ?? []
