@@ -15,7 +15,7 @@ export interface ChildChange {
 }
 
 /** Reasons for moving a session that broke no rule: its old slot still fits, so the move may be refused. */
-const COMFORT = new Set(['shortenGap', 'balance', 'merged'])
+const COMFORT = new Set(['shortenGap', 'makeRoom', 'balance', 'merged'])
 /** Stands for the changes that apply whatever is ticked: a session that broke a rule cannot go back. */
 const FORCED = ''
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DAY_END, DAY_START, DAYS, demoData, demoWeek, hm, moves, placedSessions } from '../model'
 import type { Day, PlannerData, Proposal, Session, Therapist, Week } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
+import { applyAccepted, changesByChild } from './accept'
 import { generate, type GenerateOptions } from './generate'
 import { therapistTotals } from './totals'
 import { childBlocks, context, hardCodes, isHard, maxBlock, validate } from './validate'
@@ -12,7 +13,7 @@ const absent = (data: PlannerData, therapistId: string, day: Day): PlannerData =
 })
 
 /** Reasons for moving a session that breaks no rule: shorter waits, a fairer load, one longer session. */
-const COMFORT = ['shortenGap', 'balance', 'merged']
+const COMFORT = ['shortenGap', 'makeRoom', 'balance', 'merged']
 const comfortOnly = (item: Proposal[number]) => item.reasons.every((r) => COMFORT.includes(r))
 
 const weekOf = (p: Proposal): Week => ({ sessions: placedSessions(p) })
@@ -191,9 +192,11 @@ describe('balancing the therapists', () => {
     const moved = p.filter((i) => i.status === 'moved')
     expect(moved.length).toBeGreaterThan(0)
     for (const i of moved) {
-      expect(i.reasons).toEqual(['shortenGap'])
+      expect(comfortOnly(i) && !i.reasons.includes('balance')).toBe(true)
       expect(i.session.day).toBe(i.from!.day)
-      expect(Math.abs(i.session.start - i.from!.start)).toBeLessThanOrEqual(60)
+      // A merged part sits at the start or the end of the merged session.
+      const shift = Math.min(Math.abs(i.session.start - i.from!.start), i.reasons.includes('merged') ? Math.abs(i.session.end - i.from!.end) : Infinity)
+      expect(shift).toBeLessThanOrEqual(60)
       expect(i.session.start < hm(13)).toBe(i.from!.start < hm(13))
     }
     // No Max. bloc is set, so each child's cap is their longest block in the base week (at least 60 minutes).
@@ -204,6 +207,24 @@ describe('balancing the therapists', () => {
           if (b.length > 1) expect(Math.max(...b.map((s) => s.end)) - b[0].start, `${c.id} ${d}`).toBeLessThanOrEqual(maxBlock(ctx, c.id)!)
     const days = (w: Week, c: string) => new Set(w.sessions.filter((s) => s.childIds.includes(c)).map((s) => s.day))
     for (const c of demoData.children) expect([...days(weekOf(p), c.id)].every((d) => days(demoWeek, c.id).has(d))).toBe(true)
+  })
+
+  it('on Demo mic, moves M.N. 10:00 to 9:00 with Ș. on Wednesday to make room for M.B. (makeRoom), and links them for approval', () => {
+    const p = generate(demoWeek, demoData, { optimize: true })
+    checkProposal(demoWeek, p, demoData, { optimize: true })
+    const wed = (c: string) => weekOf(p).sessions.filter((s) => s.day === 2 && s.childIds.includes(c)).map((s) => [s.start, s.end, s.therapistId])
+    // M.B.'s 9:00-10:00 and 12:00-12:30 become 10:00-11:00 and 11:00-11:30, joined into one session.
+    expect(wed('mb')).toEqual([[hm(10), hm(11.5), 's']])
+    expect(wed('mn')).toEqual([[hm(9), hm(10), 's']])
+    expect(p.find((i) => i.from?.id === 's-2-600')!.reasons).toEqual(['makeRoom'])
+    expect(validate(weekOf(p), demoData).some((v) => v.code === 'childGap' && v.childId === 'mb' && v.day === 2)).toBe(false)
+    const changes = changesByChild(demoWeek.sessions, p)
+    expect(changes.find((c) => c.childId === 'mb')!.linked).toContain('mn')
+    expect(changes.find((c) => c.childId === 'mn')!.linked).toContain('mb')
+    // Refusing M.B. refuses M.N.'s move too: both stay as they were.
+    const rest = new Set(changes.map((c) => c.childId).filter((c) => c !== 'mb' && c !== 'mn'))
+    const kept = weekOf(applyAccepted(demoWeek.sessions, p, rest)).sessions
+    for (const id of ['s-2-540', 's-2-600', 's-2-720']) expect(kept).toContainEqual(demoWeek.sessions.find((s) => s.id === id))
   })
 
   it('on Demo mare, where no child waits over 30 minutes, changes nothing', () => {
