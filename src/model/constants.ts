@@ -20,3 +20,6 @@ export function formatTime(minutes: number): string {
   const m = minutes % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
+
+/** A child's longest continuous block of therapy when the coordinator set none (Child.maxBlockMinutes). */
+export const DEFAULT_MAX_BLOCK = 90

@@ -61,6 +61,12 @@ M6–M8: **Optimizează** is a secondary button beside Generează (its title exp
    *Done when:* on Demo mic, setting D.B. to max 2 h/day and A.S. absent Tuesday, then Generează, moves A.S.'s Tuesday sessions to other days, puts no child over their daily maximum, and passes `validate`; the pause button and noPause are gone; typing "8-12, 4-6" gives 08.00-12.00, 16.00-18.00; and export → import keeps the daily maximum and the child absences.
 10. **Undo and redo**: "Anulează" and "Refă" buttons in the toolbar, plus Ctrl+Z and Ctrl+Y / Ctrl+Shift+Z (not while typing in a cell). Every state change is one step: Date tab edits, grid edits, absences, Generează, Optimizează, Aprobă, Renunță, Revino, the week switch, import and demo. History is the last 50 states, in memory only: a reload clears it, and so does a newer state loaded from the shared server. A new change after an undo clears the redo steps. The buttons are disabled when there is nothing to undo or redo, and their title names the step ("Anulează: absența lui L. marți"). The toast's Anulează keeps working.
    *Done when:* on Demo mic, mark L. absent Tuesday, Generează, Aprobă; three Anulează clicks bring back the original week, three Refă clicks bring back the approved one, and editing a child's availability then pressing Ctrl+Z restores it.
+11. **Gentle Optimizează** (from the 12-persona review, `.crew/personas.md`):
+   - Optimizează moves a session only to remove a child's wait over 30 minutes (shorter gaps are rest and stay). A move is at most 60 minutes from where the session was, on the same day, and stays in the same half of the day (starting before 13:00 or from 13:00 on). Re-placing broken sessions keeps the M6–M9 rules.
+   - Each child has "Max. bloc" (`maxBlockMinutes`, default `DEFAULT_MAX_BLOCK` = 90 min): the longest run of back-to-back therapy. Neither button ever creates a block longer than that (by merging, closing a gap, or re-placing); a block already in the week is left alone and `validate` warns `childLongBlock`. Merging happens only within the cap.
+   - Per-child approval: after Optimizează the panel lists each affected child with their changes, the gain ("așteptare: 1 h 30 → 0") and the largest shift, each with a checkbox (ticked by default). Children whose changes depend on each other share one checkbox. Aprobă applies only the ticked children (`applyAccepted`); everyone else stays exactly as before. Generează keeps all-or-nothing.
+   - Contract: `changesByChild(base, proposal): ChildChange[]` and `applyAccepted(base, proposal, accepted: Set<childId>): Proposal` in `src/engine/accept.ts`; `applyAccepted` never returns a week with a hard violation.
+   *Done when:* on Demo mic, Optimizează moves no session by more than 60 minutes or across 13:00, creates no block over 90 minutes, and leaves Demo mare unchanged when no child waits over 30 minutes; unticking one child and pressing Aprobă keeps that child's sessions exactly as before while the others change, and the result passes `validate`.
 
 ## File ownership
 Each path is owned by exactly one task. Only the owner edits it; anything needed from a file you don't own goes to the owner (or crew-lead for shared files). Task tests live next to the code they test.
@@ -79,6 +85,9 @@ Each path is owned by exactly one task. Only the owner edits it; anything needed
 | **M9 State and UI** (builder) | `src/state/**`, `src/ui/toolbar/**`, `src/ui/proposal/**`, `src/ui/results/**`, `src/ui/grid/**` |
 | **M9 Editors and Excel** (builder) | `src/ui/editors/**`, `src/excel/**`, `src/model/demo.ts` (pauses only) |
 | **M10 Undo and redo** (builder) | `src/state/**`, `src/ui/toolbar/**`, `src/ui/proposal/index.tsx` (wiring only) |
+| **M11 Engine** (builder) | `src/engine/**` |
+| **M11 Approval UI** (builder) | `src/ui/proposal/**`, `src/ui/results/**`, `src/state/**` |
+| **M11 Editors and Excel** (builder) | `src/ui/editors/**`, `src/excel/**` |
 | **Styling, all milestones** (crew-designer) | `src/ui/theme.css`, `DESIGN.md` |
 | **Shared** (crew-lead) | `src/model/types.ts`, `src/model/constants.ts`, `src/model/demo.ts`, `src/model/index.ts`, `src/ui/App.tsx`, `src/main.tsx`, `index.html`, `public/**`, `package.json`, `package-lock.json`, `tsconfig*.json`, `vite.config.ts`, `PLAN.md`, `CLAUDE.md`, `.gitignore`, `README.md` |
 

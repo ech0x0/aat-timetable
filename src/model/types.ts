@@ -38,6 +38,8 @@ export interface Child {
   weeklyMinutes?: Minutes
   /** Most therapy the child may get on any one day, in minutes; a hard limit the generator respects. Absent: no limit. */
   dailyMaxMinutes?: Minutes
+  /** Longest continuous block of therapy the child can take (back-to-back sessions count as one block), in minutes. Absent: DEFAULT_MAX_BLOCK. */
+  maxBlockMinutes?: Minutes
 }
 
 /** A child who does not come on that day; per week, like blocks (marked in the current week). */
@@ -99,6 +101,7 @@ export type ReasonCode =
   | 'forbiddenGroup'
   | 'groupNotApproved' // several children together who are not an approved group
   | 'groupSplit' // a group that fit nowhere whole, placed as individual sessions (last resort)
+  | 'childLongBlock' // back-to-back sessions make a block longer than the child's Max. bloc (a warning; the generator never creates one)
   | 'childDailyCap' // the child would get more than their daily maximum that day
   | 'childAbsent' // the child is marked absent that day
   | 'childGap' // gap over 30 minutes between a child's sessions
