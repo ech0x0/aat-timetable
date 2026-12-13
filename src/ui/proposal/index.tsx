@@ -469,7 +469,12 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, on
                   <span className="chip chip--warn">{REASON_TAGS[v.code]}</span>{' '}
                   {v.day !== undefined && DAY_NAMES[v.day]} {v.childId ? initials([v.childId]) : v.therapistId ? therapist(v.therapistId) : ''}: {REASONS[v.code]}
                   {v.code === 'childHours' && v.childId && ` ${hoursOf(v.childId)}`}
-                  {fixesFor(v, i).map((f, j) => (
+                  {fixesFor(v, i).map((f, j) => !f.bends.length ? (
+                    // Within Optimizează's limits: it does this itself, so there is nothing to force.
+                    <p key={j} className="gap-fix">
+                      <span className="gap-fix__text">Se poate rezolva cu mutări mici (cel mult o oră, în aceeași parte a zilei): apăsați Optimizează.</span>
+                    </p>
+                  ) : (
                     <p key={j} className="gap-fix">
                       <span className="gap-fix__text">{gapFixText(f, data)}</span>{' '}
                       <button

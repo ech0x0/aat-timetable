@@ -9,7 +9,13 @@ const from = demoWeek.sessions.find((s) => s.id === 's-3-870')! // D.C. with Ș.
 const fix = (to: Partial<typeof from>, bends: GapFix['bends'], extra: GapFix['moves'] = []): GapFix =>
   ({ childId: 'dc', day: 3, wait: 270, moves: [{ from, to: { ...from, ...to } }, ...extra], bends })
 
-vi.mock('../../engine/gaps', () => ({ gapFixes: () => [fix({ start: hm(12, 30), end: hm(14) }, ['bigShift', 'otherHalf'])] }))
+// D.C. Thursday needs a big move; D.C. Monday only a small one that Optimizează makes itself.
+vi.mock('../../engine/gaps', () => ({
+  gapFixes: () => [
+    fix({ start: hm(12, 30), end: hm(14) }, ['bigShift', 'otherHalf']),
+    { ...fix({ start: hm(15, 30), end: hm(16, 30) }, []), day: 0 },
+  ],
+}))
 
 describe('gapFixText', () => {
   it('names a big shift and a change of half of the day', () => {
@@ -45,5 +51,13 @@ describe('Avertismente', () => {
     expect(html).toContain('Joi D.C.: ')
     expect(html).toContain('cu 2 h mai devreme')
     expect(panel([])).not.toContain('Mută oricum')
+  })
+
+  it('sends a wait that small moves can fix to Optimizează, with no Mută oricum', () => {
+    const html = renderToStaticMarkup(
+      <ProposalPanel data={demoData} week={demoWeek} proposal={null} unplacedReasons={{}} onMove={() => {}} />,
+    )
+    expect(html).toContain('Se poate rezolva cu mutări mici (cel mult o oră, în aceeași parte a zilei): apăsați Optimizează.')
+    expect(html.match(/Mută oricum<\/button>/g)).toHaveLength(1)
   })
 })
