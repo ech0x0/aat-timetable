@@ -74,7 +74,10 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 
 /** The week as the coordinator's Excel sheet: one block of rows per therapist. */
 export function Grid(props: Props) {
-  const { data, week, proposal, edit, reveal } = props
+  const { data, week, proposal, edit, reveal, highlightChildId } = props
+  // The child picked in the filter, when absent that day: their day heading says so.
+  const picked = data.children.find((c) => c.id === highlightChildId)
+  const childOff = (d: Day) => !!picked && !!data.childAbsences?.some((a) => a.childId === picked.id && a.day === d)
   const problems = pinnedProblems(shownWeek(week, proposal), data)
   const [target, setTarget] = useState<EditTarget | null>(null)
   // The selection lives in a ref too, so the window's pointerup listener reads the latest one.
@@ -185,7 +188,10 @@ export function Grid(props: Props) {
                 <th key={`h${d}`} className="tt-hours-head" scope="col" data-d={d}>
                   <span className="sr-only">Ore {DAY_NAMES[d].toLowerCase()}</span>
                 </th>,
-                <th key={`d${d}`} className="tt-day" scope="col" data-d={d}>{DAY_NAMES[d]}</th>,
+                <th key={`d${d}`} className={childOff(d) ? 'tt-day tt-day--child-absent' : 'tt-day'} scope="col" data-d={d}>
+                  {DAY_NAMES[d]}
+                  {childOff(d) && <span className="tt-day__absent"> · {picked!.initials} absent</span>}
+                </th>,
               ])}
             </tr>
           </thead>
@@ -223,6 +229,8 @@ function TherapistBlock({
   const initials = (ids: string[]) =>
     ids.map((id) => data.children.find((c) => c.id === id)?.initials ?? id).join(' + ')
   const lit = (s: Session) => (highlightChildId && s.childIds.includes(highlightChildId) ? ' tt-session--highlight' : '')
+  // Children of the session marked absent on its day (this week): Generează moves their part elsewhere.
+  const absentKids = (s: Session) => s.childIds.filter((id) => data.childAbsences?.some((a) => a.childId === id && a.day === s.day))
   const text = (s: Session) => `${sheetTime(s.start)}-${sheetTime(s.end)} ${initials(s.childIds)}`
   const therapistOf = (id: string) => data.therapists.find((x) => x.id === id)
   // "Marți 9.00-11.00 (Ș.)": a full slot, for the hover card.
@@ -242,6 +250,7 @@ function TherapistBlock({
         ['Terapeut', [th?.name ?? s.therapistId, th?.room].filter(Boolean).join(' · ')],
         ['Durata', `${hours(s.end - s.start)} h`],
         ...extra,
+        ...(absentKids(s).length ? [['Absent în această zi', initials(absentKids(s))] as [string, string]] : []),
         ...(s.note ? [['Notă', s.note] as [string, string]] : []),
       ],
       reasons,
@@ -304,7 +313,7 @@ function TherapistBlock({
         const status = s.pinned ? 'pinned' : proposal ? (cell.from ? 'moved' : 'kept') : undefined
         const broken = problems.get(s.id)
         const sp = statusProps(status, s, cardFor(s, status, cell.from ? [['Mutată din', where(cell.from)]] : [], broken ?? cell.reasons))
-        const kind = from ? ' tt-session--moved' : s.pinned ? ' tt-session--pinned' : ''
+        const kind = (from ? ' tt-session--moved' : s.pinned ? ' tt-session--pinned' : '') + (absentKids(s).length ? ' tt-session--child-absent' : '')
         session = (
           <td
             key={key('s')}
@@ -318,6 +327,7 @@ function TherapistBlock({
           >
             {text(s)}
             {s.pinned && <span className="sr-only">, fixată</span>}
+            {absentKids(s).length > 0 && <span className="sr-only">, copil absent în această zi</span>}
             {sessionButton(s)}
             {broken && (
               <>

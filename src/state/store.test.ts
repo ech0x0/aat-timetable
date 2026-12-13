@@ -5,7 +5,7 @@ import type { PlannerData, Session } from '../model'
 import { demoLargeData, demoLargeWeek } from '../model/demoLarge'
 import {
   CORRUPT_WARNING, addSession, applyImport, approve, initialState, isAbsent, loadState, releaseDay, removeSession, resetDemo, saveState,
-  setBlocked, toggleAbsent, togglePause, unpin,
+  setBlocked, toggleAbsent, unpin,
 } from './store'
 
 describe('store actions', () => {
@@ -15,16 +15,17 @@ describe('store actions', () => {
     expect(isAbsent(toggleAbsent(on, 'l', 1), 'l', 1)).toBe(false)
   })
 
-  it('removes on approval a fixed pause the new week no longer needs, and keeps the others', () => {
-    // Generating moves L.'s Monday 11:00-12:00 session away, so the 12:00-13:00 pause starts L.'s day.
+  it('toggles a child absence on and off, apart from therapist absences', () => {
+    const on = toggleAbsent(demoData, { childId: 'as' }, 2)
+    expect(on.childAbsences).toEqual([{ childId: 'as', day: 2 }])
+    expect(isAbsent(on, { childId: 'as' }, 2)).toBe(true)
+    expect(on.blocks).toBe(demoData.blocks)
+    expect(isAbsent(toggleAbsent(on, { childId: 'as' }, 2), { childId: 'as' }, 2)).toBe(false)
+  })
+
+  it('approving keeps every block, fixed pauses included', () => {
     const state = { ...initialState(), proposal: generate(demoWeek, demoData, { optimize: true, keepTherapist: false }) }
-    const after = approve(state)
-    const lunch = (d: PlannerData) => d.blocks.filter((b) => b.therapistId === 'l' && b.day === 0 && b.kind === 'pauză')
-    expect(lunch(demoData)).toHaveLength(1)
-    expect(lunch(after.data)).toEqual([])
-    expect(after.data.blocks).toEqual(demoData.blocks.filter((b) => !lunch(demoData).includes(b)))
-    // Without a proposal, nothing changes.
-    expect(approve(initialState()).data).toBe(demoData)
+    expect(approve(state).data).toBe(state.data)
   })
 
     it('approves a merged session once, even after the proposal went through JSON (reload or server)', () => {
@@ -36,10 +37,7 @@ describe('store actions', () => {
     expect(week).toEqual(approve(fresh).week)
   })
 
-  it('adds and removes a flexible pause, and a fixed one without touching red time', () => {
-    const on = togglePause(demoData, 'aa', 0)
-    expect(on.pauses).toContainEqual({ therapistId: 'aa', day: 0, minutes: 30 })
-    expect(togglePause(on, 'aa', 0).pauses).toEqual(demoData.pauses)
+  it('adds and removes a fixed pause without touching red time', () => {
     const fixed = setBlocked(demoData, 'aa', 0, hm(12), hm(13), true, 'pauză')
     expect(fixed.blocks).toContainEqual({ therapistId: 'aa', day: 0, start: hm(12), end: hm(13), kind: 'pauză' })
     expect(setBlocked(fixed, 'aa', 0, hm(12), hm(13), false, 'pauză').blocks).toEqual(demoData.blocks)
@@ -127,7 +125,7 @@ describe('store actions', () => {
   })
 
   it('import replaces data and base week, drops the proposal and keeps the warnings', () => {
-    const imported: PlannerData = { ...demoData, therapists: demoData.therapists.slice(0, 1), blocks: [] }
+    const imported: PlannerData = { ...initialState().data, therapists: demoData.therapists.slice(0, 1), blocks: [] }
     const week = { sessions: demoWeek.sessions.slice(0, 2) }
     expect(applyImport({ data: imported, week, warnings: ['w'] })).toEqual({
       data: imported,
@@ -177,6 +175,18 @@ describe('loadState', () => {
     expect(loadState()).toEqual(state)
   })
 
+  it('drops the flexible pauses of an older save, in both weeks', () => {
+    stub(null)
+    const pauses = [{ therapistId: 'aa', day: 0, minutes: 30 }]
+    const good = JSON.parse(JSON.stringify(initialState()))
+    localStorage.setItem('aat-orar-v1', JSON.stringify({
+      ...good, data: { ...good.data, pauses }, view: 'current', current: { week: good.week, blocks: good.data.blocks, pauses, unplacedReasons: {} },
+    }))
+    const loaded = loadState()
+    expect('pauses' in loaded.data).toBe(false)
+    expect(loaded.current).toEqual({ week: good.week, blocks: good.data.blocks, childAbsences: [], unplacedReasons: {} })
+  })
+
   it('loads a pinned session', () => {
     stub(null)
     const state = { ...initialState(), week: { sessions: [{ ...demoWeek.sessions[0], pinned: true as const }] } }
@@ -195,6 +205,7 @@ describe('loadState', () => {
       JSON.stringify({ ...good, proposal: [{ session: 'x', status: 'kept', reasons: [] }] }),
       JSON.stringify({ ...good, week: { sessions: [{ ...demoWeek.sessions[0], pinned: false }] } }),
       JSON.stringify({ ...good, week: { sessions: [{ ...demoWeek.sessions[0], pinned: 'da' }] } }),
+      JSON.stringify({ ...good, data: { ...good.data, childAbsences: [{ childId: 'as', day: 7 }] } }),
     ]) {
       stub(bad)
       expect(loadState()).toEqual({ ...initialState(), importWarnings: [CORRUPT_WARNING] })

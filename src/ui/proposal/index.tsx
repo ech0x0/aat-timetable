@@ -1,9 +1,9 @@
-import { DAY_NAMES, PAUSE_MINUTES, placedSessions } from '../../model'
+import { DAY_NAMES, placedSessions } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Violation, Week } from '../../model'
-import { explainUncovered, unneededPauses, validate } from '../../engine'
+import { explainUncovered, validate } from '../../engine'
 import { childMinutes, isHard } from '../../engine/validate'
-import { absentIn, approve, focus as weekOf, hasPause, useAppState, weekDiff } from '../../state'
-import type { AppState, SyncStatus, View } from '../../state'
+import { absentIn, approve, focus as weekOf, involves, useAppState, weekDiff } from '../../state'
+import type { AppState, SyncStatus, View, Who } from '../../state'
 import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
 import type { GridEdit, RevealRequest } from '../grid'
@@ -131,28 +131,32 @@ export function Planner() {
         },
       }
 
-  const toggleAbsent = (therapistId: string, day: Day) => {
-    const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
-    const from = absentIn(app.state, therapistId, day)
-    const rec = app.toggleAbsent(therapistId, day)
-    const when = `${name}, ${DAY_NAMES[day].toLowerCase()}`
+  // A therapist's name or a child's initials, for toasts.
+  const nameOf = (who: Who) =>
+    'childId' in who
+      ? data.children.find((c) => c.id === who.childId)?.initials ?? who.childId
+      : data.therapists.find((t) => t.id === who.therapistId)?.name ?? who.therapistId
+
+  const toggleAbsent = (who: Who, day: Day) => {
+    const from = absentIn(app.state, who, day)
+    const rec = app.toggleAbsent(who, day)
+    const when = `${nameOf(who)}, ${DAY_NAMES[day].toLowerCase()}`
     if (from === 'usual') withUndo(rec, `Absență anulată în săptămâna obișnuită${app.state.current ? ' și în cea curentă' : ''}: ${when}.`)
     else if (from) withUndo(rec, `Absență anulată în săptămâna curentă: ${when}.`)
     else {
-      const released = thisWeek.week.sessions.some((s) => s.pinned && s.therapistId === therapistId && s.day === day)
+      const released = thisWeek.week.sessions.some((s) => s.pinned && s.day === day && involves(s, who))
       const note = released ? ' Ședințele fixate din acea zi au fost eliberate.' : ''
       withUndo(rec, `Absență marcată în săptămâna curentă: ${when}.${note}`, [{ label: 'Generează', run: () => generate() }])
     }
   }
 
   // Several days picked at once: one action, one toast naming every day, one Anulează for all of them.
-  const toggleAbsentDays = (therapistId: string, days: Day[]) => {
-    if (days.length === 1) return toggleAbsent(therapistId, days[0])
-    const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
-    const clearing = absentIn(app.state, therapistId, days[0]) !== null
-    const released = !clearing && thisWeek.week.sessions.some((s) => s.pinned && s.therapistId === therapistId && days.includes(s.day))
-    const rec = app.toggleAbsentDays(therapistId, days)
-    const when = `${name}, ${days.map((d) => DAY_NAMES[d].toLowerCase()).join(', ')}`
+  const toggleAbsentDays = (who: Who, days: Day[]) => {
+    if (days.length === 1) return toggleAbsent(who, days[0])
+    const clearing = absentIn(app.state, who, days[0]) !== null
+    const released = !clearing && thisWeek.week.sessions.some((s) => s.pinned && days.includes(s.day) && involves(s, who))
+    const rec = app.toggleAbsentDays(who, days)
+    const when = `${nameOf(who)}, ${days.map((d) => DAY_NAMES[d].toLowerCase()).join(', ')}`
     if (clearing) withUndo(rec, `Absențe anulate: ${when}.`)
     else {
       const note = released ? ' Ședințele fixate din acele zile au fost eliberate.' : ''
@@ -160,16 +164,7 @@ export function Planner() {
     }
   }
 
-  const togglePause = (therapistId: string, day: Day) => {
-    const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
-    const had = hasPause(data, therapistId, day)
-    const rec = app.togglePause(therapistId, day)
-    const when = `${name}, ${DAY_NAMES[day].toLowerCase()}`
-    if (had) withUndo(rec, `Pauză scoasă: ${when}.`)
-    else withUndo(rec, `Pauză de ${PAUSE_MINUTES} de minute adăugată: ${when}. Generează îi alege ora, între 11:00 și 15:00.`, [{ label: 'Generează', run: () => generate() }])
-  }
-
-  // With a proposal open, the week as approving it would leave it (fixed pauses no longer needed are gone).
+  // With a proposal open, the week as approving it would leave it.
   const approved = approve(shown)
 
   const switchView = (to: View) => {
@@ -192,7 +187,7 @@ export function Planner() {
         absentWeek={(t, d) => absentIn(app.state, t, d)}
         generating={generating}
         exportWeek={approved.week}
-        exportData={approved.data}
+        exportData={data}
         onImport={(result: ImportResult) => {
           withUndo(app.importResult(result), `Import reușit: ${result.data.therapists.length} terapeuți, ${result.data.children.length} copii.`)
         }}
@@ -203,18 +198,15 @@ export function Planner() {
         }}
         onToggleAbsent={toggleAbsent}
         onToggleAbsentDays={toggleAbsentDays}
-        onTogglePause={togglePause}
         onGenerate={() => generate()}
         onOptimize={() => generate(true)}
         keepTherapist={app.state.keepTherapist}
         onKeepTherapist={app.setKeepTherapist}
         onApprove={() => {
-          const n = data.blocks.length - approved.data.blocks.length
-          const pauses = n === 1 ? ' O pauză care nu mai era necesară a fost scoasă.' : n > 1 ? ` ${n} pauze care nu mai erau necesare au fost scoase.` : ''
           const text = view === 'current'
             ? 'Propunerea a fost aprobată pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată.'
             : 'Propunerea a devenit noua săptămână obișnuită.'
-          withUndo(app.approve(), `${text}${pauses}`)
+          withUndo(app.approve(), text)
         }}
         onDiscard={() => {
           withUndo(app.discard(), 'Ați renunțat la propunere.')
@@ -266,7 +258,7 @@ export function Planner() {
         <ChildFilter data={data} week={week} proposal={proposal} childId={childId} onSelect={setChildId} />
         <Legend hasProposal={!!proposal} />
         <Grid
-          data={approved.data}
+          data={data}
           week={week}
           proposal={proposal}
           edit={edit}
@@ -309,10 +301,13 @@ export function WeekNote({ state, onBack }: { state: AppState; onBack: () => voi
   const diff = weekDiff(state)
   if (state.view === 'usual' && !diff) return null
   if (!diff) return <p className="week-note">Săptămâna curentă este la fel ca săptămâna obișnuită.</p>
-  const name = (id: string) => state.data.therapists.find((t) => t.id === id)?.name ?? id
+  const name = (a: Who) =>
+    'childId' in a
+      ? state.data.children.find((c) => c.id === a.childId)?.initials ?? a.childId
+      : state.data.therapists.find((t) => t.id === a.therapistId)?.name ?? a.therapistId
   const parts = [
     diff.absences.length > 0 &&
-      `${diff.absences.length === 1 ? 'absență' : 'absențe'}: ${diff.absences.map((a) => `${name(a.therapistId)} ${DAY_NAMES[a.day].toLowerCase()}`).join(', ')}`,
+      `${diff.absences.length === 1 ? 'absență' : 'absențe'}: ${diff.absences.map((a) => `${name(a)} ${DAY_NAMES[a.day].toLowerCase()}`).join(', ')}`,
     diff.sessions > 0 && count(diff.sessions, 'ședință schimbată', 'ședințe schimbate'),
     diff.blocks && 'blocaje sau pauze schimbate',
   ].filter(Boolean).join('; ')
@@ -376,7 +371,6 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, on
   const warnings = validate(shown, data).filter((v) => !isHard(v.code))
   // With a proposal open, the warnings the week already had before it.
   const before = proposal ? new Set(validate(week, data).filter((v) => !isHard(v.code)).map(warningKey)) : null
-  const dropped = proposal ? unneededPauses(week, shown, data) : []
   // Messages: what the proposal changes, or, in an approved current week, how it differs from the usual week.
   const messages = proposal ? { before: week.sessions, note: 'pentru familiile și terapeuții cu orar schimbat' }
     : usual ? { before: usual, note: 'față de săptămâna obișnuită, pentru familiile și terapeuții cu orar schimbat' }
@@ -449,21 +443,6 @@ export function ProposalPanel({ data, week, proposal, unplacedReasons, usual, on
                 </li>
               )
             })}
-          </ul>
-        </details>
-      )}
-      {dropped.length > 0 && (
-        <details className="warnings">
-          <summary className="warnings__summary messages__summary">
-            Pauze care se scot ({dropped.length})
-            <span className="warnings__note">nu mai sunt între două ședințe; se scot la aprobare</span>
-          </summary>
-          <ul className="uncovered__warnings">
-            {dropped.map((b) => (
-              <li key={`${b.therapistId}|${b.day}|${b.start}`} className="uncovered__warning">
-                {therapist(b.therapistId)}, {DAY_NAMES[b.day]} {sheetTime(b.start)}-{sheetTime(b.end)}
-              </li>
-            ))}
           </ul>
         </details>
       )}

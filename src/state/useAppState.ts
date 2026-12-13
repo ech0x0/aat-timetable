@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { Day, Minutes, PlannerData, Session } from '../model/types'
 import type { ImportResult } from '../excel'
 import {
-  addSession, applyImport, approve, checkState, loadState, placeAnyway, removeSession, resetDemo, saveState, setBlocked, togglePause, unpin,
+  addSession, applyImport, approve, checkState, loadState, placeAnyway, removeSession, resetDemo, saveState, setBlocked, unpin,
 } from './store'
 import { backToUsual, editShared, markAbsent, markAbsentDays, onView, propose, setView } from './weeks'
 import { fetchRemote, putRemote, remoteSaver } from './remote'
 import type { SyncStatus } from './remote'
-import type { AppState, DemoName, NewSession, View } from './store'
+import type { AppState, DemoName, NewSession, View, Who } from './store'
 
 /** What an undoable action changed: undo() puts `before` back only while the state is still `after`. */
 export interface UndoRecord {
@@ -87,12 +87,10 @@ export function useAppState() {
   return {
     state,
     sync,
-    toggleAbsent: (therapistId: string, day: Day) => undoable((s) => markAbsent(s, therapistId, day)),
-    toggleAbsentDays: (therapistId: string, days: Day[]) => undoable((s) => markAbsentDays(s, therapistId, days)),
+    toggleAbsent: (who: Who, day: Day) => undoable((s) => markAbsent(s, who, day)),
+    toggleAbsentDays: (who: Who, days: Day[]) => undoable((s) => markAbsentDays(s, who, days)),
     setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind?: 'roșu' | 'pauză') =>
       onScreen((s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked, kind), proposal: null })),
-    togglePause: (therapistId: string, day: Day) =>
-      onScreen((s) => ({ ...s, data: togglePause(s.data, therapistId, day), proposal: null })),
     addSession: (n: NewSession) => onScreen((s) => ({ ...s, week: addSession(s.week, n).week, proposal: null })),
     removeSession: (id: string) => onScreen((s) => ({ ...s, week: removeSession(s.week, id), proposal: null })),
     unpin: (id: string) => onScreen((s) => ({ ...s, week: unpin(s.week, id), proposal: null })),

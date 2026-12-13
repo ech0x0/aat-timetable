@@ -2,7 +2,6 @@ import { DAY_END, DAY_NAMES, DAY_START, STEP, moves, placedSessions } from '../.
 import type { Block, Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Week } from '../../model'
 import { CODE_ORDER, isHard, validate } from '../../engine/validate'
 import { therapistTotals } from '../../engine/totals'
-import { pauseSlot } from '../../engine/pauses'
 
 export const ROWS = (DAY_END - DAY_START) / STEP // 21 rows: 08:00 to 18:00 starts
 
@@ -61,9 +60,7 @@ export function dayColumn(
   const here = (s: { therapistId: string; day: Day }) => s.therapistId === therapistId && s.day === day
   const items = proposal?.filter((i) => here(i.session)) ?? []
   const sessions = proposal ? placedSessions(items) : week.sessions.filter(here)
-  // A flexible pause shows where it currently fits, as a pause block.
-  const flexible = pauseSlot(therapistId, day, sessions, data)
-  const blocks = [...data.blocks.filter(here), ...(flexible ? [{ therapistId, day, ...flexible, kind: 'pauză' as const }] : [])]
+  const blocks = data.blocks.filter(here)
   const markers: Marker[] = (proposal ?? []).flatMap((item): Marker[] => {
     if (item.status === 'moved' && item.from && here(item.from)) return [{ kind: 'ghost', at: item.from, item }]
     if (item.status === 'uncovered' && here(item.session)) return [{ kind: 'uncovered', at: item.session, item }]
