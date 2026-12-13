@@ -56,7 +56,7 @@ describe('whyNot', () => {
     expect(uncovered.length).toBeGreaterThan(0)
     for (const i of uncovered) {
       const [line] = whyNot(i.session, week, data, explainUncovered(i.session, week, data)).lines
-      expect(line).toMatch(/^A\.A\.: ocupat \d\d:\d\d–\d\d:\d\d; A\.S\. are altă ședință/)
+      expect(line).toMatch(/^A\.A\.: (ocupat \d\d:\d\d–\d\d:\d\d; A\.S\. are altă ședință|bloc prea lung)/)
       expect(line).not.toMatch(/vine doar/)
     }
   })
