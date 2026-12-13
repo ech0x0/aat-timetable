@@ -1,4 +1,4 @@
-import { DAYS, STEP } from '../model/constants'
+import { DAYS, DEFAULT_MAX_BLOCK, STEP } from '../model/constants'
 import type { Child, PlannerData, ReasonCode, Session, Therapist, Violation, Week } from '../model/types'
 import { therapistTotals } from './totals'
 
@@ -15,6 +15,7 @@ export const CODE_ORDER: ReasonCode[] = [
   'dailyCap',
   'weeklyCap',
   'childDailyCap',
+  'childLongBlock',
   'childGap',
   'childHours',
   'childWait',
@@ -30,7 +31,7 @@ export const CODE_ORDER: ReasonCode[] = [
  * sessions to fix them when nothing else gets worse (closeGaps).
  * The source sheet omits sessions with other therapists, so gaps in a base week are expected.
  */
-export const isHard = (code: ReasonCode) => code !== 'childGap' && code !== 'childHours'
+export const isHard = (code: ReasonCode) => code !== 'childGap' && code !== 'childHours' && code !== 'childLongBlock'
 
 export interface Ctx {
   data: PlannerData
@@ -120,19 +121,46 @@ export function capCodes(s: Session, others: Session[], ctx: Ctx): ReasonCode[] 
   return out
 }
 
-/** Unique hard reason codes, in CODE_ORDER, that stop `s` from joining `others`. */
+/** The child's longest continuous block of therapy (Max. bloc), in minutes. */
+export const maxBlock = (ctx: Ctx, childId: string) => ctx.children.get(childId)?.maxBlockMinutes ?? DEFAULT_MAX_BLOCK
+
+/** The child's blocks that day: runs of back-to-back (or overlapping) sessions, each in start order. */
+export function childBlocks(sessions: Session[], childId: string, day: number): Session[][] {
+  const list = sessions.filter((s) => s.day === day && s.childIds.includes(childId)).sort((a, b) => a.start - b.start || a.end - b.end)
+  const out: Session[][] = []
+  let end = -1
+  for (const s of list) {
+    if (out.length && s.start <= end) (out.at(-1)!.push(s), (end = Math.max(end, s.end)))
+    else (out.push([s]), (end = s.end))
+  }
+  return out
+}
+
+/** A block of several sessions longer than the child's Max. bloc (one long session alone is just its length). */
+const isLong = (block: Session[], cap: number) =>
+  block.length > 1 && Math.max(...block.map((s) => s.end)) - block[0].start > cap
+
+/** Whether `s`, added to `others`, sits in a block longer than one of its children's Max. bloc. */
+const longBlock = (s: Session, others: Session[], ctx: Ctx) =>
+  s.childIds.some((c) => isLong(childBlocks([...others.filter((o) => o.id !== s.id), s], c, s.day).find((b) => b.includes(s))!, maxBlock(ctx, c)))
+
+/**
+ * Unique hard reason codes, in CODE_ORDER, that stop `s` from joining `others`. childLongBlock is among
+ * them: only a warning in validate (a long block may already be in the week), but nothing new may make one.
+ */
 export function hardCodes(s: Session, others: Session[], ctx: Ctx, allowGroups = true): ReasonCode[] {
   const codes = new Set<ReasonCode>([
     ...sessionViolations(s, others, ctx, allowGroups).map((v) => v.code),
     ...capCodes(s, others, ctx),
   ])
-  return CODE_ORDER.filter((c) => codes.has(c) && isHard(c))
+  if (longBlock(s, others, ctx)) codes.add('childLongBlock')
+  return CODE_ORDER.filter((c) => codes.has(c) && (isHard(c) || c === 'childLongBlock'))
 }
 
 /**
  * Checks a week against every constraint: blocked time, therapist overlap, child overlap,
- * child availability, child absences, compatibility, daily/weekly caps, children's daily maximum, forbidden groups and
- * child gaps over 30 minutes.
+ * child availability, child absences, compatibility, daily/weekly caps, children's daily maximum, forbidden groups,
+ * child gaps over 30 minutes and blocks longer than a child's Max. bloc (both warnings only).
  * An empty result means the week is valid.
  */
 export function validate(week: Week, data: PlannerData): Violation[] {
@@ -179,6 +207,11 @@ export function validate(week: Week, data: PlannerData): Violation[] {
       if (s.end > end) [prev, end] = [s, s.end]
     }
   }
+  // Long blocks: back-to-back sessions longer than the child's Max. bloc, on the block's last session.
+  for (const c of data.children)
+    for (const day of DAYS)
+      for (const b of childBlocks(week.sessions, c.id, day))
+        if (isLong(b, maxBlock(ctx, c.id))) out.push({ code: 'childLongBlock', sessionId: b.at(-1)!.id, childId: c.id, day })
   // Weekly targets: a child getting fewer hours than the coordinator set. Not tied to one session.
   for (const c of data.children)
     if (c.weeklyMinutes && childMinutes(week, c.id) < c.weeklyMinutes) out.push({ code: 'childHours', sessionId: '', childId: c.id })

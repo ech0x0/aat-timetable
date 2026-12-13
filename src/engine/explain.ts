@@ -51,9 +51,10 @@ export function waitOver(s: Session, week: Session[]): number {
 
 function score(s: Session, orig: Session, week: Session[], ctx: Ctx): Scored {
   // No approved-group sharing: a suggested slot never overlaps another session of the therapist.
-  const codes = hardCodes(s, week, ctx, false)
-  // As in generate: at the original day and time any wait was already in the week, so it is no new one.
-  const wait = s.day === orig.day && s.start === orig.start ? 0 : waitOver(s, week)
+  // As in generate: at the original day and time any wait or long block was already in the week, so it is no new one.
+  const same = s.day === orig.day && s.start === orig.start
+  const codes = hardCodes(s, week, ctx, false).filter((c) => !same || c !== 'childLongBlock')
+  const wait = same ? 0 : waitOver(s, week)
   if (wait > 0) codes.push('childWait')
   const t = ctx.therapists.get(s.therapistId)
   let over = wait
