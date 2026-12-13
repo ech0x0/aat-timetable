@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { demoWeek, hm } from '../model'
 import type { Session } from '../model'
 import { initialState, placeAnyway } from './store'
+import type { AppState } from './store'
 import { recordingUpdater } from './useAppState'
-import type { UndoRecord } from './useAppState'
 import { focus, markAbsent, onView, propose } from './weeks'
 
 describe('Plasează oricum', () => {
@@ -13,7 +13,7 @@ describe('Plasează oricum', () => {
     const orig = demoWeek.sessions.find((s) => s.id === 'l-1-810')!
     const s = { ...p, proposal: p.proposal!.map((i) => (i.from?.id === orig.id ? { session: orig, status: 'uncovered' as const, reasons: ['blocked' as const] } : i)) }
     const at: Session = { ...orig, therapistId: 'aa', start: hm(16), end: hm(17) }
-    const rec: Partial<UndoRecord> = {}
+    const rec: { before?: AppState; after?: AppState } = {}
     const out = recordingUpdater((x) => onView(x, (y) => placeAnyway(y, orig.id, at)), rec)(s)
 
     const placed = { ...at, pinned: true }

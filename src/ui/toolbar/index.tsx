@@ -6,7 +6,7 @@ import { DAY_NAMES, DAYS } from '../../model'
 import type { Day, PlannerData, Week } from '../../model'
 import type { DemoName, View, Who } from '../../state'
 import { ImportDialog } from './ImportDialog'
-import { absenceDays, saveBlob, today } from './helpers'
+import { absenceDays, historyKey, saveBlob, today } from './helpers'
 import { planImport } from './importPlan'
 import type { ImportPlan } from './importPlan'
 
@@ -39,6 +39,11 @@ interface Props {
   onDiscard: () => void
   /** Confirmations and errors, as toasts. */
   onNotify: ShowToast
+  /** What Anulează would take back and Refă would put back (for their titles), or null: the button is disabled. */
+  undoLabel: string | null
+  redoLabel: string | null
+  onUndo: () => void
+  onRedo: () => void
 }
 
 // [which, button label, full name for the tooltip]
@@ -58,7 +63,7 @@ const CHILD = 'child:'
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onGenerate, onOptimize, keepTherapist, onKeepTherapist, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onGenerate, onOptimize, keepTherapist, onKeepTherapist, onApprove, onDiscard, onNotify, undoLabel, redoLabel, onUndo, onRedo } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -78,6 +83,23 @@ export function Toolbar(props: Props) {
     }
     menu.addEventListener('toggle', place)
     return () => menu.removeEventListener('toggle', place)
+  }, [])
+  // Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z anywhere on the page, except while typing (see historyKey).
+  const history = useRef({ onUndo, onRedo, undoLabel, redoLabel })
+  useEffect(() => {
+    history.current = { onUndo, onRedo, undoLabel, redoLabel }
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const what = historyKey(e)
+      if (!what || e.defaultPrevented) return
+      e.preventDefault()
+      const h = history.current
+      if (what === 'undo' && h.undoLabel) h.onUndo()
+      else if (what === 'redo' && h.redoLabel) h.onRedo()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   }, [])
   const [picked, setPicked] = useState(data.therapists[0]?.id ?? '')
   // After an import or reset the picked therapist or child may be gone.
@@ -301,6 +323,26 @@ export function Toolbar(props: Props) {
           </button>
         ))}
       </div>
+      </div>
+      <div className="toolbar__group toolbar__history" role="group" aria-label="Istoric">
+        <button
+          className="btn"
+          disabled={!undoLabel}
+          title={undoLabel ? `Anulează: ${undoLabel} (Ctrl+Z)` : 'Nu este nimic de anulat'}
+          aria-keyshortcuts="Control+Z"
+          onClick={onUndo}
+        >
+          Anulează
+        </button>
+        <button
+          className="btn"
+          disabled={!redoLabel}
+          title={redoLabel ? `Refă: ${redoLabel} (Ctrl+Y)` : 'Nu este nimic de refăcut'}
+          aria-keyshortcuts="Control+Y Control+Shift+Z"
+          onClick={onRedo}
+        >
+          Refă
+        </button>
       </div>
       <div className="toolbar__group" role="group" aria-labelledby="absence-label">
         <span className="toolbar__label" id="absence-label">Absență</span>

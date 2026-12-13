@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { demoData, demoWeek } from '../../model'
 import { Toolbar } from '.'
 
-const render = (keepTherapist: boolean) => renderToStaticMarkup(
+const render = (keepTherapist: boolean, undoLabel: string | null = null) => renderToStaticMarkup(
   <Toolbar
     data={demoData} hasProposal={false} view="usual" absentWeek={() => null} generating={false}
     exportWeek={demoWeek} exportData={demoData} onImport={() => {}} onResetDemo={() => {}} onToggleAbsent={() => {}}
     onGenerate={() => {}} onOptimize={() => {}} onApprove={() => {}} onDiscard={() => {}} onNotify={() => {}}
     keepTherapist={keepTherapist} onKeepTherapist={() => {}}
+    undoLabel={undoLabel} redoLabel={null} onUndo={() => {}} onRedo={() => {}}
   />,
 )
 
@@ -25,5 +26,13 @@ describe('Păstrează terapeutul copilului', () => {
     const on = render(true)
     expect(on).toMatch(/Optimizează<\/button><label class="toolbar__check" title="Bifat, Optimizează nu dă nicio ședință altui terapeut[^"]*"><input type="checkbox" checked=""\/>Păstrează terapeutul copilului/)
     expect(render(false)).toMatch(/<input type="checkbox"\/>Păstrează terapeutul copilului/)
+  })
+})
+
+describe('Anulează and Refă', () => {
+  it('name the step in their title, and are disabled when there is nothing to undo or redo', () => {
+    const html = render(true, 'absența lui L. marți')
+    expect(html).toContain('title="Anulează: absența lui L. marți (Ctrl+Z)"')
+    expect(html).toMatch(/<button class="btn" disabled="" title="Nu este nimic de refăcut"[^>]*>Refă<\/button>/)
   })
 })
