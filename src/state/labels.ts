@@ -5,6 +5,8 @@ import type { Day, Minutes, Session } from '../model/types'
 import { sheetTime } from '../ui/grid/layout'
 import type { AppState, DemoName, NewSession, View, Who } from './store'
 import { absentIn, focus } from './weeks'
+import { proposalChanges } from './approval'
+import { count } from '../ui/editors/edits'
 
 const dayName = (d: Day) => DAY_NAMES[d].toLowerCase()
 const therapistName = (s: AppState, id: string) => s.data.therapists.find((t) => t.id === id)?.name ?? id
@@ -37,7 +39,12 @@ export const labels = {
   editData: 'modificarea din Date',
   generate: 'propunerea generată',
   optimize: 'propunerea optimizată',
-  approve: 'aprobarea propunerii',
+  // After Optimizează, how many of the changed children were ticked: "Aprobă 4 din 6 copii".
+  approve: (s: AppState) => {
+    if (!s.proposal || !s.accepted) return 'aprobarea propunerii'
+    const changes = proposalChanges(focus(s))
+    return `Aprobă ${changes.filter((c) => s.accepted!.includes(c.childId)).length} din ${count(changes.length, 'copil', 'copii')}`
+  },
   discard: 'renunțarea la propunere',
   setView: (view: View) => `trecerea la ${WEEKS[view]}`,
   backToUsual: 'revenirea la săptămâna obișnuită',

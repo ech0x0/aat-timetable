@@ -11,6 +11,7 @@ import type { AppState, DemoName, NewSession, View, Who } from './store'
 import { commit, redo, replace, startHistory, undo, undoStep } from './history'
 import type { History } from './history'
 import { labels } from './labels'
+import { setAccepted, setAllAccepted } from './approval'
 
 /** What an undoable action changed: the history before and after it (the same when it changed nothing). */
 export interface UndoRecord {
@@ -118,6 +119,9 @@ export function useAppState() {
     optimize: () => undoable(labels.optimize, (s) => propose(s, true)),
     setKeepTherapist: (keepTherapist: boolean) => outside((s) => ({ ...s, keepTherapist })),
     approve: () => onScreen(labels.approve, approve),
+    // Ticking a child changes what Aprobă applies, not the week: not a step of its own.
+    setAccepted: (childId: string, on: boolean) => outside((s) => onView(s, (x) => setAccepted(x, childId, on))),
+    setAllAccepted: (on: boolean) => outside((s) => onView(s, (x) => setAllAccepted(x, on))),
     discard: () => undoable(labels.discard, (s) => ({ ...s, proposal: null })),
     setView: (view: View) => undoable(labels.setView(view), (s) => setView(s, view)),
     backToUsual: () => undoable(labels.backToUsual, backToUsual),

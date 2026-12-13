@@ -18,7 +18,7 @@ describe('undo and redo (M10)', () => {
     h = commit(h, markAbsent(h.state, 'l', 1), labels.absence(h.state, { therapistId: 'l' }, [1]))
     h = commit(h, propose(h.state), labels.generate)
     expect(h.state.proposal).not.toBeNull()
-    h = commit(h, onView(h.state, approve), labels.approve)
+    h = commit(h, onView(h.state, approve), labels.approve(h.state))
     const approved = h.state
     expect(focus(approved, 'current').week).not.toEqual(start.week)
 

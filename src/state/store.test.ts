@@ -136,6 +136,7 @@ describe('store actions', () => {
       view: 'usual',
       current: null,
       keepTherapist: true,
+      accepted: null,
     })
   })
 
