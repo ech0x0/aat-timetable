@@ -39,8 +39,8 @@ describe('validate', () => {
   it('reports only child gaps on the demo week (the sheet omits sessions with other therapists)', () => {
     const codes = new Set(validate(demoWeek, demoData).map((v) => v.code))
     expect([...codes]).toEqual(['childGap'])
-    // Nothing breaks a rule, so the only changes shorten the children's gaps, even out the load or make room for pauses.
-    const comfort = ['shortenGap', 'balance', 'noPause', 'merged']
+    // Nothing breaks a rule, so the only changes shorten the children's gaps or even out the load.
+    const comfort = ['shortenGap', 'balance', 'merged']
     expect(generate(demoWeek, demoData).every((i) => i.status === 'kept' || i.reasons.every((r) => comfort.includes(r)))).toBe(true)
   })
 
@@ -84,12 +84,35 @@ describe('validate', () => {
     expect(codes(s('t1', 1, hm(9), hm(10), 'b', 'c'))).toEqual(['forbiddenGroup'])
   })
 
-  it('flags caps, missing pauses and child gaps over 30 minutes', () => {
-    // 5 or more hours of sessions without a 30-minute break is also a missing pause (a warning).
-    expect(codes(s('t1', 1, hm(8), hm(13, 30), 'a'))).toEqual(['dailyCap', 'noPause'])
-    expect(codes(...DAYS.map((d) => s('t2', d, hm(8), hm(15), 'b')))).toEqual([...DAYS.map(() => 'dailyCap'), ...DAYS.map(() => 'noPause'), 'weeklyCap'])
+  it('flags caps and child gaps over 30 minutes', () => {
+    expect(codes(s('t1', 1, hm(8), hm(13, 30), 'a'))).toEqual(['dailyCap'])
+    expect(codes(...DAYS.map((d) => s('t2', d, hm(8), hm(15), 'b')))).toEqual([...DAYS.map(() => 'dailyCap'), 'weeklyCap'])
     expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(9, 30), hm(10), 'a'))).toEqual([])
     expect(codes(s('t1', 2, hm(8), hm(9), 'a'), s('t2', 2, hm(10), hm(11), 'a'))).toEqual(['childGap'])
+  })
+})
+
+describe('child daily maximum and absences', () => {
+  const data: PlannerData = {
+    therapists: [{ id: 't', name: 'T', contractHours: 8, specialty: '', room: '' }],
+    children: ['a', 'b'].map((id) => ({ id, initials: id, availability: DAYS.map((day) => ({ day, start: hm(8), end: hm(18, 30) })) })),
+    compat: ['a', 'b'].map((childId) => ({ childId, therapistId: 't' })),
+    groups: { allowed: [['a', 'b']], forbidden: [] },
+    blocks: [],
+  }
+  const at = (id: string, day: 0 | 1, start: number, end: number, ...childIds: string[]): Session => ({ id, day, start, end, therapistId: 't', childIds })
+
+  it('flags a child over their daily maximum once per day, on the last session', () => {
+    const capped = { ...data, children: data.children.map((c) => (c.id === 'a' ? { ...c, dailyMaxMinutes: 120 } : c)) }
+    const week = { sessions: [at('x', 0, hm(9), hm(10), 'a'), at('y', 0, hm(10), hm(11, 30), 'a', 'b'), at('z', 1, hm(9), hm(11), 'a')] }
+    expect(validate(week, capped)).toEqual([{ code: 'childDailyCap', sessionId: 'y', childId: 'a', day: 0 }])
+    expect(validate(week, data)).toEqual([])
+  })
+
+  it('flags a session on a day its child is absent', () => {
+    const away = { ...data, childAbsences: [{ childId: 'b', day: 0 as const }] }
+    expect(validate({ sessions: [at('x', 0, hm(9), hm(10), 'a', 'b'), at('y', 1, hm(9), hm(10), 'b')] }, away).map((v) => [v.code, v.sessionId, v.childId]))
+      .toEqual([['childAbsent', 'x', 'b']])
   })
 })
 
