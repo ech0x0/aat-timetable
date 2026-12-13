@@ -119,7 +119,14 @@ export function useAppState() {
     // Generează repairs only what broke; Optimizează may improve the whole week.
     generate: () => undoable(labels.generate, (s) => propose(s)),
     optimize: () => undoable(labels.optimize, (s) => propose(s, true)),
-    balance: () => undoable(labels.balance, proposeBalance),
+    /** Echilibrează; null when it found nothing to change (then there is no proposal and no step). */
+    balance: (): UndoRecord | null => {
+      // Worked out here, not in the updater, so the caller learns at once whether to say why nothing changed.
+      const base = current.current.state
+      const next = proposeBalance(base)
+      if (next === base) return null
+      return undoable(labels.balance, (s) => (s === base ? next : proposeBalance(s)))
+    },
     setKeepTherapist: (keepTherapist: boolean) => outside((s) => ({ ...s, keepTherapist })),
     approve: () => onScreen(labels.approve, approve),
     // Ticking a child changes what Aprobă applies, not the week: not a step of its own.

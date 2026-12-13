@@ -45,12 +45,12 @@ const spread = (days: number[]) => {
 }
 const percent = (share: number) => `${Math.round(share * 100)}%`
 
-/** After Echilibrează, per therapist: "Ș.: 75% → 62%, zile 3 h → 1,5 h" (share of the contract, then day spread). */
+/** After Echilibrează, per therapist: "Ș.: 75% → 62%, diferența dintre zile 3 h → 1,5 h" (share of the contract, then the gap between the longest and shortest day). */
 export function balanceLines(week: Week, data: PlannerData, proposal: Proposal): string[] {
   const after = loads({ sessions: placedSessions(proposal) }, data)
   return loads(week, data).map((b, i) => {
     const a = after[i]
     const name = data.therapists[i].name
-    return `${name}: ${percent(b.share)} → ${percent(a.share)}, zile ${hours(spread(b.days))} h → ${hours(spread(a.days))} h`
+    return `${name}: ${percent(b.share)} → ${percent(a.share)}, diferența dintre zile ${hours(spread(b.days))} h → ${hours(spread(a.days))} h`
   })
 }

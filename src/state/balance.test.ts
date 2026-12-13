@@ -34,6 +34,15 @@ describe('Echilibrează proposal', () => {
     expect(checkState(JSON.parse(JSON.stringify(h.state)))?.proposalKind).toBe('balance')
   })
 
+  it('opens no proposal and makes no undo step when nothing changes', () => {
+    vi.mocked(balanceWeek).mockReturnValueOnce(demoWeek.sessions.map((s) => ({ session: s, status: 'kept', reasons: [] })))
+    const before = initialState()
+    const after = proposeBalance(before)
+    expect(after).toBe(before)
+    expect(after.proposal).toBeNull()
+    expect(commit(startHistory(before), after, labels.balance).past).toEqual([])
+  })
+
   it('applies only the ticked children on Aprobă', () => {
     vi.mocked(balanceWeek).mockReturnValueOnce(handMade)
     vi.mocked(changesByChild).mockReturnValue(['mb', 'dc'].map((childId) => ({ childId, items: [], wait: { before: 0, after: 0 }, linked: [] })))

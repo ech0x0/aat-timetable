@@ -107,11 +107,15 @@ export function propose(s: AppState, optimize = false): AppState {
   return { ...s, proposal, accepted: optimize ? allAccepted({ ...x, proposal }) : null, proposalKind: optimize ? 'optimize' : 'generate' }
 }
 
-/** Echilibrează for the week on screen: approved per child like Optimizează, every changed child ticked. */
+/**
+ * Echilibrează for the week on screen: approved per child like Optimizează, every changed child ticked.
+ * When it changes no child's sessions there is nothing to approve: `s` comes back unchanged (no proposal, no undo step).
+ */
 export function proposeBalance(s: AppState): AppState {
   const x = focus(s)
   const proposal = balanceWeek(x.week, x.data)
-  return { ...s, proposal, accepted: allAccepted({ ...x, proposal }), proposalKind: 'balance' }
+  const accepted = allAccepted({ ...x, proposal })
+  return accepted.length ? { ...s, proposal, accepted, proposalKind: 'balance' } : s
 }
 
 const sameSession = (a: Session, b: Session) =>
