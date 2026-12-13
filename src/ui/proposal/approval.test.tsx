@@ -25,6 +25,16 @@ describe('ChildApproval', () => {
     })
   })
 
+  it('measures a part merged into a longer session by how far it really moved', () => {
+    // M.B. on Demo mic: 12:00–12:30 joins 10:00–11:00 as 10:00–11:30, so it moved one hour, not two.
+    const part = { ...s, start: hm(12), end: hm(12, 30) }
+    const merged: ChildChange = { ...moved, items: [{ session: { ...s, start: hm(10), end: hm(11, 30) }, status: 'moved', from: part, reasons: ['merged'] }] }
+    expect(describeChange(demoData, merged)).toMatchObject({
+      lines: ['marți 12:00 → 10:00–11:30 (unită), terapeut Ș.'],
+      shift: 'cea mai mare mutare: 1 h',
+    })
+  })
+
   it('gives linked children one checkbox and says why', () => {
     const html = renderToStaticMarkup(
       <ChildApproval data={demoData} changes={[moved, other]} accepted={['ac', 'as']} onToggle={() => {}} onAll={() => {}} />,

@@ -25,8 +25,10 @@ export function describeChange(data: PlannerData, change: ChildChange): { lines:
     if (status === 'uncovered') return `${day(s.day)} ${formatTime(s.start)} → neplasată`
     if (!from) return `${day(s.day)} ${formatTime(s.start)}, terapeut ${name(s.therapistId)}`
     if (from.day !== s.day) otherDay = true
-    else largest = Math.max(largest, Math.abs(s.start - from.start))
-    const to = `${from.day !== s.day ? `${day(s.day)} ` : ''}${formatTime(s.start)}`
+    // A part merged into a longer session moved only as far as it takes to land inside it.
+    else largest = Math.max(largest, s.start - from.start, from.end - s.end, 0)
+    const merged = s.end - s.start !== from.end - from.start
+    const to = `${from.day !== s.day ? `${day(s.day)} ` : ''}${formatTime(s.start)}${merged ? `–${formatTime(s.end)} (unită)` : ''}`
     const who = from.therapistId === s.therapistId ? name(s.therapistId) : `${name(from.therapistId)} → ${name(s.therapistId)}`
     return `${day(from.day)} ${formatTime(from.start)} → ${to}, terapeut ${who}`
   })
