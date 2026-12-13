@@ -7,6 +7,7 @@ import type { Day, PlannerData, Week } from '../../model'
 import { hasPause } from '../../state'
 import type { DemoName, View } from '../../state'
 import { ImportDialog } from './ImportDialog'
+import { absenceDays, isDemoData, saveBlob, today } from './helpers'
 import { planImport } from './importPlan'
 import type { ImportPlan } from './importPlan'
 
@@ -26,6 +27,8 @@ interface Props {
   onImport: (result: ImportResult) => void
   onResetDemo: (which: DemoName) => void
   onToggleAbsent: (therapistId: string, day: Day) => void
+  /** Marks or clears several days at once, as one action with one toast; without it each day goes to onToggleAbsent. */
+  onToggleAbsentDays?: (therapistId: string, days: Day[]) => void
   /** Adds or removes the therapist's flexible pause that day. */
   onTogglePause: (therapistId: string, day: Day) => void
   onGenerate: () => void
@@ -46,17 +49,12 @@ const DEMOS: [DemoName, string, string][] = [
 const escapeHtml = (value: string) =>
   value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;')
 
-const today = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 /**
  * Top bar: Excel import/export and loading one of the two demos; mark a therapist absent on a day, then generate,
  * approve or discard the proposal.
  */
 export function Toolbar(props: Props) {
-  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onTogglePause, onGenerate, onOptimize, onApprove, onDiscard, onNotify } = props
+  const { data, hasProposal, view, absentWeek, generating, exportWeek, exportData, onImport, onResetDemo, onToggleAbsent, onToggleAbsentDays, onTogglePause, onGenerate, onOptimize, onApprove, onDiscard, onNotify } = props
   const menuRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   // Which export disclosure is open inside the menu: all children's formats, or one person's timetable.
@@ -91,8 +89,23 @@ export function Toolbar(props: Props) {
     const at = person.value.indexOf(':')
     return { kind: person.value.slice(0, at) as Person['kind'], id: person.value.slice(at + 1) }
   }
-  const [day, setDay] = useState<Day>(0)
-  const absentFrom = therapistId ? absentWeek(therapistId, day) : null
+  const [pickedDays, setPickedDays] = useState<Day[]>([0])
+  const absentFrom = (d: Day) => (therapistId ? absentWeek(therapistId, d) : null)
+  const absence = absenceDays(pickedDays, (d) => absentFrom(d) !== null)
+  // Pauses only on the picked days the therapist works.
+  const pauseDays = pickedDays.filter((d) => absentFrom(d) === null)
+  const pauseAll = pauseDays.length > 0 && pauseDays.every((d) => hasPause(data, therapistId, d))
+  const pickDay = (d: Day, on: boolean) =>
+    setPickedDays((list) => (on ? [...list, d].sort((a, b) => a - b) : list.filter((x) => x !== d)))
+  function toggleAbsence() {
+    if (onToggleAbsentDays) onToggleAbsentDays(therapistId, absence.days)
+    else absence.days.forEach((d) => onToggleAbsent(therapistId, d))
+  }
+  function resetDemo(which: DemoName) {
+    // A demo replaces everything; the toast can undo it, but only until the next action.
+    if (!isDemoData(data) && !window.confirm('Datele demonstrative vor înlocui terapeuții, copiii, regulile și orarul actual. Continuați?')) return
+    onResetDemo(which)
+  }
   const fileRef = useRef<HTMLInputElement>(null)
   const [plan, setPlan] = useState<ImportPlan | null>(null)
   const [busy, setBusy] = useState<'import' | 'export' | 'children' | 'person' | null>(null)
@@ -113,13 +126,9 @@ export function Toolbar(props: Props) {
   async function download(kind: 'export' | 'children' | 'person', make: () => Promise<Blob>, fileName: string, ext: string, what: string) {
     setBusy(kind)
     try {
-      const url = URL.createObjectURL(await make())
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${fileName}-${today()}.${ext}`
-      a.click()
-      URL.revokeObjectURL(url)
-      onNotify({ text: `Am descărcat ${a.download}.` })
+      const name = `${fileName}-${today()}.${ext}`
+      saveBlob(await make(), name)
+      onNotify({ text: `Am descărcat ${name}.` })
     } catch (e) {
       onNotify({ tone: 'error', text: `${what} nu a reușit: ${e instanceof Error ? e.message : String(e)}` })
     } finally {
@@ -188,6 +197,11 @@ export function Toolbar(props: Props) {
         >
           {busy === 'export' ? 'Se exportă…' : `Exportă Excel (${weekLabel})`}
         </button>
+        {view === 'current' && (
+          <p className="toolbar__note">
+            Absențele săptămânii curente se scriu în fișier ca blocaje. Dacă îl importați din nou, ele devin blocaje în săptămâna obișnuită.
+          </p>
+        )}
         {/* A disclosure, not a second popover: the formats open in place, inside the menu or the phone sheet. */}
         <button
           className="btn toolbar__sub"
@@ -275,9 +289,8 @@ export function Toolbar(props: Props) {
       </div>
       <div className="toolbar__group" role="group" aria-labelledby="menu-demo">
         <span className="toolbar__more-label" id="menu-demo">Date demonstrative</span>
-        {/* No confirm: loading a demo can be undone from its toast. */}
         {DEMOS.map(([which, , full]) => (
-          <button key={which} className="btn" disabled={!!busy} onClick={() => onResetDemo(which)}>
+          <button key={which} className="btn" disabled={!!busy} onClick={() => resetDemo(which)}>
             {full}
           </button>
         ))}
@@ -293,25 +306,39 @@ export function Toolbar(props: Props) {
             ))}
           </select>
         </label>
-        <label>
-          <span className="sr-only">Zi</span>
-          <select value={day} onChange={(e) => setDay(Number(e.target.value) as Day)}>
-            {DAYS.map((d) => (
-              <option key={d} value={d}>{DAY_NAMES[d]}</option>
-            ))}
-          </select>
-        </label>
-        <button className="btn" disabled={!therapistId} title={absentFrom === 'usual' ? 'Absența e în săptămâna obișnuită; se anulează din ambele săptămâni' : 'Doar pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată'} onClick={() => onToggleAbsent(therapistId, day)}>
-          {absentFrom ? 'Anulează absența' : 'Marchează absent'}
-        </button>
+        <fieldset className="toolbar__days">
+          <legend className="sr-only">Zile</legend>
+          {DAYS.map((d) => (
+            <label key={d} className={`toolbar__day${absentFrom(d) ? ' toolbar__day--absent' : ''}`} title={absentFrom(d) ? `${DAY_NAMES[d]}: absent` : DAY_NAMES[d]}>
+              <input type="checkbox" checked={pickedDays.includes(d)} onChange={(e) => pickDay(d, e.target.checked)} />
+              <span aria-hidden="true">{DAY_NAMES[d].slice(0, 2)}</span>
+              <span className="sr-only">{DAY_NAMES[d]}{absentFrom(d) ? ', absent' : ''}</span>
+            </label>
+          ))}
+        </fieldset>
         <button
           className="btn"
-          disabled={!therapistId}
-          title="Generează alege ora pauzei, între 11:00 și 15:00"
-          onClick={() => onTogglePause(therapistId, day)}
+          disabled={!therapistId || !pickedDays.length}
+          title={
+            absence.clear && absence.days.some((d) => absentFrom(d) === 'usual')
+              ? 'Absența e în săptămâna obișnuită; se anulează din ambele săptămâni'
+              : 'Doar pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată'
+          }
+          onClick={toggleAbsence}
         >
-          {hasPause(data, therapistId, day) ? 'Scoate pauza' : 'Adaugă pauză'}
+          {absence.clear ? 'Anulează absența' : 'Marchează absent'}
         </button>
+        {/* An absent day has no pause to add or remove. */}
+        {pauseDays.length > 0 && (
+          <button
+            className="btn"
+            disabled={!therapistId}
+            title="Generează alege ora pauzei, între 11:00 și 15:00"
+            onClick={() => pauseDays.filter((d) => hasPause(data, therapistId, d) === pauseAll).forEach((d) => onTogglePause(therapistId, d))}
+          >
+            {pauseAll ? 'Scoate pauza' : 'Adaugă pauză'}
+          </button>
+        )}
       </div>
       <div className="toolbar__group toolbar__group--end">
         {hasProposal ? (

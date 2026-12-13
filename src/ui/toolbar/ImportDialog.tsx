@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { importXlsx } from '../../excel'
 import type { ImportResult } from '../../excel'
+import { DEFAULT_SHEET } from './importPlan'
 import type { ImportPlan } from './importPlan'
 
 interface Props {
@@ -50,6 +51,16 @@ export function ImportDialog({ plan, onImport, onClose }: Props) {
         </fieldset>
       )}
       {plan.kind === 'pickSheet' && (
+        <>
+        <p className="import-dialog__note">
+          Fișierul are {plan.sheets.length} foi și se importă una singură.{' '}
+          {plan.defaultSheet === DEFAULT_SHEET
+            ? `Am ales „${DEFAULT_SHEET}”, foaia cu orarul demonstrativ AAT; o puteți schimba mai jos.`
+            : `Am ales prima foaie, „${plan.defaultSheet}”; o puteți schimba mai jos.`}
+        </p>
+        <p className="import-dialog__note">
+          Formatul AAT nu conține grupurile și disponibilitatea copiilor: compatibilitățile se deduc din ședințe, iar restul se completează în fila Date.
+        </p>
         <label>
           Foaia cu orarul{' '}
           <select value={choice} onChange={(e) => setChoice(e.target.value)}>
@@ -58,6 +69,7 @@ export function ImportDialog({ plan, onImport, onClose }: Props) {
             ))}
           </select>
         </label>
+        </>
       )}
       <p>Importul înlocuiește datele și săptămâna de bază curente. Propunerea deschisă se închide.</p>
       {error && <p role="alert">{error}</p>}
