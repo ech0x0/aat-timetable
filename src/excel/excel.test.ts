@@ -68,22 +68,22 @@ describe('exportXlsx', () => {
     expect((await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())).data).toEqual(demoData)
   })
 
-  it('round-trips daily maximums and child absences, and reads older files without them', async () => {
+  it('round-trips daily and block maximums and child absences, and reads older files without them', async () => {
     const data: PlannerData = {
       ...demoData,
-      children: demoData.children.map((c) => (c.id === 'db' ? { ...c, dailyMaxMinutes: 120 } : c.id === 'ac' ? { ...c, dailyMaxMinutes: 90, weeklyMinutes: 300 } : c)),
+      children: demoData.children.map((c) => (c.id === 'db' ? { ...c, dailyMaxMinutes: 120, maxBlockMinutes: 60 } : c.id === 'ac' ? { ...c, dailyMaxMinutes: 90, weeklyMinutes: 300 } : c)),
       childAbsences: [{ childId: 'as', day: 2 }, { childId: 'db', day: 4 }],
     }
     expect(await roundTrip(data, demoWeek)).toEqual({ data, week: demoWeek, warnings: [] })
     expect(await roundTrip({ ...demoData, childAbsences: [] }, demoWeek)).toMatchObject({ data: { childAbsences: [] } })
     const wb = new ExcelJS.Workbook()
     await wb.xlsx.load(await (await exportXlsx(data, demoWeek)).arrayBuffer())
-    wb.getWorksheet(SHEETS.children)!.spliceColumns(5, 1)
+    wb.getWorksheet(SHEETS.children)!.spliceColumns(5, 2)
     wb.removeWorksheet(wb.getWorksheet(SHEETS.childAbsences)!.id)
     const back = await importXlsx(await new Blob([await wb.xlsx.writeBuffer()]).arrayBuffer())
     expect(back.warnings).toEqual([])
     expect(back.data.children.find((c) => c.id === 'ac')).toEqual({ ...demoData.children.find((c) => c.id === 'ac'), weeklyMinutes: 300 })
-    expect(back.data.children.every((c) => !('dailyMaxMinutes' in c))).toBe(true)
+    expect(back.data.children.every((c) => !('dailyMaxMinutes' in c) && !('maxBlockMinutes' in c))).toBe(true)
     expect(back.data).not.toHaveProperty('childAbsences')
   })
 
@@ -267,6 +267,8 @@ describe('import hardening', () => {
     expect(shapeError({ ...demoData, pauses: undefined }, demoWeek)).toBeNull()
     expect(shapeError({ ...demoData, childAbsences: [{ childId: 'as', day: 5 }] }, demoWeek)).toBe('Lista de absențe ale copiilor nu este validă.')
     expect(shapeError({ ...demoData, children: [{ ...demoData.children[0], dailyMaxMinutes: -30 }] }, demoWeek)).toBe('Lista de copii nu este validă.')
+    expect(shapeError({ ...demoData, children: [{ ...demoData.children[0], maxBlockMinutes: '90' }] }, demoWeek)).toBe('Lista de copii nu este validă.')
+    expect(shapeError({ ...demoData, children: [{ ...demoData.children[0], maxBlockMinutes: 120 }] }, demoWeek)).toBeNull()
     expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], day: 7 }] })).toBe('Lista de ședințe nu este validă.')
     expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], start: '9' }] })).toBe('Lista de ședințe nu este validă.')
     expect(shapeError({ ...demoData, therapists: {} }, demoWeek)).toBe('Lista de terapeuți nu este validă.')

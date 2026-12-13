@@ -272,7 +272,7 @@ textarea {
 }
 
 .toolbar h1 {
-  margin-inline-end: var(--space-4);
+  margin-inline-end: var(--space-2);
 }
 
 /* the app icon before the title, as tall as a button */
@@ -295,10 +295,10 @@ textarea {
   gap: var(--space-1);
 }
 
+/* the bar's gap before the divider, the same space after it */
 .toolbar__group + .toolbar__group,
 .toolbar__more + .toolbar__group {
-  margin-inline-start: var(--space-1);
-  padding-inline-start: var(--space-3);
+  padding-inline-start: var(--space-2);
   border-inline-start: 1px solid var(--chrome-line);
 }
 
@@ -308,6 +308,11 @@ textarea {
   margin-inline-start: auto;
   padding-inline-start: 0;
   border-inline-start: 0;
+}
+
+/* Anulează and Refă: plain buttons with a little less padding, so the bar stays one line at 1280px */
+.toolbar__history .btn {
+  padding-inline: var(--space-2);
 }
 
 .toolbar__label {
@@ -381,15 +386,22 @@ textarea {
   background: var(--block);
 }
 
-/* An option of the action beside it ("Păstrează terapeutul copilului"): a checkbox with its label, as tall as a button */
+/*
+ * An option of the action beside it ("Păstrează terapeutul copilului"): a checkbox with its label, as tall
+ * as a button. Small text on two short lines, so it reads as a setting of Optimizează rather than one more
+ * action, and leaves the bar room for one line at 1280px.
+ */
 .toolbar__check {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
+  max-inline-size: 9.5rem;
   min-block-size: 2rem;
   padding-inline: var(--space-1) var(--space-2);
   color: var(--ink-soft);
-  white-space: nowrap;
+  font-size: var(--text-small);
+  line-height: 1.15;
+  text-wrap: balance;
   cursor: pointer;
 }
 
@@ -1902,12 +1914,28 @@ textarea {
 .ed-col-caps { inline-size: 11rem; }
 .ed-col-text { inline-size: 12rem; }
 .ed-col-room { inline-size: 8rem; }
-.ed-col-initials { inline-size: 6.5rem; }
+.ed-col-initials { inline-size: 5rem; }
 .ed-col-group { inline-size: 17rem; }
-/* "fără limită" and "Ore/săpt." fit; with five days and the action column the children's sheet fits 1280px */
+/* "fără limită" and "Ore/săpt." fit */
 .ed-col-hours { inline-size: 5.5rem; }
-.ed-col-action { inline-size: 5rem; }
+/* the last one, Max. bloc, holds the longest placeholder: "1,5 h (implicit)" */
+.ed-col-hours:nth-last-child(1 of .ed-col-hours) { inline-size: 7rem; }
+.ed-col-action { inline-size: 4rem; }
 .ed-day { inline-size: var(--col-session); }
+
+/*
+ * The children's sheet spans the page like the timetable: initials, hours and action keep their widths and
+ * the five days share the rest. Below 9.5rem a day, the sheet stops shrinking and scrolls in .ed-scroll.
+ */
+.ed-table:has(.ed-day) {
+  table-layout: fixed;
+  inline-size: 100%;
+  min-inline-size: calc(5rem + 2 * 5.5rem + 7rem + 4rem + 5 * 9.5rem);
+}
+
+.ed-table:has(.ed-day) .ed-day {
+  inline-size: auto;
+}
 
 /* Row headers: therapist names keep the sheet's pink, children the gray of row numbers */
 .ed-table thead th:first-child,
@@ -2288,6 +2316,202 @@ select.ed-cell {
 
   .results__label {
     font-size: var(--text-small);
+  }
+}
+
+/* ---------- Per-child approval (after Optimizează) ---------- */
+
+/*
+ * One row per child, framed like the warnings box: the checkbox and initials, the changed sessions, then
+ * the gain in waiting and the largest shift in bold. Ticked rows are white; an unticked row turns gray and
+ * quiet, like a disabled button, because Aprobă leaves that child's week as it is.
+ */
+.approval {
+  display: grid;
+  gap: var(--space-2);
+  font-family: var(--font-ui);
+}
+
+.approval__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.approval__hint {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
+.approval__all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* about seven rows, then it scrolls, so the grid stays in view; whole rows snap to the top edge */
+.approval__list {
+  max-block-size: min(20rem, 50dvh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--chrome-line);
+  border-radius: var(--radius-md);
+  background: var(--sheet-bg);
+  list-style: none;
+  scroll-snap-type: y proximity;
+}
+
+.approval__item {
+  padding: var(--space-1) var(--space-3);
+  scroll-snap-align: start;
+  transition:
+    background-color var(--dur) ease-out,
+    color var(--dur) ease-out;
+}
+
+.approval__item + .approval__item {
+  border-block-start: 1px solid var(--chrome-line);
+}
+
+.approval__check {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+
+.approval__check input {
+  flex: none;
+  align-self: center;
+  margin: 0;
+}
+
+/* the child, as the sheet writes it */
+.approval__child,
+.approval__who {
+  font-family: var(--font-sheet);
+  font-size: var(--text-cell);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.approval__lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.approval__gain {
+  margin: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.approval__linked {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
+/* unticked: stays as it is */
+.approval__item--off {
+  background: var(--chrome);
+  color: var(--ink-muted);
+}
+
+.approval__item--off .approval__gain {
+  font-weight: 400;
+}
+
+/* below 60rem each row stacks: the changes sit under the child, in line with its initials */
+@media (max-width: 59.9375rem) {
+  .approval__changes {
+    padding-inline-start: calc(13px + var(--space-2));
+  }
+
+  .approval__who {
+    display: block;
+    margin-block-start: var(--space-1);
+  }
+}
+
+/*
+ * From 60rem: the title and hint on the left, Bifează tot and Debifează tot at the right end. The rows share
+ * the list's columns through subgrid (child, whose part for a linked pair, sessions, gain), so every gain
+ * starts on one line, like a column of the sheet.
+ */
+@media (min-width: 60rem) {
+  .approval {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "title all"
+      "hint  all"
+      "list  list";
+    column-gap: var(--space-6);
+    row-gap: var(--space-1);
+  }
+
+  .approval__title {
+    grid-area: title;
+  }
+
+  .approval__hint {
+    grid-area: hint;
+  }
+
+  .approval__all {
+    grid-area: all;
+    align-self: end;
+  }
+
+  .approval__list {
+    display: grid;
+    grid-area: list;
+    grid-template-columns: auto auto auto minmax(0, 1fr);
+    align-content: start;
+    margin-block-start: var(--space-1);
+  }
+
+  .approval__item {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+  }
+
+  .approval__changes {
+    display: contents;
+  }
+
+  .approval__check {
+    grid-column: 1;
+    padding-inline-end: var(--space-6);
+  }
+
+  .approval__who {
+    grid-column: 2;
+    padding-inline-end: var(--space-3);
+  }
+
+  .approval__lines {
+    grid-column: 3;
+    padding-inline-end: var(--space-6);
+  }
+
+  .approval__gain {
+    grid-column: 4;
+  }
+
+  .approval__linked {
+    grid-column: 3 / -1;
+  }
+}
+
+/* with a mouse the two bulk buttons are compact, like "Arată în orar" */
+@media (min-width: 40.0625rem) and (pointer: fine) {
+  .approval__all .btn {
+    min-block-size: 1.75rem;
   }
 }
 
@@ -2868,6 +3092,7 @@ select.ed-cell {
 
 /* panels that appear after an action rise into place */
 .results,
+.approval,
 .uncovered,
 .warnings,
 .week-note {

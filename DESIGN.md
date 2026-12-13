@@ -175,8 +175,8 @@ Three layouts, by window width:
 On any touch screen (`pointer: coarse`) buttons, fields and editor rows are 44px tall as well, and `--toolbar-h` grows to 3.5rem to hold them.
 
 - From top to bottom: the gray toolbar (`--toolbar-h`), the white tab strip (`--tabs-h`), then `main.page`: `--space-4` above, `--space-4` between blocks (`--space-3` from 60rem), `--space-6` below.
-- Above the grid, top to bottom: the week note, import warnings, the results bar (proposal only), the uncovered panel, the closed sections (Avertismente, Mesaje de trimis), the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
-- **One column.** `.page` is a single column at every width: each panel (week note, results, Neplasate or the all-placed line, Avertismente, Mesaje de trimis, child filter, legend, grid) spans the whole page, one under another, so an open section always has the full width and nothing is squeezed beside another. Panels never share a line. The grid stays near the top through compact panels instead: the results bar is one band, Neplasate rows are one line each, and the sections stay closed until opened. DOM order is the visual order.
+- Above the grid, top to bottom: the week note, import warnings, the results bar (proposal only), the per-child approval list (after Optimizează), the uncovered panel, the closed sections (Avertismente, Mesaje de trimis), the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
+- **One column.** `.page` is a single column at every width: each panel (week note, results, the per-child approval list, Neplasate or the all-placed line, Avertismente, Mesaje de trimis, child filter, legend, grid) spans the whole page, one under another, so an open section always has the full width and nothing is squeezed beside another. Panels never share a line. The grid stays near the top through compact panels instead: the results bar is one band, Neplasate rows are one line each, and the sections stay closed until opened. DOM order is the visual order.
 - One grid row is 30 minutes, `--row-h` (22px at 1280), from 08:00 to 18:00 starts: 21 rows per therapist.
 - Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6` (0.25, 0.5, 0.75, 1, 1.5rem).
 - Editor sheets use taller rows, `--ed-row` (2rem, 2.75rem on touch), so every cell is a comfortable input.
@@ -199,7 +199,7 @@ Motion only explains a change, and every animation is off under `prefers-reduced
 - **Counters**: the results bar's numbers count up over 700ms.
 - **Jump to cell**: "Arată în orar" scrolls the cell to the middle and blinks a blue frame three times (`[data-flash]`).
 - **After Generează**: the page scrolls smoothly back to the top, where the results bar appears. No celebration effect.
-- **Panels**: the week note, the results bar, the uncovered panel and the warnings rise 6px into place as they appear (`rise-in`, 260ms). Switching tabs fades the page in (200ms).
+- **Panels**: the week note, the results bar, the per-child approval list, the uncovered panel and the warnings rise 6px into place as they appear (`rise-in`, 260ms). Switching tabs fades the page in (200ms).
 - **Buttons**: a press sinks a button by 1px. The Fișier menu drops in from 4px above.
 - **Toasts** slide up into place and fade out (see Toasts).
 
@@ -245,6 +245,10 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
       <button class="btn">Demo mare (6 terapeuți, 20 copii)</button>
     </div>
   </div>
+  <div class="toolbar__group toolbar__history" role="group" aria-label="Istoric">
+    <button class="btn" title="Anulează: absența lui L. marți (Ctrl+Z)" aria-keyshortcuts="Control+Z">Anulează</button>
+    <button class="btn" disabled title="Nu este nimic de refăcut" aria-keyshortcuts="Control+Y Control+Shift+Z">Refă</button>
+  </div>
   <div class="toolbar__group" role="group" aria-labelledby="absence-label">
     <span class="toolbar__label" id="absence-label">Absență</span>
     <label>
@@ -270,15 +274,16 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 
 - `.toolbar__title`: the `h1`, with the app icon (`.toolbar__logo`, `public/logo-64.png` shown at 2rem, `alt=""` since the title names the app) before "Orar AAT". The same icon is the favicon (`favicon-32.png`, `icon-192.png`) and the home-screen icon (`apple-touch-icon.png`); the browser bar takes its teal, `#06675f`.
 - `.toolbar`: gray bar across the window, at least `--toolbar-h` tall, wraps on narrow screens. Its content spans the page: the `h1` (the app title) starts on the grid's left edge and the end group stops on its right edge. On desktops it sticks to the window's top.
-- `.toolbar__menu` + `.toolbar__more`: "Fișier ▾", the Excel and demo actions inside a native popover, on every screen, so the bar stays one line (title, Fișier, Absență, Generează). Its chevron turns up while open (`aria-expanded`, set by the toolbar's script). Above phone width it is a dropdown placed 4px under its button: white, hairline frame, `--radius-md`, a soft shadow; its buttons are borderless menu rows that tint on hover; groups are split by a rule and named by a small muted `.toolbar__more-label` ("Excel", "Date demonstrative"). On phones the bar shows the title and Fișier on its first line, the end group at the right end (on its own line when it does not fit beside them), then the absence group: its select and the day strip share one line and its button wraps under them when it does not fit; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
+- `.toolbar__menu` + `.toolbar__more`: "Fișier ▾", the Excel and demo actions inside a native popover, on every screen, so the bar stays one line (title, Fișier, Anulează and Refă, Absență, Generează) from 1280px up. Its chevron turns up while open (`aria-expanded`, set by the toolbar's script). Above phone width it is a dropdown placed 4px under its button: white, hairline frame, `--radius-md`, a soft shadow; its buttons are borderless menu rows that tint on hover; groups are split by a rule and named by a small muted `.toolbar__more-label` ("Excel", "Date demonstrative"). On phones the bar shows the title and Fișier on its first line, the end group at the right end (on its own line when it does not fit beside them), then the absence group: its select and the day strip share one line and its button wraps under them when it does not fit; Fișier opens the popover as a sheet along the bottom of the screen (gray title bar `.toolbar__more-title`, full-width left-aligned buttons, the page dimmed behind it). Tapping outside or Escape closes it, and so does any button inside it.
 - Loading a demo asks no confirmation: its toast offers Anulează instead.
 - `.toolbar__sub` + `.export-formats`: "Exportă orarele copiilor" is a disclosure inside the menu (`aria-expanded`, `aria-controls`), not a second popover, so it works the same in the dropdown and the phone sheet. Its chevron points right, then down when open. The formats appear below it as rows indented behind a gray rule: the format name in bold, then a muted `.export-formats__hint` saying what you get (Excel: a sheet per child; PDF: a page per child, opened for printing; CSV: one table of all children). The menu always reopens folded.
-- `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with equal space on both sides. Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.
+- `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with `--space-2` on both sides (the bar's gap before it, padding after it). Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.
 - `.toolbar__days`: the days an absence applies to, several at once: a borderless `fieldset` (`.sr-only` legend "Zile") holding five `.toolbar__day` labels joined into one strip as tall as the select beside it, square inside and `--radius` on the outer corners. Each holds the native checkbox and the short day name ("Lu"); its accessible name is the full one. A picked day takes the pale `--selection` green of a selected range, like a checked cell of the compatibility matrix. `.toolbar__day--absent`: the therapist or child picked beside it is already absent that day; a small `--block` red square after the name, the legend's "Blocat sau absent" mark, plus ", absent" in the `.sr-only` name and the `title`. On phones the strip shares the select's line when it fits and each day is a 44px target.
 - `.toolbar__note`: a short muted note inside the Fișier menu (in the current week, under "Exportă Excel": absences are written as blocks). It adds no width of its own (`inline-size: 0; min-inline-size: 100%`) and wraps to the menu's.
 - `.toolbar__label`: a short visible name for a group of controls ("Absență"), in `--ink-muted`. Name the group with it (`role="group"` + `aria-labelledby`); the controls keep their own `.sr-only` labels.
 - `.toolbar__group--end`: pushed to the right end, no divider. Put the primary actions here.
-- `.toolbar__check`: an option of the action beside it ("Păstrează terapeutul copilului", between Optimizează and Generează): a `label` wrapping its checkbox, as tall as a button (44px on touch) with no frame, label in `--ink-soft`, never wrapped. Its `title` explains both states.
+- `.toolbar__history`: Anulează and Refă, a group of their own between Fișier and Absență, with the usual divider. Plain `.btn`s with `--space-2` side padding (a little tighter than other bar buttons, so the bar stays one line at 1280px). With nothing to undo or redo the button is `disabled` and takes the flat disabled look: `--chrome` fill on the gray bar, `--chrome-line` frame, `--ink-muted` label, so it sinks into the bar while the active one stands out white. Each `title` names the step and the shortcut ("Anulează: absența lui L. marți (Ctrl+Z)"). On phones the pair takes its own line, the two buttons sharing its width.
+- `.toolbar__check`: an option of the action beside it ("Păstrează terapeutul copilului", between Optimizează and Generează): a `label` wrapping its checkbox, as tall as a button (44px on touch) with no frame. The label is small text (`--text-small`, `--ink-soft`) on at most two short lines (9.5rem wide), so it reads as a setting of Optimizează rather than another action and leaves the bar room for one line. Its `title` explains both states.
 - Bar button labels stay short; menu rows can say it in full ("Demo mic (3 terapeuți, 10 copii)").
 - `.btn`: white, gray border, hover and active tints, at least 32px tall. Toggles use `aria-pressed="true"` (pressed look). Use `disabled` or `aria-disabled="true"` for unavailable actions (flat gray, `--ink-muted` label), and `aria-busy="true"` while a long action runs (progress cursor; also change the label, for example "Se generează…").
 - `.btn--primary`: dark green, white bold label. Only for Generează, Aprobă and the import dialog's Importă.
@@ -469,6 +474,52 @@ Shown only while a proposal is open, first on the page, above the uncovered pane
 - `.results__hint`: one muted line saying what a click does.
 - `.results__summary`: what the proposal changes, as plain figures rather than more tiles: a wrapping row of `.results__metric`, each the label in `--ink-soft` then the value in bold (`5 → 3`, tabular numbers, never broken). `.results__metric--better` colours the value `--better-ink`, `--worse` `--over-cap-ink`.
 
+### Per-child approval
+
+After Optimizează, right under the results bar: each child whose week changes, with a checkbox. Aprobă applies only the ticked ones. Not shown after Generează (all or nothing there).
+
+```html
+<section class="approval" aria-labelledby="approval-title">
+  <h2 class="approval__title" id="approval-title">Modificări pe copii: se aprobă 6 din 7 copii</h2>
+  <p class="approval__hint">Bifați copiii ale căror modificări le aprobați. Pentru ceilalți, orarul rămâne exact ca acum.</p>
+  <div class="approval__all">
+    <button class="btn">Bifează tot</button>
+    <button class="btn">Debifează tot</button>
+  </div>
+  <ul class="approval__list">
+    <li class="approval__item">
+      <label class="approval__check"><input type="checkbox" checked> <span class="approval__child">M.B.</span></label>
+      <div class="approval__changes">
+        <ul class="approval__lines">
+          <li class="approval__line">miercuri 09:00 → 11:00, terapeut Ș.</li>
+          <li class="approval__line">miercuri 12:00 → 11:00, terapeut Ș.</li>
+        </ul>
+        <p class="approval__gain">așteptare: 1 h 30 → 0; cea mai mare mutare: 2 h</p>
+      </div>
+    </li>
+    <!-- children whose changes depend on each other share one row and one checkbox -->
+    <li class="approval__item approval__item--off">
+      <label class="approval__check"><input type="checkbox"> <span class="approval__child">D.C. + N.D.</span></label>
+      <div class="approval__changes">
+        <span class="approval__who">D.C.</span>
+        <ul class="approval__lines">…</ul>
+        <p class="approval__gain">…</p>
+        <p class="approval__linked">se schimbă împreună cu N.D.</p>
+      </div>
+      <div class="approval__changes">…N.D.…</div>
+    </li>
+  </ul>
+</section>
+```
+
+- `.approval`: UI font. From 60rem the title (`.approval__title`, 1rem bold like the results title) and the muted small `.approval__hint` stand on the left, `.approval__all` (Bifează tot, Debifează tot) at the right end, the list under them across the page. Below 60rem they stack. The button that would change nothing is `disabled`. With a mouse the two buttons are compact (1.75rem), like "Arată în orar".
+- `.approval__list`: white, `--chrome-line` frame, `--radius-md`, like the warnings box; rows split by a `--chrome-line` rule. It shows about seven rows (`min(20rem, 50dvh)`), then scrolls, snapping whole rows, so the grid stays in view.
+- `.approval__item`: one row per child, or per linked group. From 60rem the rows share four columns through subgrid, so they line up like a sheet: the checkbox and child, the child's name for each part of a linked group (`.approval__who`), the changed sessions (`.approval__lines`, one `.approval__line` each), then the gain. `.approval__changes` is `display: contents` there. Below 60rem a row stacks, its changes in line with the initials after the checkbox.
+- `.approval__check`: the `label` around the checkbox and `.approval__child`, the initials in the sheet face, bold ("D.C. + N.D." for a linked group). `.approval__who` is the same face, naming each part of a group.
+- `.approval__gain`: the gain in waiting and the largest shift ("așteptare: 1 h 30 → 0; cea mai mare mutare: 2 h"), bold, tabular figures, in its own column so every gain starts on one line and the eye runs down them.
+- `.approval__linked`: "se schimbă împreună cu N.D.", small and muted under the sessions: why one checkbox covers several children.
+- `.approval__item--off`: an unticked row. The `--chrome` gray of a disabled button with `--ink-muted` text, and the gain no longer bold: this child stays as now. The change is clear across the whole row, not only in the checkbox.
+
 ### Uncovered panel
 
 ```html
@@ -657,7 +708,7 @@ Sits between the panels and the grid, as wide as the page. With no child picked 
 
 ### Constraint editors
 
-The editors are more sheets: the same thin grid lines, strong frame, Times New Roman cells and sheet fills as the timetable, with every cell an input. They live in `src/ui/editors/` and fit both a full-width tab and a narrow side drawer: each wide table keeps its natural width and scrolls sideways inside `.ed-scroll` with its first column pinned, on a phone too. On touch screens every row is 44px tall.
+The editors are more sheets: the same thin grid lines, strong frame, Times New Roman cells and sheet fills as the timetable, with every cell an input. They live in `src/ui/editors/` and fit both a full-width tab and a narrow side drawer: each wide table keeps its natural width and scrolls sideways inside `.ed-scroll` with its first column pinned, on a phone too. The children's sheet is the exception: it spans the page like the timetable (see `.ed-table`). On touch screens every row is 44px tall.
 
 ```html
 <div class="ed">
@@ -704,7 +755,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 - `.ed-hint`: muted one- or two-line instructions under a heading (the input format, what an empty cell means), at most 90 characters wide and wrapped without a lone last word. Inputs that follow the format point at it with `aria-describedby`.
 - `.ed-warning`: a row under a child whose Max./zi is shorter than one of their sessions; its list is in `--warn-ink`.
 - `.ed-scroll`: horizontal scroll container around a wide table. `.ed-table` keeps its column widths (`max-content`) and never squeezes cells.
-- `.ed-table`: the sheet. Header cells are bold sheet text over a strong rule. Column widths come from classes on the header cells: `.ed-col-name`, `.ed-col-contract`, `.ed-col-caps`, `.ed-col-text`, `.ed-col-room`, `.ed-col-initials`, `.ed-col-group`, `.ed-col-hours` (5.5rem: an hours figure such as "Ore/săpt." or "Max./zi", wide enough for the "fără limită" placeholder), `.ed-col-action` (5rem), and `.ed-day` (olive, uppercase, like the timetable's day headers). The children's sheet (initials, five days, Ore/săpt., Max./zi, action) fits a 1280px window without scrolling.
+- `.ed-table`: the sheet. Header cells are bold sheet text over a strong rule. Column widths come from classes on the header cells: `.ed-col-name`, `.ed-col-contract`, `.ed-col-caps`, `.ed-col-text`, `.ed-col-room`, `.ed-col-initials` (5rem), `.ed-col-group`, `.ed-col-hours` (5.5rem: an hours figure such as "Ore/săpt." or "Max./zi", wide enough for the "fără limită" placeholder; the last one in a row, "Max. bloc", is 7rem for "1,5 h (implicit)"), `.ed-col-action` (4rem), and `.ed-day` (olive, uppercase, like the timetable's day headers). The children's sheet (the table with `.ed-day` columns: initials, five days, Ore/săpt., Max./zi, Max. bloc, action) spans the page (`table-layout: fixed`): the other columns keep their widths and the five days share the rest, about 10rem each at 1280px and 11rem at 1440px. Below 9.5rem a day it stops shrinking and scrolls inside `.ed-scroll`.
 - `.ed-therapist`: a therapist as a column header (the compatibility matrix), in the name-column pink.
 - `.ed-name`: a therapist name cell, pink and bold, as in the timetable. `.ed-rowhead`: a child's row header (`th scope="row"`), gray like a spreadsheet's row numbers. Both stay pinned left while the table scrolls.
 - `.ed-note`: read-only derived text in a cell (the caps a contract gives), small UI font.

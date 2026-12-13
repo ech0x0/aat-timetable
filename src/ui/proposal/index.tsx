@@ -2,7 +2,7 @@ import { DAY_NAMES, placedSessions } from '../../model'
 import type { Day, Minutes, PlannerData, Proposal, ReasonCode, Session, Violation, Week } from '../../model'
 import { explainUncovered, validate } from '../../engine'
 import { childMinutes, isHard } from '../../engine/validate'
-import { absentIn, approve, focus as weekOf, involves, useAppState, weekDiff } from '../../state'
+import { absentIn, approve, effectiveProposal, focus as weekOf, involves, proposalChanges, useAppState, weekDiff } from '../../state'
 import type { AppState, SyncStatus, View, Who } from '../../state'
 import type { UndoRecord } from '../../state'
 import { Grid } from '../grid'
@@ -12,6 +12,7 @@ import { REASONS, REASON_TAGS } from '../reasons'
 import { changeMessages } from './messages'
 import type { Message } from './messages'
 import { whyNot } from './whyNot'
+import { ChildApproval } from './approval'
 import { count } from '../editors/edits'
 import { Toolbar } from '../toolbar'
 import { Editors } from '../editors'
@@ -166,6 +167,10 @@ export function Planner() {
 
   // With a proposal open, the week as approving it would leave it.
   const approved = approve(shown)
+  // What Aprobă applies (after Optimizează, only the ticked children's changes): the results, the panel and the grid show it.
+  const toApprove = effectiveProposal(shown)
+  // After Optimizează, the changes by child for the per-child checkboxes; null after Generează (all or nothing).
+  const changes = proposal && shown.accepted ? proposalChanges(shown) : null
 
   const switchView = (to: View) => {
     if (to === view) return
@@ -203,9 +208,12 @@ export function Planner() {
         keepTherapist={app.state.keepTherapist}
         onKeepTherapist={app.setKeepTherapist}
         onApprove={() => {
+          const part = changes && shown.accepted
+            ? `Modificările pentru ${changes.filter((c) => shown.accepted!.includes(c.childId)).length} din ${count(changes.length, 'copil', 'copii')} au fost aprobate`
+            : 'Propunerea a fost aprobată'
           const text = view === 'current'
-            ? 'Propunerea a fost aprobată pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată.'
-            : 'Propunerea a devenit noua săptămână obișnuită.'
+            ? `${part} pentru săptămâna curentă; săptămâna obișnuită rămâne neschimbată.`
+            : changes ? `${part}; ele fac parte acum din săptămâna obișnuită.` : 'Propunerea a devenit noua săptămână obișnuită.'
           withUndo(app.approve(), text)
         }}
         onDiscard={() => {
@@ -246,11 +254,14 @@ export function Planner() {
           }}
         />
         <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
-        {proposal && <ResultsBar proposal={proposal} week={week} data={data} focus={focus} onFocus={setFocus} />}
+        {toApprove && <ResultsBar proposal={toApprove} week={week} data={data} focus={focus} onFocus={setFocus} />}
+        {changes && (
+          <ChildApproval data={data} changes={changes} accepted={shown.accepted ?? []} onToggle={app.setAccepted} onAll={app.setAllAccepted} />
+        )}
         <ProposalPanel
           data={data}
           week={week}
-          proposal={proposal}
+          proposal={toApprove}
           unplacedReasons={shown.unplacedReasons}
           usual={view === 'current' && app.state.current ? app.state.week.sessions : undefined}
           onReveal={(s: Session) => setReveal((r) => ({ sessionId: s.id, day: s.day, n: (r?.n ?? 0) + 1 }))}
@@ -259,12 +270,12 @@ export function Planner() {
           }}
         />
         <EmptyState data={data} week={week} />
-        <ChildFilter data={data} week={week} proposal={proposal} childId={childId} onSelect={setChildId} />
+        <ChildFilter data={data} week={week} proposal={toApprove} childId={childId} onSelect={setChildId} />
         <Legend hasProposal={!!proposal} />
         <Grid
           data={data}
           week={week}
-          proposal={proposal}
+          proposal={toApprove}
           edit={edit}
           highlightChildId={childId || undefined}
           focus={proposal ? focus : null}

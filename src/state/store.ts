@@ -7,6 +7,7 @@ import type { ImportResult } from '../excel'
 import { isSession, shapeError } from '../excel/shape'
 import { uniqueId } from '../excel/util'
 import { CODE_ORDER } from '../engine/validate'
+import { effectiveProposal } from './approval'
 
 /** Which week is on screen: the usual week (repeated every week) or this week. */
 export type View = 'usual' | 'current'
@@ -35,6 +36,11 @@ export interface AppState {
   current: CurrentWeek | null
   /** "Păstrează terapeutul copilului": Optimizează never hands a session to another therapist. */
   keepTherapist: boolean
+  /**
+   * After Optimizează, the children whose changes Aprobă applies (ticked in the per-child list); null after
+   * Generează, which is approved all or nothing. Only meaningful while `proposal` is open.
+   */
+  accepted: string[] | null
 }
 
 const KEY = 'aat-orar-v1'
@@ -47,7 +53,7 @@ const dropPauses = (data: PlannerData): PlannerData => {
 }
 
 export const initialState = (): AppState => ({
-  data: dropPauses(demoData), week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [], view: 'usual', current: null, keepTherapist: true,
+  data: dropPauses(demoData), week: demoWeek, proposal: null, unplacedReasons: {}, importWarnings: [], view: 'usual', current: null, keepTherapist: true, accepted: null,
 })
 
 /** Which built-in dataset to load: the AAT demo sheet (3 therapists, 10 children) or the larger invented one. */
@@ -85,6 +91,8 @@ export function checkState(x: unknown): AppState | null {
   const view = s?.view ?? 'usual'
   const c = (s?.current ?? null) as Record<string, unknown> | null
   const keepTherapist = s?.keepTherapist ?? true
+  // Saved before per-child approval: the proposal is approved whole.
+  const accepted = s?.accepted ?? null
   // Flexible pauses (saved before M9) are dropped.
   const current = c && { week: c.week, blocks: c.blocks, childAbsences: c.childAbsences ?? [], unplacedReasons: c.unplacedReasons ?? {} }
   if (
@@ -94,10 +102,11 @@ export function checkState(x: unknown): AppState | null {
     Array.isArray(importWarnings) && importWarnings.every((w) => typeof w === 'string') &&
     (view === 'usual' || view === 'current') &&
     typeof keepTherapist === 'boolean' &&
+    (accepted === null || (Array.isArray(accepted) && accepted.every((id) => typeof id === 'string'))) &&
     (c === null || (typeof c === 'object' && !!current && !shapeError({ ...(s.data as object), blocks: current.blocks }, current.week) &&
       isChildAbsences(current.childAbsences) && isReasons(current.unplacedReasons)))
   ) {
-    return { data: dropPauses(s.data as PlannerData), week: s.week, proposal, unplacedReasons, importWarnings, view, current, keepTherapist } as AppState
+    return { data: dropPauses(s.data as PlannerData), week: s.week, proposal, unplacedReasons, importWarnings, view, current, keepTherapist, accepted } as AppState
   }
   return null
 }
@@ -226,13 +235,15 @@ export function placeAnyway(state: AppState, id: string, at: Session): AppState 
 }
 
 /**
- * The proposal becomes the base week. Uncovered sessions are kept in `week.unplaced` at their
- * original slot, with their reasons, so the next generate() retries them.
+ * The proposal becomes the base week: all of it after Generează, only the ticked children's changes after
+ * Optimizează. Uncovered sessions are kept in `week.unplaced` at their original slot, with their reasons,
+ * so the next generate() retries them.
  */
 export function approve(state: AppState): AppState {
-  if (!state.proposal) return state
-  const uncovered = state.proposal.filter((i) => i.status === 'uncovered')
-  const sessions = placedSessions(state.proposal)
+  const proposal = effectiveProposal(state)
+  if (!proposal) return state
+  const uncovered = proposal.filter((i) => i.status === 'uncovered')
+  const sessions = placedSessions(proposal)
   return {
     ...state,
     week: {
@@ -240,6 +251,7 @@ export function approve(state: AppState): AppState {
       unplaced: uncovered.map((i) => i.session),
     },
     proposal: null,
+    accepted: null,
     unplacedReasons: Object.fromEntries(uncovered.map((i) => [i.session.id, i.reasons])),
   }
 }
