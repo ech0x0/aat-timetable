@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { exportXlsx, importXlsx } from '../../excel'
-import { demoData, demoWeek } from '../../model'
+import { demoData, demoWeek, placedSessions } from '../../model'
 import type { Proposal } from '../../model'
-import { applyImport } from '../../state'
+import { applyImport, approve, initialState, markAbsent, onView, propose } from '../../state'
 import { ResultsBar } from '../results'
-import { ProposalPanel } from '.'
+import { ProposalPanel, revertQuestion } from '.'
 import { generate } from '../../engine'
 import { toggleAbsent } from '../../state'
 
@@ -21,7 +21,7 @@ describe('ProposalPanel', () => {
     expect(html).toContain('Neplasate (2)')
   })
 
-  it('shows reason tags and a jump button for uncovered sessions of an open proposal', () => {
+  it('lists uncovered sessions of an open proposal compactly: reason codes as a tooltip, De ce nu folded', () => {
     const [a, ...rest] = demoWeek.sessions
     const proposal: Proposal = [
       { session: a, status: 'uncovered', reasons: ['childUnavailable', 'dailyCap'] },
@@ -30,9 +30,11 @@ describe('ProposalPanel', () => {
     const html = renderToStaticMarkup(
       <ProposalPanel data={demoData} week={demoWeek} proposal={proposal} unplacedReasons={{}} onReveal={() => {}} onPlace={() => {}} />,
     )
-    expect(html).toContain('Neacoperite (1)')
-    expect(html).toContain('Copil indisponibil')
-    expect(html).toContain('Limită zilnică')
+    expect(html).toContain('Neplasate (1)')
+    expect(html).toContain('title="Copil indisponibil, Limită zilnică"')
+    // no generic reason chips beside the "De ce nu" lines
+    expect(html).not.toContain('<span class="chip">')
+    expect(html).toContain('<details class="why-not"><summary class="why-not__title">De ce nu')
     expect(html).toContain('Arată în orar')
     // "De ce nu" per compatible therapist of D.B. (A.A. and L.), and the nearest slot with "Plasează oricum".
     expect(html).toContain('De ce nu')
@@ -87,5 +89,40 @@ describe('ProposalPanel pauses', () => {
     const html = renderToStaticMarkup(<ProposalPanel data={demoData} week={demoWeek} proposal={generate(demoWeek, demoData, { optimize: true })} unplacedReasons={{}} />)
     expect(html).toContain('Pauze care se scot (1)')
     expect(html).toMatch(/L\., Luni 12[.:]00-13[.:]00/)
+  })
+})
+
+describe('ProposalPanel messages after approving', () => {
+  it('keeps the messages, with Copiază toate, on the approved current week', () => {
+    const data = toggleAbsent(demoData, 'l', 1)
+    const week = { sessions: placedSessions(generate(demoWeek, data)) }
+    const html = renderToStaticMarkup(<ProposalPanel data={data} week={week} proposal={null} unplacedReasons={{}} usual={demoWeek.sessions} />)
+    expect(html).toMatch(/Mesaje de trimis \(\d+\)/)
+    expect(html).toContain('Copiază toate')
+    expect(html).toContain('aria-label="Mesaj pentru A.S."')
+    // the usual week itself has nothing to compare against
+    expect(renderToStaticMarkup(<ProposalPanel data={data} week={week} proposal={null} unplacedReasons={{}} />)).not.toContain('Mesaje de trimis')
+  })
+})
+
+describe('ProposalPanel warnings', () => {
+  it('marks the warnings a proposal brings as new, and the others as already there', () => {
+    const base = { sessions: demoWeek.sessions.filter((s) => s.id !== 'aa-0-540') }
+    const proposal: Proposal = demoWeek.sessions.map((session) => ({ session, status: 'kept', reasons: [] }))
+    const html = renderToStaticMarkup(<ProposalPanel data={demoData} week={base} proposal={proposal} unplacedReasons={{}} />)
+    expect(html.match(/warnings__age--new/g)).toHaveLength(1)
+    expect(html).toContain('există deja')
+    expect(html).toContain('Așteptare lungă')
+  })
+})
+
+describe('revertQuestion', () => {
+  it('asks before Revino only when the current week has changed sessions, with their count', () => {
+    const absent = markAbsent(initialState(), 'l', 1)
+    expect(revertQuestion(initialState())).toBeNull()
+    expect(revertQuestion(absent)).toBeNull()
+    const approved = onView(propose(absent), approve)
+    expect(revertQuestion(approved)).toMatch(/^Săptămâna curentă are \d+ ședin(ță schimbată|țe schimbate) față de săptămâna obișnuită/)
+    expect(revertQuestion(approved)).toContain('Continuați?')
   })
 })

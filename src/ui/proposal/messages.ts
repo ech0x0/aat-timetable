@@ -25,7 +25,8 @@ const describe = (lines: Line[]) =>
 
 /**
  * One ready-to-send text per child and per therapist whose week changes from `before` to `after`, listing
- * each changed day as it is now and as it was. Initials only, as in the sheet.
+ * each changed day as it is now and as it was. Initials, as in the sheet; therapists are written "terapeut A.A."
+ * so they are not mistaken for children.
  */
 export function changeMessages(data: PlannerData, before: Session[], after: Session[]): Message[] {
   const childName = (id: string) => data.children.find((c) => c.id === id)?.initials ?? id
@@ -34,11 +35,11 @@ export function changeMessages(data: PlannerData, before: Session[], after: Sess
       key: `child:${c.id}`,
       label: c.initials,
       mine: (s: Session) => s.childIds.includes(c.id),
-      who: (s: Session) => `cu ${data.therapists.find((t) => t.id === s.therapistId)?.name ?? s.therapistId}`,
+      who: (s: Session) => `cu terapeut ${data.therapists.find((t) => t.id === s.therapistId)?.name ?? s.therapistId}`,
     })),
     ...data.therapists.map((t) => ({
       key: `therapist:${t.id}`,
-      label: t.name,
+      label: `terapeut ${t.name}`,
       mine: (s: Session) => s.therapistId === t.id,
       who: (s: Session) => s.childIds.map(childName).join(' + '),
     })),
@@ -49,6 +50,6 @@ export function changeMessages(data: PlannerData, before: Session[], after: Sess
       const [was, now] = [describe(day(before, d)), describe(day(after, d))]
       return was === now ? [] : [`${DAY_NAMES[d]}: ${now} (înainte: ${was})`]
     })
-    return changed.length ? [{ key, label, text: `${label} – modificări în orarul săptămânal:\n${changed.join('\n')}` }] : []
+    return changed.length ? [{ key, label, text: `${label[0].toUpperCase()}${label.slice(1)} – modificări în orarul săptămânal:\n${changed.join('\n')}` }] : []
   })
 }
