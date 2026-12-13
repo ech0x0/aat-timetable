@@ -13,6 +13,15 @@ A small Node server (`server/index.mjs`, no dependencies) serves the app and kee
 - O ședință **neacoperită** arată la **De ce nu**, pentru fiecare terapeut compatibil, de ce nu a încăput, și, dacă există, cea mai apropiată variantă care doar depășește o limită. **Plasează oricum** o pune acolo (se poate anula).
 - Nimic nu se schimbă definitiv până la **Aprobă**; **Renunță** aruncă propunerea.
 
+## Pe orice calculator (Windows sau Linux), fără instalare
+
+`npm run package` face trei arhive în `release/`: `orar-aat-windows-x64.zip`, `orar-aat-linux-x64.tar.gz` (PC obișnuit) și `orar-aat-linux-arm64.tar.gz` (Raspberry Pi și alte ARM). Fiecare conține tot ce trebuie, inclusiv Node.
+
+1. Copiați arhiva potrivită pe calculator și dezarhivați-o.
+2. Dublu clic pe **Pornește Orar AAT.bat** (Windows) sau pe **porneste-orar-aat.sh** (Linux).
+
+Se deschide o fereastră și browserul arată orarul la http://localhost:5173. Închideți fereastra ca să-l opriți. Datele sunt în dosarul `date/` de lângă lansator. Detalii în `CITEȘTE-MĂ.txt` din arhivă.
+
 ## Run locally
 
 Needs Node.js 22.13 or newer.

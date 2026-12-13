@@ -7,3 +7,4 @@ data/
 *.tsbuildinfo
 .impeccable/review/
 release/
+.cache/
