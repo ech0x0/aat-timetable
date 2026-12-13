@@ -16,7 +16,7 @@ const STATUS_LABEL: Record<NonNullable<CardInfo['status']>, string> = {
   kept: 'Păstrată',
   moved: 'Mutată',
   ghost: 'Locul vechi',
-  uncovered: 'Neacoperită',
+  uncovered: 'Neplasată',
   pinned: 'Fixată manual',
 }
 

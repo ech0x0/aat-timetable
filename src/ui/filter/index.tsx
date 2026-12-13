@@ -103,7 +103,7 @@ export function ChildFilter({ data, week, proposal, childId, onSelect }: Props) 
                           {t?.room && ` (${t.room})`}
                           {others.length > 0 && `, în grup cu ${initials(others)}`}
                           {status === 'moved' && ', mutată'}
-                          {status === 'uncovered' && ', neacoperită'}
+                          {status === 'uncovered' && ', neplasată'}
                         </li>
                       )
                     })}

@@ -48,7 +48,7 @@ export function NumberTicker({ value, duration = 700 }: { value: number; duratio
 const TILES: [ProposalStatus, string, string][] = [
   ['kept', 'Păstrate', 'ședințele rămase la locul lor'],
   ['moved', 'Mutate', 'ședințele mutate și locul lor vechi'],
-  ['uncovered', 'Neacoperite', 'ședințele care nu au putut fi plasate'],
+  ['uncovered', 'Neplasate', 'ședințele care nu au putut fi plasate'],
 ]
 
 interface Props {

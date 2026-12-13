@@ -9,7 +9,7 @@ const PROPOSAL: [string, string][] = [
   ['kept', 'Păstrată'],
   ['moved', 'Mutată'],
   ['ghost', 'Locul vechi'],
-  ['uncovered', 'Neacoperită'],
+  ['uncovered', 'Neplasată'],
 ]
 
 /** A one-line key to the grid's colours, right above it. Proposal statuses show only while a proposal is open. */

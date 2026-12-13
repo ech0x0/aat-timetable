@@ -368,7 +368,7 @@ function TherapistBlock({
             onMouseLeave={sp.onMouseLeave}
           >
             {text(cell.session)}
-            <span className="sr-only">, neacoperită</span>
+            <span className="sr-only">, neplasată</span>
           </td>
         )
         break
