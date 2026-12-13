@@ -63,7 +63,8 @@ function measure(base: Week, p: Proposal, data: PlannerData): Metrics {
   const before = childSlots(base.sessions)
   const after = childSlots(week)
   const inside = (f: Session, s: Session) => f.therapistId === s.therapistId && f.day === s.day && f.start >= s.start && f.end <= s.end
-  const moved = p.filter((i) => i.status === 'moved' && !inside(i.from!, i.session))
+  // A split group gives one moved item per child: it is one session moved.
+  const moved = [...new Map(p.filter((i) => i.status === 'moved' && !inside(i.from!, i.session)).map((i) => [i.from!, i])).values()]
   return {
     uncovered: p.filter((i) => i.status === 'uncovered').length,
     moved: moved.length,
@@ -130,7 +131,9 @@ const BASELINE: Record<string, [number[], number[]]> = {
   // Recorded with M9 (child absences and daily maximum), to catch regressions.
   'demo as child absent d1': [[0, 3, 1, 5, 0, 0, 0, 3, 1], [0, 17, 7, 0, 0, 0, 10, 4, 7]],
   'demo db max 1h': [[1, 1, 1, 4, 0, 0, 0, 1, 1], [1, 14, 7, 0, 0, 0, 7, 3, 8]],
-  'demo db max 1h, as absent d1': [[1, 4, 2, 4, 0, 0, 0, 4, 1], [1, 16, 7, 0, 0, 0, 6, 6, 8]],
+  // Opt re-recorded when a child's daily maximum began keeping the session with the usual therapist
+  // (D.B. keeps L. 11-12 on Monday, not A.A. 9-10): one more session moves for shorter waits.
+  'demo db max 1h, as absent d1': [[1, 4, 2, 4, 0, 0, 0, 4, 1], [1, 17, 7, 0, 0, 0, 7, 6, 8]],
   'large ad child absent d1': [[1, 1, 1, 0, 0, 0, 0, 1, 1], [1, 8, 7, 0, 0, 0, 7, 1, 2]],
   'large cl child absent d3': [[0, 2, 1, 0, 0, 0, 0, 2, 0], [0, 8, 7, 0, 0, 0, 6, 2, 1]],
 }

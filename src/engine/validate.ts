@@ -11,6 +11,7 @@ export const CODE_ORDER: ReasonCode[] = [
   'therapistOverlap',
   'childOverlap',
   'forbiddenGroup',
+  'groupNotApproved',
   'dailyCap',
   'weeklyCap',
   'childDailyCap',
@@ -21,6 +22,7 @@ export const CODE_ORDER: ReasonCode[] = [
   'balance',
   'shortenGap',
   'merged',
+  'groupSplit',
 ]
 
 /**
@@ -80,8 +82,9 @@ export function sessionViolations(s: Session, others: Session[], ctx: Ctx, allow
     if (!ctx.compat.has(`${c}|${s.therapistId}`)) out.push({ ...base, code: 'incompatible', childId: c })
     if (!childAvailable(c, s, ctx)) out.push({ ...base, code: 'childUnavailable', childId: c })
   }
-  // A multi-child session must be an approved group; anything else is treated as not allowed.
-  if (groupStatus(s.childIds, ctx) !== 'ok') out.push({ ...base, code: 'forbiddenGroup' })
+  // A multi-child session must be an approved group and never hold a forbidden set.
+  const own = groupStatus(s.childIds, ctx)
+  if (own !== 'ok') out.push({ ...base, code: own === 'forbidden' ? 'forbiddenGroup' : 'groupNotApproved' })
 
   const sameTime = others.filter((o) => o.id !== s.id && o.day === s.day && overlaps(o, s))
   for (const o of sameTime)
@@ -90,7 +93,7 @@ export function sessionViolations(s: Session, others: Session[], ctx: Ctx, allow
   const shared = sameTime.filter((o) => o.therapistId === s.therapistId)
   if (shared.length) {
     const status = groupStatus([...s.childIds, ...shared.flatMap((o) => o.childIds)], ctx)
-    const code: ReasonCode = !allowGroups || status === 'unapproved' ? 'therapistOverlap' : 'forbiddenGroup'
+    const code: ReasonCode = !allowGroups ? 'therapistOverlap' : status === 'forbidden' ? 'forbiddenGroup' : 'groupNotApproved'
     if (!allowGroups || status !== 'ok') out.push({ ...base, code, otherSessionId: shared[0].id })
   }
   return out

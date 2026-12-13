@@ -79,9 +79,11 @@ describe('validate', () => {
   it('flags overlaps, except approved groups', () => {
     expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t1', 1, hm(9), hm(10), 'b'))).toEqual([])
     expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t1', 1, hm(9, 30), hm(10), 'c'))).toEqual(['forbiddenGroup', 'forbiddenGroup'])
-    expect(codes(s('t1', 1, hm(9), hm(10), 'b'), s('t1', 1, hm(9), hm(10), 'c'))).toEqual(['therapistOverlap', 'therapistOverlap'])
+    // Not approved is not forbidden: forbiddenGroup is only for a forbidden set.
+    expect(codes(s('t1', 1, hm(9), hm(10), 'b'), s('t1', 1, hm(9), hm(10), 'c'))).toEqual(['groupNotApproved', 'groupNotApproved'])
     expect(codes(s('t1', 1, hm(9), hm(10), 'a'), s('t2', 1, hm(9, 30), hm(11), 'a'))).toEqual(['childOverlap', 'childOverlap'])
-    expect(codes(s('t1', 1, hm(9), hm(10), 'b', 'c'))).toEqual(['forbiddenGroup'])
+    expect(codes(s('t1', 1, hm(9), hm(10), 'b', 'c'))).toEqual(['groupNotApproved'])
+    expect(codes(s('t1', 1, hm(9), hm(10), 'a', 'c'))).toEqual(['forbiddenGroup'])
   })
 
   it('flags caps and child gaps over 30 minutes', () => {

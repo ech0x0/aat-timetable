@@ -1,8 +1,8 @@
 import { DAY_END, DAY_START, DAYS, STEP } from '../model/constants'
 import type { Day, PlannerData, Proposal, ProposalItem, ReasonCode, Session, Therapist, Week } from '../model/types'
-import { unpinned } from '../model/session'
+import { placedSessions, unpinned } from '../model/session'
 import { therapistTotals } from './totals'
-import { capCodes, CODE_ORDER, context, hardCodes, isCompatible, overlaps, type Ctx } from './validate'
+import { capCodes, context, hardCodes, isCompatible, overlaps, type Ctx } from './validate'
 
 const MAX_GAP = 30
 
@@ -60,6 +60,28 @@ function candidates(orig: Session, placed: Session[], ctx: Ctx, repair: boolean)
       }
   }
   return list.sort((a, b) => cmp(a.key, b.key))
+}
+
+/**
+ * What keeps `s` from every slot it could move to: the codes of its least-blocked candidate (a child
+ * waiting over MAX_GAP counts as childWait), candidate order breaking ties. Its own slot is left out,
+ * since why it had to move is already said.
+ */
+function blockers(s: Session, week: Session[], ctx: Ctx, repair: boolean): ReasonCode[] {
+  let best: ReasonCode[] | undefined
+  for (const c of candidates(s, week, ctx, repair)) {
+    if (c.s.therapistId === s.therapistId && c.s.day === s.day && c.s.start === s.start) continue
+    const codes = hardCodes(c.s, week, ctx, c.allowGroups)
+    if (!c.near) codes.push('childWait')
+    if (!best || codes.length < best.length) best = codes
+  }
+  return best ?? []
+}
+
+/** `reasons`, then the codes of `more` they do not hold yet; noFreeSlot when both are empty. */
+const union = (reasons: ReasonCode[], more: ReasonCode[]): ReasonCode[] => {
+  const all = [...new Set([...reasons, ...more])]
+  return all.length ? all : ['noFreeSlot']
 }
 
 /** A gap over MAX_GAP (a warning) costs more than all the gap minutes a day can hold, so removing one comes first. */
@@ -180,15 +202,14 @@ function loadCost(sessions: Session[], t: Therapist): number {
  * pinned sessions and groups (sessions sharing a therapist's time) stay. Returns a copy of `placed`,
  * index for index.
  */
-function rebalance(placed: Session[], ctx: Ctx, movable: (i: number) => boolean): Session[] {
+function rebalance(placed: Session[], ctx: Ctx): Session[] {
   const week = [...placed]
   const cost = (id: string) => loadCost(week.filter((s) => s.therapistId === id), ctx.therapists.get(id)!)
   // Each accepted move lowers the cost, so the loop ends; the epsilon keeps float noise from ping-ponging.
   for (let changed = true; changed; ) {
     changed = false
     week.forEach((s, i) => {
-      if (!movable(i) || s.pinned || !ctx.therapists.has(s.therapistId)) return
-      if (inGroup(s, week)) return
+      if (s.pinned || !ctx.therapists.has(s.therapistId) || inGroup(s, week)) return
       const others = week.filter((_, j) => j !== i)
       let best: Session | undefined
       let bestDelta = -1e-9
@@ -340,14 +361,17 @@ export interface GenerateOptions {
  * them next to the children's other sessions, since it shortens the waits after. Whatever cannot be
  * placed is returned as 'uncovered' with the reasons that blocked it. `base.unplaced` is retried too and
  * its items follow the base sessions' items, so nothing is dropped. A group session with a member absent
- * that day keeps its slot without them, and their part is re-placed as an individual session: its item
- * follows the group's. Then shortens the children's gaps (see closeGaps), balances the therapists' load
+ * that day keeps its slot without them (shown as moved, from the whole group), and their part is
+ * re-placed as an individual session: its item follows the group's. A group that fits nowhere whole is
+ * split, last, into one session per child (reason groupSplit): one item per child, from the group, in
+ * the group's place. Then shortens the children's gaps (see closeGaps), balances the therapists' load
  * (see rebalance) and, last, joins back-to-back sessions of the same children and therapist (see
  * mergeRuns): their items then share one session, so read the week with placedSessions().
  * Without `optimize` (Generează) those steps move only the re-placed sessions, never further from their
- * original slot, and nothing is merged: every session that still fits is kept exactly as it is. With
- * `optimize` (Optimizează) they improve the whole week; with `keepTherapist` (the default) every session
- * keeps its therapist while they do. Deterministic.
+ * original slot and never to another therapist, nothing is balanced and nothing is merged: every session
+ * that still fits is kept exactly as it is. With `optimize` (Optimizează) they improve the whole week;
+ * with `keepTherapist` (the default) every session keeps its therapist while they do. Deterministic, and
+ * which base sessions stay does not depend on their order in the array.
  */
 export function generate(base: Week, data: PlannerData, { optimize = false, keepTherapist = true }: GenerateOptions = {}): Proposal {
   const ctx = context(data)
@@ -358,22 +382,46 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   const origin = new Map<number, Session>()
 
   // A group keeps its slot without a member absent that day; that member's part is re-placed on its own.
+  /** Each group that lost an absent member, to the group as it was. */
+  const reduced = new Map<Session, Session>()
   const sessions = base.sessions.flatMap((s) => {
     const away = s.childIds.filter((c) => absentOn(ctx, c, s.day))
     if (s.pinned || !away.length || away.length === s.childIds.length) return [s]
-    return [{ ...s, childIds: s.childIds.filter((c) => !away.includes(c)) }, ...away.map((c) => ({ ...s, id: `${s.id}-${c}`, childIds: [c] }))]
+    const rest = { ...s, childIds: s.childIds.filter((c) => !away.includes(c)) }
+    reduced.set(rest, s)
+    return [rest, ...away.map((c) => ({ ...s, id: `${s.id}-${c}`, childIds: [c] }))]
   })
   // Pinned sessions were placed by hand, so they stay even if they break a rule; the rest go around them.
   for (const s of sessions.filter((s) => s.pinned)) {
     placed.push(s)
     items.set(s, { session: s, status: 'kept', reasons: [] })
   }
-  // Keep greedily in base order: a session stays if it fits next to the ones already kept. A cap that
-  // only the pins push over (e.g. "Plasează oricum") is the pins' doing, so it moves nothing that fit before.
-  for (const s of sessions.filter((s) => !s.pinned)) {
-    const caps = capCodes(s, placed.filter((p) => !p.pinned), ctx)
-    const reasons = hardCodes(s, placed, ctx).filter((c) => !['dailyCap', 'weeklyCap', 'childDailyCap'].includes(c) || caps.includes(c))
-    if (reasons.length) toMove.push({ s, reasons })
+  // Minutes each child spends with each therapist in the base week: a child's usual therapist has the most.
+  const minutesWith = new Map<string, number>()
+  for (const s of base.sessions)
+    for (const c of s.childIds) minutesWith.set(`${c}|${s.therapistId}`, (minutesWith.get(`${c}|${s.therapistId}`) ?? 0) + s.end - s.start)
+  const usual = (s: Session) =>
+    s.childIds.reduce((a, c) => a + (ctx.children.get(c)?.dailyMaxMinutes === undefined ? 0 : (minutesWith.get(`${c}|${s.therapistId}`) ?? 0)), 0)
+  const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+  // Keep greedily, in an order that does not depend on the base array: by day, then (where a child's daily
+  // maximum lets only some sessions stay) the sessions with the child's usual therapist, then the earlier
+  // start. A session stays if it fits next to the ones already kept. A cap that only the pins push over
+  // (e.g. "Plasează oricum") is the pins' doing, so it moves nothing that fit before.
+  const free = sessions.filter((s) => !s.pinned)
+  const order = [...free].sort((a, b) => a.day - b.day || usual(b) - usual(a) || a.start - b.start || a.end - b.end ||
+    byText(a.therapistId, b.therapistId) || byText(a.id, b.id))
+  const fits: Session[] = [...placed]
+  const broken = new Map<Session, ReasonCode[]>()
+  for (const s of order) {
+    const caps = capCodes(s, fits.filter((p) => !p.pinned), ctx)
+    const reasons = hardCodes(s, fits, ctx).filter((c) => !['dailyCap', 'weeklyCap', 'childDailyCap'].includes(c) || caps.includes(c))
+    if (reasons.length) broken.set(s, reasons)
+    else fits.push(s)
+  }
+  // The rest of the steps see the sessions in base order.
+  for (const s of free) {
+    const reasons = broken.get(s)
+    if (reasons) toMove.push({ s, reasons })
     else {
       placed.push(s)
       items.set(s, { session: s, status: 'kept', reasons: [] })
@@ -384,30 +432,15 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   for (const s of unplaced) toMove.push({ s, reasons: hardCodes(s, placed, ctx) })
 
   for (const { s, reasons } of toMove) {
-    const counts = new Map<ReasonCode, number>()
-    let found: Session | undefined
-    const list = candidates(s, placed, ctx, !optimize)
-    for (const c of list) {
-      const codes = hardCodes(c.s, placed, ctx, c.allowGroups)
-      if (!codes.length) {
-        found = c.s
-        break
-      }
-      for (const code of codes) counts.set(code, (counts.get(code) ?? 0) + 1)
-    }
+    const found = candidates(s, placed, ctx, !optimize).find((c) => !hardCodes(c.s, placed, ctx, c.allowGroups).length)?.s
     if (found) {
       origin.set(placed.length, s)
       placed.push(found)
       items.set(s, { session: found, status: 'moved', from: s, reasons })
       continue
     }
-    // Why it had to move first, then what blocked the candidates, most frequent first.
-    if (!isCompatible(s, ctx)) counts.set('incompatible', Infinity)
-    const blockers = [...counts.keys()]
-      .filter((c) => !reasons.includes(c))
-      .sort((a, b) => counts.get(b)! - counts.get(a)! || CODE_ORDER.indexOf(a) - CODE_ORDER.indexOf(b))
-    const all = [...reasons, ...blockers]
-    items.set(s, { session: s, status: 'uncovered', reasons: all.length ? all : ['noFreeSlot'] })
+    // Why it had to move first, then what blocks its best other slot.
+    items.set(s, { session: s, status: 'uncovered', reasons: union(reasons, blockers(s, placed, ctx, !optimize)) })
   }
 
   // Repairing, the re-placed sessions are searched together, to stay as close to their original slots as they can.
@@ -417,13 +450,13 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   }
   // Repairing touches only what broke, so families are called only about real changes; shortening waits
   // never takes a re-placed session further from its original slot (another day is further than another
-  // time). A session moved off a child's absence keeps the therapist it found when repairing.
+  // time). Repairing, a session keeps the therapist the search found: it changes therapist only where the
+  // search needs it, and only Optimizează (without keepTherapist) evens out the load.
   const movable = (i: number) => optimize || origin.has(i)
   const may: May = (i, to) => optimize || !origin.has(i) || shift(to, origin.get(i)!) <= shift(placed[i], origin.get(i)!)
-  const keep = optimize && keepTherapist
+  const keep = !optimize || keepTherapist
   const gapless = closeGaps(placed, ctx, movable, may, keep)
-  const childAway = (i: number) => origin.get(i)!.childIds.some((c) => absentOn(ctx, c, origin.get(i)!.day))
-  const balanced = keep ? gapless : rebalance(gapless, ctx, (i) => optimize || (origin.has(i) && !childAway(i)))
+  const balanced = keep ? gapless : rebalance(gapless, ctx)
   // The brief: a re-placed session never leaves a child waiting over 30 minutes. One that still does once
   // the waits were shortened is uncovered instead (dropping one can strand another, hence the loop).
   const dropped = new Set<number>()
@@ -438,6 +471,24 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   const todo = toMove.map((t) => t.s).filter((s) => items.get(s)!.status === 'uncovered' || dropped.has(placed.indexOf(items.get(s)!.session)))
   const search = replacer(final, origin, ctx, !optimize)
   const filled = search.fill(todo)
+  const moveReasons = new Map(toMove.map((t) => [t.s, t.reasons]))
+  // Last resort: a group that fits nowhere whole is split, and each child is re-placed on their own.
+  /** Each split group, to its children's parts. */
+  const splits = new Map<Session, Session[]>()
+  for (const g of todo) {
+    if (filled.has(g) || g.childIds.length < 2) continue
+    const parts = g.childIds.map((c) => ({ ...unpinned(g), id: `${g.id}-${c}`, childIds: [c] }))
+    const got = search.fill(parts)
+    if (!got.size) continue
+    splits.set(g, parts)
+    for (const part of parts) {
+      moveReasons.set(part, [...moveReasons.get(g)!, 'groupSplit'])
+      // Set below: moved where it was filled, otherwise uncovered with its blockers.
+      items.set(part, { session: part, status: 'uncovered', reasons: [] })
+      const k = got.get(part)
+      if (k !== undefined) filled.set(part, k)
+    }
+  }
   // Optimizează has moved sessions for shorter waits and balance since; pulling them back would undo that.
   if (!optimize) search.improve()
   const left = final.flatMap((s, i) => (s ? [i] : []))
@@ -446,7 +497,6 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
   ;(optimize ? mergeRuns(kept) : kept).forEach((m, k) => (merged[left[k]] = m))
   // A session can end up back where it was after others moved around it; that is no change.
   const same = (a: Session, b: Session) => a.day === b.day && a.start === b.start && a.end === b.end && a.therapistId === b.therapistId
-  const moveReasons = new Map(toMove.map((t) => [t.s, t.reasons]))
   for (const [s, item] of items) {
     const k = filled.get(s)
     if (k !== undefined) {
@@ -470,5 +520,20 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
     items.set(s, item.status === 'kept' ? { session: merged[i], status: 'moved', from: s, reasons: why } : { ...item, session: merged[i], reasons: [...item.reasons, ...why] })
   }
 
-  return [...sessions, ...unplaced].map((s) => items.get(s)!)
+  // A split group shows as each child moved from the group; one child that still fits nowhere is uncovered.
+  const week = placedSessions([...items.values()])
+  for (const [g, parts] of splits)
+    for (const part of parts) {
+      const item = items.get(part)!
+      items.set(part, item.status === 'moved'
+        ? { ...item, from: reduced.get(g) ?? g }
+        : { session: part, status: 'uncovered', reasons: union(moveReasons.get(part)!, blockers(part, week, ctx, !optimize)) })
+    }
+  // A group that lost an absent member changed, even where it kept its slot.
+  for (const [r, g] of reduced) {
+    const item = items.get(r)!
+    if (item.status === 'kept') items.set(r, { session: r, status: 'moved', from: g, reasons: ['childAbsent'] })
+    else if (item.status === 'moved') items.set(r, { ...item, from: g })
+  }
+  return [...sessions, ...unplaced].flatMap((s) => splits.get(s)?.map((p) => items.get(p)!) ?? [items.get(s)!])
 }
