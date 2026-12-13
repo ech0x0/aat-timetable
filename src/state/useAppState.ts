@@ -4,7 +4,7 @@ import type { ImportResult } from '../excel'
 import {
   addSession, applyImport, approve, checkState, loadState, placeAnyway, removeSession, resetDemo, saveState, setBlocked, togglePause, unpin,
 } from './store'
-import { backToUsual, editShared, markAbsent, onView, propose, setView } from './weeks'
+import { backToUsual, editShared, markAbsent, markAbsentDays, onView, propose, setView } from './weeks'
 import { fetchRemote, putRemote, remoteSaver } from './remote'
 import type { SyncStatus } from './remote'
 import type { AppState, DemoName, NewSession, View } from './store'
@@ -88,6 +88,7 @@ export function useAppState() {
     state,
     sync,
     toggleAbsent: (therapistId: string, day: Day) => undoable((s) => markAbsent(s, therapistId, day)),
+    toggleAbsentDays: (therapistId: string, days: Day[]) => undoable((s) => markAbsentDays(s, therapistId, days)),
     setBlocked: (therapistId: string, day: Day, start: Minutes, end: Minutes, blocked: boolean, kind?: 'roșu' | 'pauză') =>
       onScreen((s) => ({ ...s, data: setBlocked(s.data, therapistId, day, start, end, blocked, kind), proposal: null })),
     togglePause: (therapistId: string, day: Day) =>

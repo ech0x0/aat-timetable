@@ -145,6 +145,21 @@ export function Planner() {
     }
   }
 
+  // Several days picked at once: one action, one toast naming every day, one Anulează for all of them.
+  const toggleAbsentDays = (therapistId: string, days: Day[]) => {
+    if (days.length === 1) return toggleAbsent(therapistId, days[0])
+    const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
+    const clearing = absentIn(app.state, therapistId, days[0]) !== null
+    const released = !clearing && thisWeek.week.sessions.some((s) => s.pinned && s.therapistId === therapistId && days.includes(s.day))
+    const rec = app.toggleAbsentDays(therapistId, days)
+    const when = `${name}, ${days.map((d) => DAY_NAMES[d].toLowerCase()).join(', ')}`
+    if (clearing) withUndo(rec, `Absențe anulate: ${when}.`)
+    else {
+      const note = released ? ' Ședințele fixate din acele zile au fost eliberate.' : ''
+      withUndo(rec, `Absențe marcate în săptămâna curentă: ${when}.${note}`, [{ label: 'Generează', run: () => generate() }])
+    }
+  }
+
   const togglePause = (therapistId: string, day: Day) => {
     const name = data.therapists.find((t) => t.id === therapistId)?.name ?? therapistId
     const had = hasPause(data, therapistId, day)
@@ -187,6 +202,7 @@ export function Planner() {
           withUndo(rec, `S-a încărcat ${DEMO_NAMES[which]}.`)
         }}
         onToggleAbsent={toggleAbsent}
+        onToggleAbsentDays={toggleAbsentDays}
         onTogglePause={togglePause}
         onGenerate={() => generate()}
         onOptimize={() => generate(true)}
@@ -232,7 +248,7 @@ export function Planner() {
           }}
         />
         <ImportWarnings warnings={app.state.importWarnings} onDismiss={app.dismissImportWarnings} />
-        {proposal && <ResultsBar proposal={proposal} focus={focus} onFocus={setFocus} />}
+        {proposal && <ResultsBar proposal={proposal} week={week} data={data} focus={focus} onFocus={setFocus} />}
         <ProposalPanel
           data={data}
           week={week}
