@@ -25,12 +25,6 @@ export interface Block {
 }
 
 /** A pause the therapist needs that day, of `minutes`, at a time the generator picks (PAUSE_WINDOW). */
-export interface Pause {
-  therapistId: string
-  day: Day
-  minutes: Minutes
-}
-
 export interface TimeWindow {
   day: Day
   start: Minutes
@@ -70,8 +64,8 @@ export interface PlannerData {
   compat: Compat[]
   groups: Groups
   blocks: Block[]
-  /** Flexible pauses; missing in data saved before they existed. */
-  pauses?: Pause[]
+  /** Flexible pauses from saves made before M9; dropped on load, never used. */
+  pauses?: unknown
   /** Days a child does not come, per week like blocks; missing in data saved before they existed. */
   childAbsences?: ChildAbsence[]
 }
@@ -103,7 +97,6 @@ export type ReasonCode =
   | 'incompatible'
   | 'dailyCap'
   | 'weeklyCap'
-  | 'noPause' // no room for the therapist's pause, or 5+ hours of sessions without one (a warning; moves make room when they can)
   | 'forbiddenGroup'
   | 'childDailyCap' // the child would get more than their daily maximum that day
   | 'childAbsent' // the child is marked absent that day

@@ -31,9 +31,6 @@ export function shapeError(data: unknown, week: unknown): string | null {
   }
   const block = (b: Obj) => str(b.therapistId) && interval(b) && ['roșu', 'pauză', 'absent'].includes(b.kind as string)
   if (!list(data.blocks, block)) return 'Lista de blocaje nu este validă.'
-  const pause = (p: Obj) =>
-    str(p.therapistId) && DAYS.includes(p.day as Day) && Number.isInteger(p.minutes) && (p.minutes as number) > 0 && (p.minutes as number) <= 24 * 60
-  if (data.pauses !== undefined && !list(data.pauses, pause)) return 'Lista de pauze nu este validă.'
   const absence = (a: Obj) => str(a.childId) && DAYS.includes(a.day as Day)
   if (data.childAbsences !== undefined && !list(data.childAbsences, absence)) return 'Lista de absențe ale copiilor nu este validă.'
   if (!Array.isArray(week.sessions) || !week.sessions.every(isSession)) return 'Lista de ședințe nu este validă.'

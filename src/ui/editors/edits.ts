@@ -127,7 +127,6 @@ export const removeTherapist = (data: PlannerData, id: string): PlannerData => (
   therapists: data.therapists.filter((t) => t.id !== id),
   compat: data.compat.filter((c) => c.therapistId !== id),
   blocks: data.blocks.filter((b) => b.therapistId !== id),
-  ...(data.pauses && { pauses: data.pauses.filter((p) => p.therapistId !== id) }),
 })
 
 /** A new child, available Monday to Friday for the whole day. */

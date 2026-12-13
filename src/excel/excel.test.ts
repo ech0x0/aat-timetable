@@ -265,8 +265,6 @@ describe('import hardening', () => {
   it('reports the first shape problem in Romanian', () => {
     expect(shapeError(demoData, demoWeek)).toBeNull()
     expect(shapeError({ ...demoData, pauses: undefined }, demoWeek)).toBeNull()
-    expect(shapeError({ ...demoData, pauses: [{ therapistId: 'l', day: 1, minutes: 0 }] }, demoWeek)).toBe('Lista de pauze nu este validă.')
-    expect(shapeError({ ...demoData, pauses: [{ therapistId: 'l', day: 5, minutes: 30 }] }, demoWeek)).toBe('Lista de pauze nu este validă.')
     expect(shapeError({ ...demoData, childAbsences: [{ childId: 'as', day: 5 }] }, demoWeek)).toBe('Lista de absențe ale copiilor nu este validă.')
     expect(shapeError({ ...demoData, children: [{ ...demoData.children[0], dailyMaxMinutes: -30 }] }, demoWeek)).toBe('Lista de copii nu este validă.')
     expect(shapeError(demoData, { sessions: [{ ...demoWeek.sessions[0], day: 7 }] })).toBe('Lista de ședințe nu este validă.')
