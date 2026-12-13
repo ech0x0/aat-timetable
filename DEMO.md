@@ -21,7 +21,7 @@ Pregătire: `npm run build && npm start`, deschideți http://localhost:5173, fer
 6. Apăsați **Renunță** (sau **Aprobă**, dacă vreți să păstrați).
 
 ## 3. Optimizează (cca. 30 s)
-Apăsați **Optimizează**. Spuneți: „Asta e separat de reparare: poate muta ședințe oriunde, ca să scurteze așteptările copiilor și să echilibreze orele. Se alege doar când vrem." Arătați cât s-a schimbat, apoi **Renunță** sau **Aprobă**.
+Apăsați **Optimizează**. Spuneți: „Asta e separat de reparare: mută o ședință doar ca să scape un copil de o așteptare de peste 30 de minute, cu cel mult o oră și în aceeași jumătate a zilei, fără să-i lungească blocul de terapie." Arătați lista pe copii cu câștigul fiecăruia, debifați un copil și spuneți: „Familia asta nu vrea schimbări." Apăsați **Aprobă**, apoi **Anulează** din bara de sus: „Orice pas se poate da înapoi și refăcut."
 
 ## 4. Export (cca. 30 s)
 Deschideți **Exportă Excel (săptămâna curentă)** (sub **Fișier** pe ecran îngust). Spuneți: „Același fișier Excel pe care îl folosesc deja, cu orarul nou." Deschideți fișierul descărcat.
