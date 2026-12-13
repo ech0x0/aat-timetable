@@ -1,6 +1,6 @@
-# Generator rules (as the code behaves, after M11)
+# Generator rules (as the code behaves, after M12)
 
-Source: `src/engine/generate.ts`, `validate.ts`, `explain.ts`, `accept.ts`, `totals.ts`. Audited 2026-12-13.
+Source: `src/engine/generate.ts`, `validate.ts`, `explain.ts`, `accept.ts`, `gaps.ts`, `totals.ts`. Audited 2026-12-13.
 
 ## 1. Hard rules: never broken (except by pinned sessions)
 
@@ -50,6 +50,7 @@ Nothing checks therapist breaks any more; pauses are only the blocks the coordin
 Like Generează, with these differences:
 - Broken sessions are re-placed as in Generează (sections 3.4–3.12), next to the child's other sessions.
 - Any non-pinned, non-group session may also move, but only to end a child's wait over 30 minutes. A shorter gap is rest and stays. The move is at most 60 minutes from where the session was, on the same day, and in the same half of the day (starting before 13:00, or from 13:00 on). A week where no child waits over 30 minutes is left as it is.
+- When no such move of the waiting child's own sessions (one, or two together) ends a wait over 30 minutes, one other child's session that stands in the way (same therapist, same time) may move to make room ("Loc făcut"), by the same limits: at most 60 minutes, the same day and half of the day, with its own therapist, within every child's Max. bloc. Pinned sessions and groups never make room, and neither do re-placed sessions. It is accepted only if the wait ends and no child of a moved session waits longer; less waiting first, then fewer and smaller moves. Example (Demo mic): M.N. 10:00 → 9:00 with Ș. on Wednesday lets M.B.'s 9:00–10:00 and 12:00–12:30 become 10:00–11:00 and 11:00–11:30 (then joined into one session).
 - **Păstrează terapeutul copilului on (default):** a session keeps its therapist; there is no load balancing. Only broken sessions may change therapist.
 - **Off:** any session may go to another compatible therapist at the same time to even out hours.
 - Back-to-back sessions with the same therapist and children are merged into one, only up to the child's Max. bloc; a longer run is merged in parts that fit.
@@ -59,9 +60,18 @@ Like Generează, with these differences:
 
 - The changes are listed per child, with the child's waiting in the week before and after (all gaps between their sessions on one day, in minutes). Each child has a checkbox, ticked by default; Aprobă applies only the ticked children, and every other child's sessions stay exactly as in the week before. Generează stays all-or-nothing.
 - Some children's changes depend on each other and share one checkbox: the children of one session (a group, or a group that was split); changes that hand sessions to another therapist or day, when they touch the same therapist (their hours add up); and changes where applying one without the other would put two sessions at the same time with one therapist or one child (for example one child moves into the slot another child left). The link is symmetric.
+- A session moved to make room and the child it made room for share one checkbox: either alone would put two sessions at the same time with one therapist.
 - A change to a session that broke a rule (an absence, a block) cannot go back, so it is always applied, and so is any change it depends on.
 - The result never breaks a hard rule that the whole proposal does not.
 
+
+## 4c. Bigger fixes for the waits left (Avertismente)
+
+- For each child and day still with a wait over 30 minutes, the smallest fix that ends every such wait that day by moving one or two of the child's sessions that day. Pinned sessions and groups stay; a moved session keeps its therapist.
+- It keeps every hard rule (section 1), including Max. bloc (by default the child's longest block in the week shown), and gives the child no new wait over 30 minutes on another day.
+- It may break Optimizează's limits, and says which: more than 60 minutes (`bigShift`), across 13:00 (`otherHalf`), or to another day the child already comes (`otherDay`).
+- Smallest: fewest broken limits, then fewest minutes moved (another day counts as 24 h per day), then fewest moves, then the earliest slots. Deterministic. A day with no such fix gets none.
+- Mută oricum applies it as pinned sessions. Example (Demo mic, after Optimizează): D.C. on Thursday, 8:00–10:00 with A.A. and 14:30–16:00 with Ș.
 
 ## 5. De ce nu and Plasează oricum
 
@@ -77,4 +87,5 @@ Like Generează, with these differences:
 - A split group's children may land at different times or days; the group is not put back together later.
 - Max. bloc can leave a session Neplasată where an earlier version placed it next to the child's other sessions, making a block longer than the child already had (most often a long session, which then needs a 30-minute break before or after it).
 - De ce nu takes the default Max. bloc from the week it is given, with the session at its own slot, unless it is passed the week being replanned.
+- The make-room step tries one other session only, never a chain; re-placed sessions never make room.
 - Per-child approval sees only the week, not the data: it links changes by their sessions (same time, same therapist, same child) and their reasons, so it may link more children than strictly needed, never fewer.

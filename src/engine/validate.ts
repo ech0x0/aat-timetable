@@ -21,6 +21,7 @@ export const CODE_ORDER: ReasonCode[] = [
   'childWait',
   'noFreeSlot',
   'balance',
+  'makeRoom',
   'shortenGap',
   'merged',
   'groupSplit',

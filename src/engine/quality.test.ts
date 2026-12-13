@@ -75,8 +75,9 @@ function measure(base: Week, p: Proposal, data: PlannerData): Metrics {
     time: moved.filter((i) => i.session.day === i.from!.day && i.session.start !== i.from!.start).length,
     days: moved.filter((i) => i.session.day !== i.from!.day).length,
     therapist: moved.filter((i) => i.session.therapistId !== i.from!.therapistId).length,
-    // The largest same-day shift of a moved session, in minutes.
-    shift: Math.max(0, ...moved.filter((i) => i.session.day === i.from!.day).map((i) => Math.abs(i.session.start - i.from!.start))),
+    // The largest same-day shift of a moved session, in minutes; a merged part sits at either end of its session.
+    shift: Math.max(0, ...moved.filter((i) => i.session.day === i.from!.day).map((i) =>
+      Math.min(Math.abs(i.session.start - i.from!.start), i.reasons.includes('merged') ? Math.abs(i.session.end - i.from!.end) : Infinity))),
     // A child's longest block of back-to-back sessions (two or more), in minutes.
     block: Math.max(0, ...data.children.flatMap((c) => DAYS.flatMap((d) => childBlocks(week, c.id, d)))
       .filter((b) => b.length > 1).map((b) => Math.max(...b.map((s) => s.end)) - b[0].start)),
@@ -88,22 +89,24 @@ function measure(base: Week, p: Proposal, data: PlannerData): Metrics {
 // baseline, uncovered rose only where that result made a block longer than the child already has (e.g.
 // A.D. 8-9 next to 9-12 on Wednesday, 4 h against 3 h) or, keeping the therapist, relied on moves
 // Optimizează no longer makes (e.g. M.N. moved 5 h 30 on Wednesday to make room).
+// Optimizează re-recorded with M12 (make-room moves): fewer waits over 30 minutes for a few more moved
+// sessions; uncovered, caps, hard and block unchanged. Shift measures a merged part from the nearer end.
 const BASELINE: Record<string, [number[], number[]]> = {
-  'demo aa absent d0': [[0, 3, 3, 4, 0, 0, 1, 1, 2, 60, 180], [0, 11, 6, 2, 0, 0, 4, 1, 9, 180, 180]],
-  'demo aa absent d1': [[0, 2, 2, 5, 0, 0, 0, 1, 2, 0, 180], [0, 12, 6, 2, 0, 0, 6, 1, 9, 120, 180]],
-  'demo aa absent d2': [[0, 3, 3, 5, 0, 0, 1, 1, 2, 180, 180], [0, 11, 6, 2, 0, 0, 6, 1, 8, 180, 180]],
-  'demo aa absent d3': [[0, 2, 2, 4, 0, 0, 1, 1, 1, 90, 180], [0, 13, 5, 1, 0, 0, 5, 1, 10, 120, 180]],
-  'demo aa absent d4': [[0, 2, 2, 5, 0, 0, 0, 0, 2, 0, 180], [0, 12, 5, 2, 0, 0, 6, 0, 9, 120, 180]],
-  'demo l absent d0': [[0, 3, 3, 5, 0, 0, 1, 0, 3, 60, 180], [0, 13, 8, 2, 0, 0, 4, 0, 11, 120, 180]],
-  'demo l absent d1': [[0, 1, 1, 5, 0, 0, 0, 0, 1, 0, 180], [0, 8, 5, 2, 0, 0, 4, 0, 5, 60, 180]],
-  'demo l absent d2': [[0, 3, 3, 5, 0, 0, 1, 1, 3, 120, 180], [0, 12, 6, 2, 0, 0, 4, 1, 10, 60, 180]],
-  'demo l absent d3': [[0, 1, 1, 5, 0, 0, 1, 0, 1, 30, 180], [0, 10, 5, 2, 0, 0, 5, 0, 7, 60, 180]],
-  'demo l absent d4': [[0, 2, 2, 5, 0, 0, 0, 0, 2, 0, 180], [0, 11, 6, 2, 0, 0, 5, 0, 8, 60, 180]],
-  'demo s absent d0': [[1, 2, 3, 4, 0, 0, 1, 1, 2, 60, 180], [0, 15, 7, 2, 0, 0, 6, 2, 11, 120, 180]],
-  'demo s absent d1': [[0, 5, 5, 5, 0, 0, 1, 1, 4, 180, 180], [0, 10, 6, 2, 0, 0, 5, 1, 6, 180, 180]],
+  'demo aa absent d0': [[0, 3, 3, 4, 0, 0, 1, 1, 2, 60, 180], [0, 14, 7, 1, 0, 0, 7, 1, 10, 180, 180]],
+  'demo aa absent d1': [[0, 2, 2, 5, 0, 0, 0, 1, 2, 0, 180], [0, 12, 6, 2, 0, 0, 6, 1, 9, 60, 180]],
+  'demo aa absent d2': [[0, 3, 3, 5, 0, 0, 1, 1, 2, 180, 180], [0, 14, 8, 1, 0, 0, 9, 1, 8, 180, 180]],
+  'demo aa absent d3': [[0, 2, 2, 4, 0, 0, 1, 1, 1, 90, 180], [0, 15, 6, 0, 0, 0, 8, 1, 9, 90, 180]],
+  'demo aa absent d4': [[0, 2, 2, 5, 0, 0, 0, 0, 2, 0, 180], [0, 15, 6, 1, 0, 0, 9, 0, 9, 60, 180]],
+  'demo l absent d0': [[0, 3, 3, 5, 0, 0, 1, 0, 3, 60, 180], [0, 15, 9, 1, 0, 0, 7, 0, 10, 60, 180]],
+  'demo l absent d1': [[0, 1, 1, 5, 0, 0, 0, 0, 1, 0, 180], [0, 10, 6, 1, 0, 0, 7, 0, 4, 60, 180]],
+  'demo l absent d2': [[0, 3, 3, 5, 0, 0, 1, 1, 3, 120, 180], [0, 15, 8, 1, 0, 0, 7, 1, 10, 60, 180]],
+  'demo l absent d3': [[0, 1, 1, 5, 0, 0, 1, 0, 1, 30, 180], [0, 12, 6, 1, 0, 0, 8, 0, 6, 60, 180]],
+  'demo l absent d4': [[0, 2, 2, 5, 0, 0, 0, 0, 2, 0, 180], [0, 14, 7, 1, 0, 0, 8, 0, 8, 60, 180]],
+  'demo s absent d0': [[1, 2, 3, 4, 0, 0, 1, 1, 2, 60, 180], [0, 15, 7, 1, 0, 0, 9, 2, 8, 60, 180]],
+  'demo s absent d1': [[0, 5, 5, 5, 0, 0, 1, 1, 4, 180, 180], [0, 13, 7, 1, 0, 0, 8, 1, 6, 120, 180]],
   'demo s absent d2': [[0, 5, 4, 4, 0, 0, 1, 3, 3, 180, 180], [0, 14, 8, 1, 0, 0, 7, 3, 9, 180, 180]],
-  'demo s absent d3': [[1, 2, 3, 4, 0, 0, 2, 0, 2, 270, 180], [0, 13, 7, 1, 0, 0, 7, 1, 9, 270, 180]],
-  'demo s absent d4': [[1, 2, 2, 5, 0, 0, 0, 0, 2, 0, 180], [0, 10, 5, 2, 0, 0, 5, 1, 6, 60, 180]],
+  'demo s absent d3': [[1, 2, 3, 4, 0, 0, 2, 0, 2, 270, 180], [0, 15, 7, 0, 0, 0, 9, 1, 9, 270, 180]],
+  'demo s absent d4': [[1, 2, 2, 5, 0, 0, 0, 0, 2, 0, 180], [0, 13, 6, 1, 0, 0, 8, 1, 6, 60, 180]],
   'large bi absent d0': [[3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 210], [3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 210]],
   'large bi absent d1': [[2, 1, 4, 0, 0, 0, 0, 1, 1, 0, 210], [2, 1, 4, 0, 0, 0, 0, 1, 1, 0, 210]],
   'large bi absent d2': [[1, 2, 3, 0, 0, 0, 0, 2, 1, 0, 210], [1, 2, 3, 0, 0, 0, 0, 2, 1, 0, 210]],
@@ -116,7 +119,7 @@ const BASELINE: Record<string, [number[], number[]]> = {
   'large cp absent d4': [[1, 4, 4, 0, 0, 0, 2, 1, 4, 180, 210], [1, 4, 4, 0, 0, 0, 2, 1, 4, 60, 210]],
   'large dm absent d0': [[3, 1, 4, 1, 0, 0, 0, 1, 1, 0, 210], [3, 1, 4, 1, 0, 0, 0, 1, 1, 0, 210]],
   'large dm absent d1': [[3, 1, 4, 1, 0, 0, 0, 1, 1, 0, 210], [3, 1, 4, 1, 0, 0, 0, 1, 1, 0, 210]],
-  'large dm absent d2': [[2, 1, 3, 1, 0, 0, 0, 1, 1, 0, 210], [2, 1, 3, 1, 0, 0, 0, 1, 1, 0, 210]],
+  'large dm absent d2': [[2, 1, 3, 1, 0, 0, 0, 1, 1, 0, 210], [2, 3, 3, 0, 0, 0, 2, 1, 1, 60, 210]],
   'large dm absent d3': [[3, 1, 4, 0, 0, 0, 0, 1, 1, 0, 210], [3, 1, 4, 0, 0, 0, 0, 1, 1, 0, 210]],
   'large dm absent d4': [[2, 1, 3, 0, 0, 0, 0, 0, 1, 0, 210], [2, 1, 3, 0, 0, 0, 0, 0, 1, 0, 210]],
   'large er absent d0': [[2, 2, 4, 0, 0, 0, 1, 1, 1, 360, 210], [2, 2, 4, 0, 0, 0, 1, 1, 1, 360, 210]],
@@ -134,32 +137,32 @@ const BASELINE: Record<string, [number[], number[]]> = {
   'large gv absent d2': [[3, 2, 4, 0, 0, 0, 0, 2, 1, 0, 210], [3, 2, 4, 0, 0, 0, 0, 2, 1, 0, 210]],
   'large gv absent d3': [[2, 2, 4, 0, 0, 0, 0, 2, 1, 0, 210], [2, 2, 4, 0, 0, 0, 0, 2, 1, 0, 210]],
   'large gv absent d4': [[2, 0, 2, 1, 0, 0, 0, 0, 0, 0, 210], [2, 0, 2, 1, 0, 0, 0, 0, 0, 0, 210]],
-  'demo l+s absent d0-3': [[8, 16, 10, 2, 0, 0, 2, 7, 13, 240, 180], [8, 16, 10, 0, 0, 0, 4, 10, 13, 120, 180]],
-  'demo as after 14:00': [[0, 1, 1, 5, 0, 0, 1, 0, 1, 150, 180], [0, 10, 5, 2, 0, 0, 5, 0, 7, 150, 180]],
-  'demo as child absent d1': [[0, 3, 1, 5, 0, 0, 0, 3, 0, 0, 180], [0, 10, 5, 2, 0, 0, 4, 3, 5, 60, 180]],
-  'demo db max 1h': [[1, 1, 1, 4, 0, 0, 0, 1, 0, 0, 180], [1, 11, 6, 2, 0, 0, 2, 1, 8, 60, 180]],
-  'demo db max 1h, as absent d1': [[1, 4, 2, 4, 0, 0, 0, 4, 0, 0, 180], [1, 12, 6, 2, 0, 0, 2, 4, 8, 120, 180]],
-  'large ad child absent d1': [[1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 210], [1, 2, 2, 0, 0, 0, 1, 1, 2, 60, 210]],
+  'demo l+s absent d0-3': [[8, 16, 10, 2, 0, 0, 2, 7, 13, 240, 180], [8, 16, 10, 0, 0, 0, 4, 10, 13, 60, 180]],
+  'demo as after 14:00': [[0, 1, 1, 5, 0, 0, 1, 0, 1, 150, 180], [0, 13, 7, 1, 0, 0, 8, 0, 7, 150, 180]],
+  'demo as child absent d1': [[0, 3, 1, 5, 0, 0, 0, 3, 0, 0, 180], [0, 13, 7, 1, 0, 0, 7, 3, 5, 60, 180]],
+  'demo db max 1h': [[1, 1, 1, 4, 0, 0, 0, 1, 0, 0, 180], [1, 10, 4, 1, 0, 0, 4, 1, 6, 60, 180]],
+  'demo db max 1h, as absent d1': [[1, 4, 2, 4, 0, 0, 0, 4, 0, 0, 180], [1, 12, 6, 1, 0, 0, 4, 4, 6, 60, 180]],
+  'large ad child absent d1': [[1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 210], [1, 2, 2, 0, 0, 0, 1, 1, 2, 0, 210]],
   'large cl child absent d3': [[0, 2, 1, 0, 0, 0, 0, 2, 0, 0, 210], [0, 2, 1, 0, 0, 0, 0, 2, 0, 0, 210]],
 }
 
-// Optimizează with keepTherapist (the default), in METRICS order. Re-recorded with M11.
+// Optimizează with keepTherapist (the default), in METRICS order. Re-recorded with M11, then M12.
 const KEEP: Record<string, number[]> = {
-  'demo aa absent d0': [0, 4, 4, 2, 0, 0, 3, 1, 2, 180, 180],
+  'demo aa absent d0': [0, 7, 6, 1, 0, 0, 6, 1, 2, 180, 180],
   'demo aa absent d1': [0, 5, 5, 2, 0, 0, 4, 1, 2, 60, 180],
-  'demo aa absent d2': [0, 5, 5, 2, 0, 0, 4, 1, 2, 180, 180],
-  'demo aa absent d3': [0, 5, 4, 1, 0, 0, 4, 1, 1, 90, 180],
-  'demo aa absent d4': [0, 5, 4, 2, 0, 0, 4, 0, 2, 60, 180],
-  'demo l absent d0': [0, 5, 5, 2, 0, 0, 4, 0, 3, 120, 180],
-  'demo l absent d1': [0, 4, 4, 2, 0, 0, 3, 0, 1, 60, 180],
-  'demo l absent d2': [0, 5, 4, 2, 0, 0, 4, 1, 3, 60, 180],
-  'demo l absent d3': [0, 4, 4, 2, 0, 0, 4, 0, 1, 60, 180],
-  'demo l absent d4': [0, 5, 4, 2, 0, 0, 3, 0, 2, 60, 180],
-  'demo s absent d0': [0, 6, 5, 2, 0, 0, 4, 2, 2, 60, 180],
-  'demo s absent d1': [0, 8, 6, 2, 0, 0, 4, 1, 4, 180, 180],
+  'demo aa absent d2': [0, 8, 7, 1, 0, 0, 7, 1, 2, 180, 180],
+  'demo aa absent d3': [0, 8, 6, 0, 0, 0, 7, 1, 1, 90, 180],
+  'demo aa absent d4': [0, 8, 6, 1, 0, 0, 7, 0, 2, 60, 180],
+  'demo l absent d0': [0, 8, 7, 1, 0, 0, 7, 0, 3, 60, 180],
+  'demo l absent d1': [0, 7, 6, 1, 0, 0, 6, 0, 1, 60, 180],
+  'demo l absent d2': [0, 8, 6, 1, 0, 0, 7, 1, 3, 60, 180],
+  'demo l absent d3': [0, 7, 5, 1, 0, 0, 7, 0, 1, 60, 180],
+  'demo l absent d4': [0, 8, 6, 1, 0, 0, 6, 0, 2, 60, 180],
+  'demo s absent d0': [0, 9, 6, 1, 0, 0, 7, 2, 2, 60, 180],
+  'demo s absent d1': [0, 11, 7, 1, 0, 0, 7, 1, 4, 120, 180],
   'demo s absent d2': [0, 8, 7, 1, 0, 0, 5, 3, 3, 180, 180],
   'demo s absent d3': [1, 5, 5, 1, 0, 0, 5, 0, 2, 270, 180],
-  'demo s absent d4': [1, 5, 4, 2, 0, 0, 3, 0, 2, 60, 180],
+  'demo s absent d4': [1, 8, 5, 1, 0, 0, 6, 0, 2, 60, 180],
   'large bi absent d0': [3, 0, 3, 0, 0, 0, 0, 0, 0, 0, 210],
   'large bi absent d1': [2, 1, 4, 0, 0, 0, 0, 1, 1, 0, 210],
   'large bi absent d2': [1, 2, 3, 0, 0, 0, 0, 2, 1, 0, 210],
@@ -172,7 +175,7 @@ const KEEP: Record<string, number[]> = {
   'large cp absent d4': [1, 4, 4, 0, 0, 0, 2, 1, 4, 60, 210],
   'large dm absent d0': [3, 1, 4, 1, 0, 0, 0, 1, 1, 0, 210],
   'large dm absent d1': [3, 1, 4, 1, 0, 0, 0, 1, 1, 0, 210],
-  'large dm absent d2': [2, 1, 3, 1, 0, 0, 0, 1, 1, 0, 210],
+  'large dm absent d2': [2, 3, 3, 0, 0, 0, 2, 1, 1, 60, 210],
   'large dm absent d3': [3, 1, 4, 0, 0, 0, 0, 1, 1, 0, 210],
   'large dm absent d4': [2, 1, 3, 0, 0, 0, 0, 0, 1, 0, 210],
   'large er absent d0': [2, 2, 4, 0, 0, 0, 1, 1, 1, 360, 210],
@@ -190,17 +193,17 @@ const KEEP: Record<string, number[]> = {
   'large gv absent d2': [3, 2, 4, 0, 0, 0, 0, 2, 1, 0, 210],
   'large gv absent d3': [2, 2, 4, 0, 0, 0, 0, 2, 1, 0, 210],
   'large gv absent d4': [2, 0, 2, 1, 0, 0, 0, 0, 0, 0, 210],
-  'demo l+s absent d0-3': [8, 16, 10, 0, 0, 0, 4, 10, 13, 120, 180],
-  'demo as after 14:00': [0, 4, 4, 2, 0, 0, 4, 0, 1, 150, 180],
-  'demo as child absent d1': [0, 6, 4, 2, 0, 0, 3, 3, 0, 60, 180],
-  'demo db max 1h': [1, 3, 3, 2, 0, 0, 2, 1, 0, 60, 180],
-  'demo db max 1h, as absent d1': [1, 6, 4, 2, 0, 0, 2, 4, 0, 60, 180],
+  'demo l+s absent d0-3': [8, 16, 10, 0, 0, 0, 4, 10, 13, 60, 180],
+  'demo as after 14:00': [0, 7, 6, 1, 0, 0, 7, 0, 1, 150, 180],
+  'demo as child absent d1': [0, 9, 6, 1, 0, 0, 6, 3, 0, 60, 180],
+  'demo db max 1h': [1, 6, 5, 1, 0, 0, 5, 1, 0, 60, 180],
+  'demo db max 1h, as absent d1': [1, 9, 6, 1, 0, 0, 5, 4, 0, 60, 180],
   'large ad child absent d1': [1, 1, 1, 0, 0, 0, 0, 1, 1, 0, 210],
   'large cl child absent d3': [0, 2, 1, 0, 0, 0, 0, 2, 0, 0, 210],
 }
 
 /** Reasons for moving a session that broke no rule. */
-const COMFORT = ['shortenGap', 'balance', 'merged']
+const COMFORT = ['shortenGap', 'makeRoom', 'balance', 'merged']
 
 const MODES = [
   ['gen', {}],

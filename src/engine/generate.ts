@@ -169,6 +169,82 @@ function closeGaps(placed: Session[], ctx: Ctx, movable: (i: number) => boolean,
   return week
 }
 
+/** Each item of `own` alone, then with each later one. */
+const pairs = <T>(own: T[]): T[][] => own.flatMap((a, k) => [[a], ...own.slice(k + 1).map((b) => [a, b])])
+
+/** Every way to pick one item from each list. */
+const product = <T>(lists: T[][]): T[][] => lists.reduce<T[][]>((acc, l) => acc.flatMap((a) => l.map((x) => [...a, x])), [[]])
+
+/**
+ * Optimizează's next try at a wait over 30 minutes that closeGaps left: moves one or two of the child's
+ * own sessions that day and, when one other child's session stands in the way (same therapist and time),
+ * that session too (reason makeRoom). Every move stays within `may` (the gentle limits), keeps hard
+ * rules and Max. bloc; the other session keeps its therapist, the child's own do with `keep`. Accepted
+ * only if the child has fewer waits over 30 minutes that day and no child of a moved session waits
+ * longer; less waiting first, then fewer and smaller moves. Pinned sessions and groups stay. Returns a
+ * copy of `placed`, index for index, and the indices moved to make room.
+ */
+function makeRoom(placed: Session[], ctx: Ctx, movable: (i: number) => boolean, may: May, keep: boolean) {
+  const week = [...placed]
+  const room = new Set<number>()
+  const free = (i: number) =>
+    movable(i) && !week[i].pinned && week[i].childIds.length === 1 && ctx.therapists.has(week[i].therapistId) && !inGroup(week[i], week)
+  /** Where session `i` may go within `may`, its own therapist first (the only one with `own`). */
+  const slots = (i: number, own: boolean) => {
+    const s = week[i]
+    const ids = own ? [s.therapistId] : [s.therapistId, ...ctx.data.therapists.map((t) => t.id).filter((id) => id !== s.therapistId && isCompatible({ therapistId: id, childIds: s.childIds }, ctx))]
+    const out: Session[] = []
+    for (let start = DAY_START; start + s.end - s.start <= DAY_END; start += STEP)
+      for (const therapistId of ids) {
+        const at = { ...s, therapistId, start, end: start + s.end - s.start }
+        if (start !== s.start && may(i, at)) out.push(at)
+      }
+    return out
+  }
+  const long = (c: string, day: number, list: Session[]) => Math.floor(waitCost(c, day, list) / WARNING_COST)
+  // Each accepted change lowers the moved children's total waitCost and raises no one's, so the loop ends.
+  for (let changed = true; changed; ) {
+    changed = false
+    for (const child of ctx.data.children)
+      for (const day of DAYS) {
+        const c = child.id
+        if (!long(c, day, week)) continue
+        const own = week.flatMap((s, i) => (s.day === day && s.childIds.includes(c) && free(i) ? [i] : []))
+        let best: { moves: [number, Session][]; key: number[]; other?: number } | undefined
+        for (const set of pairs(own))
+          for (const tos of product(set.map((i) => slots(i, keep)))) {
+            const mine = set.map((i, k): [number, Session] => [i, tos[k]])
+            if (long(c, day, apply(week, mine)) >= long(c, day, week)) continue
+            // Another child's session at a moved session's new slot with its therapist: at most one may make room.
+            const inWay = week.flatMap((o, j) =>
+              !set.includes(j) && tos.some((t) => t.therapistId === o.therapistId && t.day === o.day && overlaps(t, o)) ? [j] : [])
+            if (inWay.length > 1 || (inWay.length && !free(inWay[0]))) continue
+            const options = inWay.length ? slots(inWay[0], true).map((t): [number, Session][] => [...mine, [inWay[0], t]]) : [mine]
+            for (const moves of options) {
+              const next = apply(week, moves)
+              if (moves.some(([i, t]) => hardCodes(t, next.filter((_, j) => j !== i), ctx, false).length)) continue
+              const kids = [...new Set(moves.flatMap(([i]) => week[i].childIds))]
+              if (kids.some((k) => waitCost(k, day, next) > waitCost(k, day, week))) continue
+              const key = [kids.reduce((a, k) => a + waitCost(k, day, next), 0), moves.length, moves.reduce((a, [i, t]) => a + Math.abs(t.start - week[i].start), 0)]
+              if (!best || cmp(key, best.key) < 0) best = { moves, key, other: inWay[0] }
+            }
+          }
+        if (!best) continue
+        for (const [i, t] of best.moves) week[i] = t
+        if (best.other !== undefined) room.add(best.other)
+        changed = true
+      }
+  }
+  return { week, room }
+}
+
+/** `week` with each `[index, session]` of `moves` put in place. */
+const apply = (week: Session[], moves: [number, Session][]) => {
+  const out = [...week]
+  for (const [i, s] of moves) out[i] = s
+  return out
+}
+
 const cmp = (a: number[], b: number[]) => a.reduce((r, x, i) => r || x - b[i], 0)
 
 /** Whether the improvement steps may move session `i` to `to`. */
@@ -481,7 +557,9 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
     : (i, to) => !origin.has(i) || shift(to, origin.get(i)!) <= shift(placed[i], origin.get(i)!)
   const keep = !optimize || keepTherapist
   const gapless = closeGaps(placed, ctx, movable, may, keep, optimize)
-  const balanced = keep ? gapless : rebalance(gapless, ctx)
+  // Re-placed sessions are already next to their children's other sessions: only the others make room.
+  const roomy = optimize ? makeRoom(gapless, ctx, (i) => !origin.has(i), may, keep) : { week: gapless, room: new Set<number>() }
+  const balanced = keep ? roomy.week : rebalance(roomy.week, ctx)
   // The brief: a re-placed session never leaves a child waiting over 30 minutes. One that still does once
   // the waits were shortened is uncovered instead (dropping one can strand another, hence the loop).
   const dropped = new Set<number>()
@@ -538,8 +616,9 @@ export function generate(base: Week, data: PlannerData, { optimize = false, keep
     const why: ReasonCode[] = []
     // A session the search moved again was simply re-placed again: the earlier steps' moves no longer show.
     if (final[i] === balanced[i]) {
-      if (!same(gapless[i], placed[i])) why.push('shortenGap')
-      if (!same(balanced[i], gapless[i])) why.push('balance')
+      if (!same(gapless[i], placed[i]) || (!same(roomy.week[i], gapless[i]) && !roomy.room.has(i))) why.push('shortenGap')
+      if (roomy.room.has(i)) why.push('makeRoom')
+      if (!same(balanced[i], roomy.week[i])) why.push('balance')
     }
     if (merged[i] !== final[i]) why.push('merged')
     items.set(s, item.status === 'kept' ? { session: merged[i], status: 'moved', from: s, reasons: why } : { ...item, session: merged[i], reasons: [...item.reasons, ...why] })
