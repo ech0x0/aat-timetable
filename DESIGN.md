@@ -21,6 +21,7 @@ colors:
   uncovered-ink: "#660000"
   over-cap-ink: "#990000"
   warn-ink: "#783f04"
+  better-ink: "#274e13"
   highlight: "#1155cc"
   ink: "#000000"
   ink-soft: "#3b3b3b"
@@ -142,6 +143,7 @@ Restrained, with the sheet's fills as the only colour. New colours come from the
 - **Pinned** (placed by hand, never moved by Generează): `--pinned` light purple `#d9d2e9` with a `--pinned-line` `#674ea7` border, in the base week and in a proposal. Purple, because blue is the child filter's frame.
 - **Child highlight**: `--highlight` blue, the selected-range frame of Google Sheets. Only for the cells of the child picked in the filter, and the picker that drives them. It keeps 3.6:1 against the amber moved fill, so the frame shows on every status.
 - **Warning text**: `--warn-ink` dark amber, for headings of soft warnings. The lighter `--moved-line` is a line colour only; as text it fails AA on the pale fills (3.1:1 on `--uncovered`).
+- **Before → after**: in the results bar a figure that improved is `--better-ink` dark green, one that got worse `--over-cap-ink`. Text only, never a fill; the numbers themselves say the direction.
 - **Over the cap**: `--over-cap-ink` dark red. The sheet writes red text on the green totals row, but pure red there fails contrast (2.7:1), so this darker red (6:1) replaces it.
 - **Chrome**: `--chrome` light gray for the toolbar and time gutter, `--chrome-line` for its dividers, `--control-line` for input and button borders (3.4:1 against white).
 - **Current week**: the note over a current week that differs from the usual one takes `--hours-col`, the sheet's pale yellow, framed in `--grid-line`: a spreadsheet's message bar, calm and plainly visible, never a warning colour.
@@ -172,8 +174,9 @@ Three layouts, by window width:
 
 On any touch screen (`pointer: coarse`) buttons, fields and editor rows are 44px tall as well, and `--toolbar-h` grows to 3.5rem to hold them.
 
-- From top to bottom: the gray toolbar (`--toolbar-h`), the white tab strip (`--tabs-h`), then `main.page`: `--space-4` above, `--space-4` between blocks, `--space-6` below.
-- Above the grid, top to bottom: the week note, import warnings, the results bar (proposal only), the uncovered panel, the closed warnings section, the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view; the uncovered list caps at `min(20rem, 40dvh)`.
+- From top to bottom: the gray toolbar (`--toolbar-h`), the white tab strip (`--tabs-h`), then `main.page`: `--space-4` above, `--space-4` between blocks (`--space-3` from 60rem), `--space-6` below.
+- Above the grid, top to bottom: the week note, import warnings, the results bar (proposal only), the uncovered panel, the closed sections (Avertismente, Pauze care se scot, Mesaje de trimis), the child filter, the legend. Warning lists cap at 7.5rem (about four lines) and scroll, so the grid stays in view.
+- **Grid first.** From 60rem `.page` is a 12-column grid and the short pieces share lines, so at 1440×900, after Generează, the first therapist's whole block is on the first screen. Every child spans the page except: the all-placed line (`.uncovered--ok`) and the closed sections (`.warnings`), which split one line equally (one to four of them; they are adjacent siblings, counted with `:has()` into `--strip`), and the child filter with no child picked, which takes the first third while the legend takes the rest behind a thin divider. While all are closed the sections stand equally tall; an open one grows down in its own column and nothing beside it moves. DOM order is the visual order. Below 60rem everything stacks.
 - One grid row is 30 minutes, `--row-h` (22px at 1280), from 08:00 to 18:00 starts: 21 rows per therapist.
 - Spacing steps: `--space-1`, `--space-2`, `--space-3`, `--space-4`, `--space-6` (0.25, 0.5, 0.75, 1, 1.5rem).
 - Editor sheets use taller rows, `--ed-row` (2rem, 2.75rem on touch), so every cell is a comfortable input.
@@ -185,7 +188,7 @@ Flat. Hierarchy comes from fills and lines: thin `--grid-line` between cells, `-
 
 ## Shapes
 
-Square, like cells. `--radius` (2px) on buttons, inputs and the uncovered panel. `--radius-md` (6px) on the results tiles, the hover card and the warnings section. Chips and the hover card's status label are pills.
+Square, like cells. `--radius` (2px) on buttons, inputs and the uncovered panel. `--radius-md` (6px) on the results tiles, the hover card, the warnings sections and the all-placed line. Chips, count badges and the hover card's status label are pills.
 
 ## Motion
 
@@ -243,12 +246,21 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
     </div>
   </div>
   <div class="toolbar__group" role="group" aria-labelledby="absence-label">
-    <span class="toolbar__label" id="absence-label">Absență</span>
+    <span class="toolbar__label" id="absence-label">Absență și pauză</span>
     <label><span class="sr-only">Terapeut</span><select>…</select></label>
-    <label><span class="sr-only">Zi</span><select>…</select></label>
+    <fieldset class="toolbar__days">
+      <legend class="sr-only">Zile</legend>
+      <label class="toolbar__day toolbar__day--absent" title="Luni: absent">
+        <input type="checkbox" checked><span aria-hidden="true">Lu</span><span class="sr-only">Luni, absent</span>
+      </label>
+      <!-- … Ma, Mi, Jo, Vi -->
+    </fieldset>
     <button class="btn">Marchează absent</button>
+    <button class="btn">Adaugă pauză</button>
   </div>
   <div class="toolbar__group toolbar__group--end">
+    <button class="btn">Optimizează</button>
+    <label class="toolbar__check"><input type="checkbox" checked> Păstrează terapeutul copilului</label>
     <button class="btn btn--primary">Generează</button>
   </div>
 </header>
@@ -260,12 +272,16 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 - Loading a demo asks no confirmation: its toast offers Anulează instead.
 - `.toolbar__sub` + `.export-formats`: "Exportă orarele copiilor" is a disclosure inside the menu (`aria-expanded`, `aria-controls`), not a second popover, so it works the same in the dropdown and the phone sheet. Its chevron points right, then down when open. The formats appear below it as rows indented behind a gray rule: the format name in bold, then a muted `.export-formats__hint` saying what you get (Excel: a sheet per child; PDF: a page per child, opened for printing; CSV: one table of all children). The menu always reopens folded.
 - `.toolbar__group`: a cluster of related controls (file, demos, absence, proposal); it wraps inside itself on a narrow screen. Consecutive groups are separated by a thin divider with equal space on both sides. Once the bar wraps (under 72rem) the dividers go, since one would start a line, and groups are told apart by a wider gap.
-- `.toolbar__label`: a short visible name for a group of controls ("Absență"), in `--ink-muted`. Name the group with it (`role="group"` + `aria-labelledby`); the controls keep their own `.sr-only` labels.
+- `.toolbar__days`: the days an absence (or pause) applies to, several at once: a borderless `fieldset` (`.sr-only` legend "Zile") holding five `.toolbar__day` labels joined into one strip as tall as the select beside it, square inside and `--radius` on the outer corners. Each holds the native checkbox and the short day name ("Lu"); its accessible name is the full one. A picked day takes the pale `--selection` green of a selected range, like a checked cell of the compatibility matrix. `.toolbar__day--absent`: the therapist is already absent that day; a small `--block` red square after the name, the legend's "Blocat sau absent" mark, plus ", absent" in the `.sr-only` name and the `title`. On phones the strip shares the select's line when it fits and each day is a 44px target.
+- `.toolbar__note`: a short muted note inside the Fișier menu (in the current week, under "Exportă Excel": absences are written as blocks). It adds no width of its own (`inline-size: 0; min-inline-size: 100%`) and wraps to the menu's.
+- `.toolbar__label`: a short visible name for a group of controls ("Absență și pauză"), in `--ink-muted`. Name the group with it (`role="group"` + `aria-labelledby`); the controls keep their own `.sr-only` labels.
 - `.toolbar__group--end`: pushed to the right end, no divider. Put the primary actions here.
+- `.toolbar__check`: an option of the action beside it ("Păstrează terapeutul copilului", between Optimizează and Generează): a `label` wrapping its checkbox, as tall as a button (44px on touch) with no frame, label in `--ink-soft`, never wrapped. Its `title` explains both states.
 - Bar button labels stay short; menu rows can say it in full ("Demo mic (3 terapeuți, 10 copii)").
 - `.btn`: white, gray border, hover and active tints, at least 32px tall. Toggles use `aria-pressed="true"` (pressed look). Use `disabled` or `aria-disabled="true"` for unavailable actions (flat gray, `--ink-muted` label), and `aria-busy="true"` while a long action runs (progress cursor; also change the label, for example "Se generează…").
 - `.btn--primary`: dark green, white bold label. Only for Generează, Aprobă and the import dialog's Importă.
 - `.btn--danger`: dark red, white bold label. Only for the confirm button of a removal ("Șterge terapeutul").
+- `.badge`: a count pill after a label, white bold 0.75rem UI text. `.badge--unplaced` (the chip's red, `--uncovered-line`) on the Orar tab and on each week of the week switch: how many sessions that week leaves unplaced. Put the number in the badge and the word in an `.sr-only` span ("3<span class="sr-only"> neplasate</span>"); render nothing at zero.
 
 ### Section tabs
 
@@ -312,7 +328,7 @@ Hides text visually but keeps it for screen readers. Use it to give colour-only 
 First on the page, above the import warnings. Not shown in the usual week while the current week is the same.
 
 - `.week-note`: one band as wide as the page, `--radius`, at least as tall as a button row plus `--space-1` above and below (taller on touch), so switching weeks does not move the grid. Gray (`--chrome`, `--chrome-line` frame, `--ink-soft` text) like the other information panels.
-- `.week-note--current`: the current week, where it differs. Pale yellow `--hours-col`, `--grid-line` frame, black text: a message bar, noticeable without alarm. The button "Revino la săptămâna obișnuită" sits at its right end, `--space-1` in from the frame.
+- `.week-note--current`: the current week, where it differs. Pale yellow `--hours-col`, `--grid-line` frame, black text: a message bar, noticeable without alarm. The button "Revino la săptămâna obișnuită" sits at its right end, `--space-1` in from the frame; with a mouse it is compact (1.75rem, like "Arată în orar"), so the band is one slim line.
 - `.week-note__text`: the sentence; it takes the line, and the button drops under it only when both cannot fit (phones).
 
 ### Timetable grid
@@ -429,62 +445,89 @@ Shown only while a proposal is open, first on the page, above the uncovered pane
     </button>
     <!-- --moved, --uncovered; add results__tile--zero when the count is 0 -->
   </div>
+  <dl class="results__summary" aria-label="Înainte și după propunere">
+    <div class="results__metric results__metric--better">
+      <dt>Așteptări de peste 30 de minute</dt>
+      <dd><span aria-hidden="true">5 → 3</span><span class="sr-only">înainte 5, după 3</span></dd>
+    </div>
+    <!-- --worse when the figure grows; no modifier when equal -->
+    <div class="results__metric"><dt>Familii de anunțat</dt><dd>7</dd></div>
+  </dl>
   <p class="results__hint">Apăsați pe un număr pentru a evidenția acele ședințe în orar.</p>
 </section>
 ```
 
+- `.results`: stacked below 60rem (title, tiles, figures, hint). From 60rem one band: the title labels the row on the left, the tiles follow (each at least 8.5rem, padding `--space-1`, the count 1.375rem) with the hint under them, and the before → after figures take the rest of the width.
 - `.results__tiles`: three equal tiles in a row, on phones too (number over label there).
 - `.results__tile`: a toggle button. White, a hairline frame and a 4px bar on the left in its status line colour (gray, dark amber, red). Picked (`aria-pressed="true"`) it takes its status fill and a full frame, and the grid dims every other status (`.tt-session--dim`). Picking it again shows everything.
 - `.results__count`: the number, 1.75rem bold, counting up (see Motion); the moving digits are `aria-hidden`, the final value is in an `.sr-only` twin. Dark red on the uncovered tile; muted gray on any tile at zero (`.results__tile--zero`).
 - `.results__hint`: one muted line saying what a click does.
+- `.results__summary`: what the proposal changes, as plain figures rather than more tiles: a wrapping row of `.results__metric`, each the label in `--ink-soft` then the value in bold (`5 → 3`, tabular numbers, never broken). `.results__metric--better` colours the value `--better-ink`, `--worse` `--over-cap-ink`.
 
 ### Uncovered panel
 
 ```html
-<aside class="uncovered" aria-labelledby="neacoperite">
-  <h2 class="uncovered__title" id="neacoperite">Neacoperite (1)</h2>
+<aside class="uncovered uncovered--compact" aria-labelledby="neacoperite">
+  <h2 class="uncovered__title" id="neacoperite">Neplasate (1)</h2>
   <ul class="uncovered__list">
-    <li class="uncovered__item" style="--i: 0">
+    <li class="uncovered__item" style="--i: 0" title="Copil indisponibil">
       <div class="uncovered__head">
-        <div class="uncovered__session">Vineri 14.00-15.30 A.S. (A.A.)</div>
+        <span class="uncovered__session">Vineri 14.00-15.30 A.S. (terapeut A.A.)</span>
         <button class="btn uncovered__show">Arată în orar<span class="sr-only">: Vineri 14.00 A.S.</span></button>
       </div>
-      <ul class="uncovered__reasons">
-        <li><span class="chip">Copil indisponibil</span> Copilul nu este disponibil în acest interval.</li>
-      </ul>
-      <div class="why-not">
-        <p class="why-not__title">De ce nu</p>
+      <details class="why-not">
+        <summary class="why-not__title">De ce nu<span class="why-not__hint"> · se poate plasa oricum</span></summary>
         <ul class="why-not__list">
           <li class="why-not__line">A.A.: ar lucra 7 h din 6,5 h marți</li>
         </ul>
+        <p class="why-not__nearest-title">Cele mai apropiate variante:</p>
         <p class="why-not__nearest">
-          <span class="why-not__nearest-text">Cea mai apropiată variantă: marți 10:00–11:00 cu A.A. (depășește limita zilnică cu 0,5 h)</span>
+          <span class="why-not__nearest-text">marți 10:00–11:00 cu A.A. (depășește limita zilnică cu 0,5 h)</span>
           <button class="btn why-not__place">Plasează oricum</button>
         </p>
-      </div>
+        <p class="why-not__nearest">
+          <span class="why-not__nearest-text"><strong class="why-not__other-day">altă zi:</strong> vineri 16:00–17:00 cu A.A. (…)</span>
+          <button class="btn why-not__place">Plasează oricum</button>
+        </p>
+        <!-- up to three -->
+      </details>
     </li>
   </ul>
 </aside>
 
 <details class="warnings">
   <summary class="warnings__summary">Avertismente (4)<span class="warnings__note">nu blochează orarul</span></summary>
-  <ul class="uncovered__warnings"><li class="uncovered__warning"><span class="chip chip--warn">Pauză lungă</span> …</li></ul>
+  <ul class="uncovered__warnings">
+    <li class="uncovered__warning uncovered__warning--new"><span class="warnings__age warnings__age--new">nou</span> <span class="chip chip--warn">Așteptare lungă</span> …</li>
+    <li class="uncovered__warning"><span class="warnings__age">există deja</span> <span class="chip chip--warn">Fără pauză</span> …</li>
+  </ul>
+</details>
+
+<details class="warnings messages">
+  <summary class="warnings__summary messages__summary">Mesaje de trimis (7)<span class="warnings__note">pentru familiile și terapeuții cu orar schimbat</span></summary>
+  <button class="btn messages__copy-all">Copiază toate<span class="sr-only"> mesajele</span></button>
+  <ul class="messages__list">
+    <li class="messages__item"><textarea class="messages__text" readonly>…</textarea><button class="btn">Copiază</button></li>
+  </ul>
 </details>
 ```
 
 - `.uncovered`: the red panel of uncovered sessions (or, with no proposal, the base week's unplaced ones). Scrolls if long.
 - `.uncovered__title`: dark red heading with the count. The kept/moved/uncovered counts live in the results bar, not here.
-- `.uncovered__list`, `.uncovered__item`: one row per session, separated by a thin red rule; items slide in one after another. The list caps at `min(20rem, 40dvh)` (55dvh on phones, where one explained item is already tall) and scrolls under the title, so the grid stays one scroll away. A faint red edge, top or bottom, marks items hidden past the scroll; it disappears once the list is scrolled to that end.
-- `.uncovered__head`: the session (sheet font, bold, with day and therapist) and, for an open proposal, `.uncovered__show` ("Arată în orar") at the right end, which scrolls the grid to the session's old slot and flashes it.
-- `.uncovered__reasons`: one line per reason code: a `.chip` with the short tag (`REASON_TAGS`), then the full Romanian sentence (`REASONS`). No bullets.
-- `.why-not`: under the reasons, why each compatible therapist cannot take the session. Small UI text, quieter than the chips: "De ce nu" (`.why-not__title`, bold dark red) is a row label on the left and the lines (`.why-not__line`, one per therapist, `--ink-soft`) stack beside it, each starting with the therapist's name. No bullets.
-- `.why-not__nearest`: the nearest slot that only bends a limit, when there is one. A white row framed in faint red, like a free cell of the sheet: the sentence (`.why-not__nearest-text`, black) on the left and `.why-not__place` ("Plasează oricum") at the right end; on phones the button drops under the sentence. The button is outlined and bold, never filled, so Aprobă stays the one solid action on the page. Shown in both Neacoperite (proposal) and Neplasate (after approval).
-- `.uncovered--ok`: an open proposal with nothing uncovered. Pale green with a green frame and only the title, "Toate ședințele au fost plasate." With no proposal and nothing unplaced the panel is not shown at all.
-- `.warnings`: soft warnings (child gaps) in a native `<details>`, closed by default so the grid stays near the top. Gray, `--radius-md`; the summary is dark amber and bold with a muted "nu blochează orarul" note. Open, it holds the amber `.uncovered__warnings` box (caps at 7.5rem and scrolls), each item starting with a `.chip--warn`.
+- `.uncovered__list`, `.uncovered__item`: one row per session, separated by a thin red rule; items slide in one after another. A faint red edge, top or bottom, marks items hidden past the scroll; it disappears once the list is scrolled to that end. The reason codes are only the item's `title`: "De ce nu" says the same in full, so there are no reason chips in the list.
+- `.uncovered--compact`: the list of Neplasate, in an open proposal and after approval. Each item is one closed row: the session, "Arată în orar", "De ce nu" folded. From 60rem the rows share three columns through subgrid (`.uncovered__head` is `display: contents`): the session at its natural width, the button, then "De ce nu" in the rest, so the rows line up like a sheet; an item with no button (an approved week) lets "De ce nu" start in the button's column. Rows align on their text baseline, so opening "De ce nu" grows the row downward and moves nothing in it. The list shows four rows (`--unc-row`: the compact button, its padding and the rule) and scrolls a whole row at a time (`scroll-snap`), so its edge never cuts through a line of text; while any "De ce nu" is open the list shows everything instead. Below 60rem the session and button share a line, "De ce nu" sits under them, and the list does not cap: the page scrolls.
+- `.uncovered__head`: the session (`.uncovered__session`, a `span` in the sheet font, bold, with day and "terapeut X") and, for an open proposal, `.uncovered__show` ("Arată în orar"), which scrolls the grid to the session's old slot and flashes it.
+- `.why-not`: a native `<details>`, closed, under or beside the session: why each compatible therapist cannot take the session. Small UI text. Its `summary`, `.why-not__title`, is bold dark red with the disclosure triangle and underlines on hover; `.why-not__hint` (" · se poate plasa oricum", regular, black) says there is a slot to place it anyway without opening it. Open, the lines (`.why-not__line`, one per therapist, `--ink-soft`) stack under the summary's words, each starting with the therapist's name. No bullets.
+- `.why-not__nearest-title`: "Cea mai apropiată variantă:" (one slot) or "Cele mai apropiate variante:" (several), bold black, `--space-2` under the lines and indented with them.
+- `.why-not__nearest`: one of up to three nearest slots that only bend a limit, stacked `--space-1` apart under the title, indented with the lines. A white row framed in faint red, like a free cell of the sheet: the sentence (`.why-not__nearest-text`, black) on the left and `.why-not__place` ("Plasează oricum") at the right end; on phones the button drops under the sentence. The button is outlined and bold, never filled, so Aprobă stays the one solid action on the page. `.why-not__other-day`: a `strong` "altă zi:" opening the sentence when the slot is on another day than the session, bold dark amber (`--warn-ink`), so a day change is never missed.
+- `.uncovered--ok`: an open proposal with nothing uncovered. Pale green with a green frame, `--radius-md`, and only the title, "Toate ședințele au fost plasate.", at summary size, so it stands level with the closed sections it shares a line with. With no proposal and nothing unplaced the panel is not shown at all.
+- `.warnings`: soft warnings (child waits, pauses, hours) in a native `<details>`, closed by default so the grid stays near the top. Gray, `--radius-md`; the summary is dark amber and bold with a muted `.warnings__note` ("nu blochează orarul"), underlined on hover. Open, it holds the `.uncovered__warnings` box (white here, amber frame, caps at 7.5rem and scrolls), each item starting with a `.chip--warn`. The same frame holds "Pauze care se scot" (fixed pauses approval removes).
+- `.warnings__age`: with a proposal open, each warning starts with whether the proposal brought it: "nou" (`--new`, bold dark amber) or "există deja" (muted), 0.75rem, a fixed width so the chips after them line up. `.uncovered__warning--new`: the new warning's row takes the pale `--moved-ghost` amber, edge to edge.
+- `.messages`: "Mesaje de trimis", texts ready to send to each family and therapist whose week changes, in the same closed section (`.messages__summary` is black, not amber: nothing is wrong). Open: `.messages__copy-all` ("Copiază toate") first, then `.messages__list`, one `.messages__item` per person: a read-only `.messages__text` textarea and its own Copiază. Shown for an open proposal and for an approved current week (compared with the usual week).
 
 ### Chips
 
-`.chip`: a short tag before a reason's sentence. A pill, white bold 0.75rem UI text on dark red (`--uncovered-line`, 5.9:1). `.chip--warn` is dark amber (`--warn-ink`) for warnings that do not block a session.
+`.chip`: a short tag before a reason's sentence (hover card, edit dialog, warnings). A pill, white bold 0.75rem UI text on dark red (`--uncovered-line`, 5.9:1). `.chip--warn` is dark amber (`--warn-ink`) for warnings that do not block a session. The count `.badge` (see Toolbar) uses the same pill.
 
 ### Legend
 
@@ -496,7 +539,9 @@ Shown only while a proposal is open, first on the page, above the uncovered pane
 </section>
 ```
 
-One line right above the grid, small UI text. Each swatch draws the fill and line of the grid cell it explains: `--kept`, `--moved`, `--ghost` (Locul vechi), `--uncovered` (dashed), `--pinned` (Fixată manual), `--blocked` (Blocat sau absent). The four proposal swatches show only while a proposal is open; Fixată manual and Blocat sau absent always show.
+One line right above the grid, small UI text. Each swatch draws the fill and line of the grid cell it explains: `--kept`, `--moved`, `--ghost` (Locul vechi), `--uncovered` (Neplasată, dashed), `--pinned` (Fixată manual), `--blocked` (Blocat sau absent). The four proposal swatches show only while a proposal is open; Fixată manual and Blocat sau absent always show. From 60rem, with no child picked, it shares the child filter's line behind a thin divider.
+
+- `.legend__hint`: with no proposal (the grid is editable), one muted small line under the swatches saying how to edit: drag over free or red cells to add a pinned session, block or unblock; click a session to remove or release it. At most 90 characters wide.
 
 ### Hover card
 
@@ -528,7 +573,10 @@ One line right above the grid, small UI text. Each swatch draws the fill and lin
     <label><input type="radio" name="source"> Folosește datele complete (…)</label>
     <label><input type="radio" name="source"> Folosește foaia Orar (…)</label>
   </fieldset>
-  <!-- or: <label>Foaia cu orarul <select>…</select></label> -->
+  <!-- or: -->
+  <p class="import-dialog__note">Fișierul are 3 foi și se importă una singură. Am ales „Demo 10 copii”, …</p>
+  <p class="import-dialog__note">Formatul AAT nu conține grupurile și disponibilitatea copiilor: …</p>
+  <label>Foaia cu orarul <select>…</select></label>
   <p>Importul înlocuiește datele și săptămâna de bază curente.</p>
   <p role="alert">…</p>
   <div class="import-dialog__actions">
@@ -545,7 +593,7 @@ One line right above the grid, small UI text. Each swatch draws the fill and lin
 ```
 
 - `.import-dialog`: a native modal `<dialog>` opened with `showModal()`, drawn like a spreadsheet dialog: square frame in `--grid-line-strong`, the first `h2` as a gray title bar, white body, the page dimmed behind it with `--backdrop`. Its only modal, because the import replaces all data and must not be half-done.
-- Inside it: a `fieldset` (thin gray frame, bold legend) of radio `label`s with the radio aligned to the first line of long text; or a direct child `label` with its `select` on one line. Plain `p` for the consequence. `p[role="alert"]` shows a failed read in pale red with a red frame.
+- Inside it: a `fieldset` (thin gray frame, bold legend) of radio `label`s with the radio aligned to the first line of long text; or the sheet picker: `.import-dialog__note` lines (small, `--ink-soft`: which sheet was pre-selected and why, and what the AAT format cannot carry), then a direct child `label` with its `select` on one line. Plain `p` for the consequence. `p[role="alert"]` shows a failed read in pale red with a red frame.
 - `.import-dialog__actions`: the buttons, right-aligned at the bottom: Anulează (plain) first, then Importă (`.btn--primary`).
 - On phones the dialog is a full-width sheet on the bottom edge of the screen, square, framed only on top; the two buttons share its width.
 - `.import-warnings`: the messages of the last import, on the neutral `.uncovered--empty` panel with the amber `.uncovered__warnings` list, which caps at 7.5rem and scrolls like every warning list; the Închide button sits under it.
@@ -558,6 +606,8 @@ Sits between the panels and the grid, as wide as the page. With no child picked 
 <section class="child-filter" aria-labelledby="child-filter-title">
   <h2 id="child-filter-title">Programul unui copil</h2>
   <label class="child-filter__pick">Copil <select>…</select></label>
+  <button class="btn child-filter__export">Exportă orarul</button>
+  <!-- after a failed export: <p class="child-filter__error" role="alert">…</p> -->
   <p class="child-filter__total">A.S.: 4 h pe săptămână (în propunere)</p>
   <ol class="child-filter__days">
     <li class="child-filter__day">
@@ -579,11 +629,13 @@ Sits between the panels and the grid, as wide as the page. With no child picked 
 
 - `.child-filter`: the section. The layout switches on whether `.child-filter__days` is present; nothing else to add. The lead column is 1px narrower than name plus time, because the section's own left line stands where the table's does.
 - `.child-filter__pick`: the label and its select. With a child picked, the select fills the lead column and takes the `--highlight` blue border, tying it to the framed cells in the grid.
+- `.child-filter__export`: "Exportă orarul", the picked child's timetable as one file to send to the family; a plain button under the picker in the lead column.
+- `.child-filter__error`: a failed export, pale red with a red frame and dark red text, like the import dialog's error.
 - `.child-filter__total`: the child's weekly hours on the totals-row green, bold, in the lead column.
 - `.child-filter__days`: the five day columns (`repeat(5, minmax(8rem, 1fr))`), white, with the grid's strong line after each day. On tablets they narrow to 8rem each, then scroll sideways inside the sheet.
 - `.child-filter__day`: one day; its `h3` is the olive uppercase day header of the timetable.
 - `.child-filter__list`: the day's entries, each one a sheet cell at least a grid row tall, in the sheet face; long text wraps inside the column.
-- `.child-filter__session`: a session, kept look (white). `--moved`: amber fill and line, as in the grid. `--uncovered`: pale red with a dashed red line and dark red text. The entry text also says "mutată" or "neacoperită".
+- `.child-filter__session`: a session, kept look (white). `--moved`: amber fill and line, as in the grid. `--uncovered`: pale red with a dashed red line and dark red text. The entry text also says "mutată" or "neplasată".
 - `.child-filter__gap`: a wait between two sessions, italic gray like a pauză cell. `--long` (over 30 minutes): the amber warning fill and frame of `.uncovered__warnings`, with black text; the entry also says "peste 30 min".
 - `.child-filter__none`: "Nicio ședință.", italic gray.
 
@@ -672,7 +724,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 ```
 
 - The answer to every action that changes data or a file, in place of `alert()` and `confirm()`: approve, discard, absence on/off, a demo or import loaded, an export downloaded, and every error.
-- `.toasts`: fixed at the bottom centre, up to three stacked, newest last.
+- `.toasts`: up to three stacked, newest last, never over the middle of the grid. Above phone width a column 26rem wide at the bottom right, on the gutter, over the week's last day; every toast takes the column's width. On phones they span the bottom of the screen.
 - `.toast`: dark (`#1f2a2c`), white text, `--radius-md`, a deep shadow. It closes by itself after 6s (10s for an error), never while the pointer or focus is on it, and slides up when it comes.
 - `.toast__icon`: a teal (`--brand`) disc with ✓; red with ! on `.toast--error`, which is also `role="alert"`.
 - `.toast__action`: text buttons in the icon's mint (`--brand-soft`). "Anulează" reverts the action, but only while nothing has changed since; otherwise a second toast says it can no longer be undone. Marking an absence also offers "Generează".
@@ -681,7 +733,7 @@ The editors are more sheets: the same thin grid lines, strong frame, Times New R
 
 - `prefers-reduced-motion`: all transitions and animations are switched off: no shimmer, the counters show their final value at once, and changed cells, panel items and the hover card appear without their staggered entrance (which would otherwise still wait out its delays).
 - `hover: hover`: the editing hover frames on grid cells only apply where the pointer can hover.
-- `forced-colors`: red blocks keep a solid fill in system colours, and so does the chosen week in the week switch (`Highlight`); moved and conflict cells, moved entries and long waits in the child filter, and rejected editor cells get a visible outline, since high-contrast mode drops backgrounds and shadows. Highlighted cells get a 3px double outline in place of the blue frame.
+- `forced-colors`: red blocks keep a solid fill in system colours, and so does the chosen week in the week switch (`Highlight`); the absent-day mark in the toolbar stays a solid square and count badges get a frame; moved and conflict cells, moved entries and long waits in the child filter, and rejected editor cells get a visible outline, since high-contrast mode drops backgrounds and shadows. Highlighted cells get a 3px double outline in place of the blue frame.
 
 ## Do's and Don'ts
 
