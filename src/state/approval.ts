@@ -42,7 +42,7 @@ export function tickChild(accepted: string[], changes: ChildChange[], childId: s
 }
 
 /** The open proposal's changes for the week in `s` (a focused state), by child. */
-export const proposalChanges = (s: AppState): ChildChange[] => (s.proposal ? changesByChild(s.week.sessions, s.proposal) : [])
+export const proposalChanges = (s: AppState): ChildChange[] => (s.proposal ? changesByChild(s.week.sessions, s.proposal, s.data) : [])
 
 /** Every changed child ticked: the default after Optimizează, and "Bifează tot". */
 export const allAccepted = (s: AppState): string[] => proposalChanges(s).map((c) => c.childId)
@@ -65,5 +65,5 @@ export function setAllAccepted(s: AppState, on: boolean): AppState {
  */
 export function effectiveProposal(s: AppState): Proposal | null {
   if (!s.proposal || !s.accepted) return s.proposal
-  return applyAccepted(s.week.sessions, s.proposal, new Set(s.accepted))
+  return applyAccepted(s.week.sessions, s.proposal, new Set(s.accepted), s.data)
 }

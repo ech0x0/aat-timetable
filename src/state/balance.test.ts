@@ -43,7 +43,7 @@ describe('Echilibrează proposal', () => {
     expect(s.accepted).toEqual(['mb'])
     expect(labels.approve(s)).toBe('Aprobă 1 din 2 copii')
     const after = focus(approve(s)).week.sessions
-    expect(applyAccepted).toHaveBeenCalledWith(demoWeek.sessions, handMade, new Set(['mb']))
+    expect(applyAccepted).toHaveBeenCalledWith(demoWeek.sessions, handMade, new Set(['mb']), initialState().data)
     expect(after.find((x) => x.id === 's-2-720')?.therapistId).toBe('l')
     expect(after.find((x) => x.id === 's-1-1020')?.therapistId).toBe('s')
   })

@@ -64,7 +64,7 @@ describe('per-child approval', () => {
     const s = optimized(['a'])
     expect(labels.approve(s)).toBe('Aprobă 1 din 4 copii')
     const after = approve(s)
-    expect(applyAccepted).toHaveBeenCalledWith(s.week.sessions, proposal, new Set(['a']))
+    expect(applyAccepted).toHaveBeenCalledWith(s.week.sessions, proposal, new Set(['a']), s.data)
     expect(after.week.sessions).toEqual(result.map((i) => i.session))
     expect(after.proposal).toBeNull()
     expect(after.accepted).toBeNull()
