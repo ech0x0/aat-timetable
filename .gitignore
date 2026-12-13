@@ -6,3 +6,4 @@ data/
 *.local
 *.tsbuildinfo
 .impeccable/review/
+release/

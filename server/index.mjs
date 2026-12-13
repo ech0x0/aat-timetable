@@ -3,7 +3,9 @@
 // With PASSWORD set, anyone who knows it can connect from anywhere (HTTP Basic auth, any user name);
 // without it, only the local network can.
 //   PORT (5173), HOST (0.0.0.0), DB (data/orar.db), ROOT (dist), PASSWORD, ALLOWED_HOSTS (extra Host names, comma-separated),
-//   TRUST_PROXY (1 = a reverse proxy on this machine sets X-Forwarded-For; without it forwarded requests are not trusted)
+//   TRUST_PROXY (1 = a reverse proxy on this machine sets X-Forwarded-For; without it forwarded requests are not trusted),
+//   OPEN (1 = open the default browser once listening, or on the running instance when the port is taken)
+import { spawn } from 'node:child_process'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdirSync, readFileSync, statSync } from 'node:fs'
@@ -220,7 +222,27 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const trustProxy = process.env.TRUST_PROXY === '1'
     const port = Number(process.env.PORT ?? 5173)
     const host = process.env.HOST ?? '0.0.0.0'
-    createServer(createApp({ db, root: process.env.ROOT ?? join(here, '..', 'dist'), allowedHosts, password, trustProxy })).listen(port, host, () =>
-        console.log(`Orar AAT: http://${host}:${port}/ (${password ? 'cu parolă, din orice rețea' : 'fără parolă, doar rețeaua locală'})`),
-    )
+    const url = `http://localhost:${port}/`
+    const server = createServer(createApp({ db, root: process.env.ROOT ?? join(here, '..', 'dist'), allowedHosts, password, trustProxy }))
+    // shortcut: whatever holds the port is taken to be another Orar AAT; check /api/state if that ever misleads.
+    server.on('error', (e) => {
+        if (e.code !== 'EADDRINUSE') throw e
+        console.log(`Orarul rulează deja la ${url} (portul ${port} este ocupat).${process.env.OPEN === '1' ? ' Se deschide în browser.' : ''}`)
+        openBrowser(url)
+    })
+    server.listen(port, host, () => {
+        console.log(`Orar AAT: http://${host}:${port}/ (${password ? 'cu parolă, din orice rețea' : 'fără parolă, doar rețeaua locală'})`)
+        openBrowser(url)
+    })
+}
+
+/** With OPEN=1 (the portable launchers) opens `url` in the default browser; failing to is not an error. */
+function openBrowser(url) {
+    if (process.env.OPEN !== '1') return
+    const win = process.platform === 'win32'
+    // Detached on Linux so closing the terminal window does not take the browser with it, and unref'd since
+    // xdg-open may wait for the browser. `start` returns at once, and Node waits for it so it is not cut short.
+    const child = spawn(win ? 'cmd' : 'xdg-open', win ? ['/c', 'start', '', url] : [url], { stdio: 'ignore', detached: !win, windowsHide: true })
+    child.on('error', () => {})
+    if (!win) child.unref()
 }
