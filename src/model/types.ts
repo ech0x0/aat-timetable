@@ -110,6 +110,7 @@ export type ReasonCode =
   | 'noFreeSlot'
   | 'balance' // handed to another therapist at the same time, to even out the load
   | 'makeRoom' // moved (within the gentle limits) to free a slot that removes another child's wait over 30 minutes
+  | 'balanceDay' // moved to another day the child already comes, same therapist, to even out a therapist's days
   | 'shortenGap' // moved next to the child's other sessions, so the child waits less
   | 'merged' // joined with the next session of the same children and therapist into one longer session
 
